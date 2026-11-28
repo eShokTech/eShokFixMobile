@@ -48,7 +48,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
     _offerOutputController.dispose();
     _answerController.dispose();
     _sourceAnswerController.dispose();
-    _transfer.dispose();
+    unawaited(_transfer.dispose());
     super.dispose();
   }
 
@@ -88,7 +88,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
       _answerController.text = code;
       _received = null;
     });
-    _watchIncomingTransfer();
+    unawaited(_watchIncomingTransfer());
   });
 
   Future<void> _watchIncomingTransfer() async {
