@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
@@ -27,7 +28,14 @@ class _TransferFile {
 }
 
 class MultibranchTransferService {
-  MultibranchTransferService({this.onProgress});
+  MultibranchTransferService({void Function(String message, double progress)? onProgress})
+      : _progressListener = onProgress;
+
+  MultibranchTransferService._();
+
+  static final MultibranchTransferService shared = MultibranchTransferService._();
+  static const MethodChannel _keepAliveChannel =
+      MethodChannel('com.eshokfix.mobile/multibranch_keep_alive');
   static const int databaseVersion = 13;
   static const int maxBytes = 512 * 1024 * 1024;
   static const int maxFiles = 5000;
@@ -40,7 +48,7 @@ class MultibranchTransferService {
     'iceCandidatePoolSize': 10,
   };
 
-  final void Function(String message, double progress)? onProgress;
+  void Function(String message, double progress)? _progressListener;
   final Random _random = Random.secure();
   RTCPeerConnection? _peer;
   RTCDataChannel? _channel;
@@ -57,10 +65,198 @@ class MultibranchTransferService {
   Completer<ReceivedBranchSnapshot>? _receivedCompleter;
   Completer<void>? _ackCompleter;
   double _progress = 0;
+  String? _role;
+  String? _offerCode;
+  String? _answerCode;
+  String _offerDraft = '';
+  String _answerDraft = '';
+  String _statusMessage = 'Listo para conectar.';
+  String? _sessionError;
+  bool _sessionActive = false;
+  bool _wasInterrupted = false;
+  bool _snapshotVerified = false;
+  bool _sessionRestored = false;
+  Timer? _disconnectTimer;
+  bool _closingPeer = false;
+  Future<void> _persistQueue = Future<void>.value();
+
+  String? get offerCode => _offerCode;
+  String? get answerCode => _answerCode;
+  String get offerDraft => _offerDraft;
+  String get answerDraft => _answerDraft;
+  String get statusMessage => _statusMessage;
+  String? get sessionError => _sessionError;
+  double get progress => _progress;
+  bool get sessionActive => _sessionActive;
+  bool get wasInterrupted => _wasInterrupted;
+  bool get hasIncomingSession => _role == 'receiver' && _receivedCompleter != null;
+  ReceivedBranchSnapshot? get receivedSnapshot => _completedSnapshot;
+  ReceivedBranchSnapshot? _completedSnapshot;
+
+  void setProgressListener(void Function(String message, double progress)? listener) {
+    _progressListener = listener;
+    if (listener != null) listener(_statusMessage, _progress);
+  }
+
+  void saveOfferDraft(String value) {
+    _offerDraft = value;
+    _schedulePersist();
+  }
+
+  void saveAnswerDraft(String value) {
+    _answerDraft = value;
+    _schedulePersist();
+  }
+
+  Future<File> _sessionStateFile() async {
+    final support = await getApplicationSupportDirectory();
+    final directory = Directory(p.join(support.path, 'multibranch'));
+    await directory.create(recursive: true);
+    return File(p.join(directory.path, 'session.json'));
+  }
+
+  void _schedulePersist() {
+    final payload = jsonEncode({
+      'version': 1,
+      'role': _role,
+      'offerCode': _offerCode,
+      'answerCode': _answerCode,
+      'offerDraft': _offerDraft,
+      'answerDraft': _answerDraft,
+      'status': _statusMessage,
+      'progress': _progress,
+      'error': _sessionError,
+      'active': _sessionActive,
+      'wasInterrupted': _wasInterrupted,
+      'snapshotVerified': _snapshotVerified,
+      'snapshotPath': _receivedDirectory?.path,
+      'evidenceCount': _completedSnapshot?.evidenceCount ?? 0,
+      'fileCount': _completedSnapshot?.fileCount ?? 0,
+      'totalBytes': _completedSnapshot?.totalBytes ?? 0,
+    });
+    _persistQueue = _persistQueue.then((_) async {
+      final file = await _sessionStateFile();
+      final temporary = File('${file.path}.tmp');
+      await temporary.writeAsString(payload, flush: true);
+      if (await file.exists()) await file.delete();
+      await temporary.rename(file.path);
+    }).catchError((Object _) {});
+  }
+
+  Future<void> restoreSession() async {
+    if (_sessionRestored) return;
+    _sessionRestored = true;
+    final file = await _sessionStateFile();
+    if (!await file.exists()) return;
+    try {
+      final payload = jsonDecode(await file.readAsString());
+      if (payload is! Map<String, dynamic> || payload['version'] != 1) return;
+      _role = payload['role'] as String?;
+      _offerCode = payload['offerCode'] as String?;
+      _answerCode = payload['answerCode'] as String?;
+      _offerDraft = payload['offerDraft'] as String? ?? '';
+      _answerDraft = payload['answerDraft'] as String? ?? '';
+      _statusMessage = payload['status'] as String? ?? _statusMessage;
+      _progress = (payload['progress'] as num?)?.toDouble() ?? 0;
+      _sessionError = payload['error'] as String?;
+      _sessionActive = payload['active'] == true;
+      _wasInterrupted = payload['wasInterrupted'] == true;
+      _snapshotVerified = payload['snapshotVerified'] == true;
+
+      final snapshotPath = payload['snapshotPath'] as String?;
+      if (_snapshotVerified && snapshotPath != null) {
+        final directory = Directory(snapshotPath);
+        final database = File(p.join(snapshotPath, 'database.db'));
+        if (await directory.exists() && await database.exists()) {
+          _receivedDirectory = directory;
+          _completedSnapshot = ReceivedBranchSnapshot(
+            directory: directory,
+            databasePath: database.path,
+            evidenceCount: (payload['evidenceCount'] as num?)?.toInt() ?? 0,
+            fileCount: (payload['fileCount'] as num?)?.toInt() ?? 1,
+            totalBytes: (payload['totalBytes'] as num?)?.toInt() ?? await database.length(),
+          );
+          _receivedCompleter = Completer<ReceivedBranchSnapshot>()
+            ..complete(_completedSnapshot);
+          _sessionActive = false;
+          return;
+        }
+      }
+
+      // A saved SDP code is not enough to resurrect a destroyed native
+      // RTCPeerConnection. Only mark it interrupted when the process really
+      // restarted and the in-memory peer is gone.
+      if (_sessionActive && _peer == null) {
+        _sessionActive = false;
+        _wasInterrupted = true;
+        _sessionError = 'Android cerró el proceso de eShokFix. La conexión P2P anterior ya no existe; no se perdió por cambiar a WhatsApp. Inicia una nueva invitación para reanudar.';
+        _statusMessage = 'La sesión anterior fue interrumpida por el sistema.';
+        if (_role == 'receiver') _answerCode = null;
+        _schedulePersist();
+        await _stopKeepAlive();
+      }
+    } catch (_) {
+      _sessionError = 'No se pudo recuperar el estado guardado de la interconexión.';
+      _statusMessage = 'No se pudo recuperar la sesión.';
+    }
+  }
+
+  Future<void> _startKeepAlive() async {
+    if (!Platform.isAndroid) return;
+    await _keepAliveChannel.invokeMethod<bool>('start');
+  }
+
+  Future<void> _stopKeepAlive() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _keepAliveChannel.invokeMethod<bool>('stop');
+    } catch (_) {}
+  }
+
+  void _markFailed(String reason) {
+    if (!_sessionActive || _closingPeer) return;
+    _sessionActive = false;
+    _wasInterrupted = false;
+    _sessionError = reason;
+    _statusMessage = 'Interconexión fallida: $reason';
+    if (_role == 'receiver') _answerCode = null;
+    final done = _receivedCompleter;
+    if (done != null && !done.isCompleted) {
+      done.completeError(StateError(reason));
+    }
+    _disconnectTimer?.cancel();
+    _schedulePersist();
+    unawaited(_stopKeepAlive());
+  }
+
+  void _watchPeer(RTCPeerConnection peer) {
+    peer.onConnectionState = (state) {
+      if (_closingPeer || !_sessionActive) return;
+      if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+        _disconnectTimer?.cancel();
+        _report('Conexión directa establecida. La sesión está protegida.', _progress);
+      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
+        _report('La red se interrumpió temporalmente. Esperando recuperación…', _progress);
+        _disconnectTimer?.cancel();
+        _disconnectTimer = Timer(const Duration(seconds: 45), () {
+          if (peer.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
+            _markFailed('La conexión de red no se recuperó después de 45 segundos.');
+          }
+        });
+      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+        _markFailed('WebRTC informó un fallo de conexión. Revisa Internet y las restricciones NAT/CGNAT.');
+      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+        _markFailed('El canal directo fue cerrado por el otro teléfono.');
+      }
+    };
+  }
 
   void _report(String message, [double? progress]) {
     if (progress != null) _progress = progress.clamp(0, 1).toDouble();
-    onProgress?.call(message, _progress);
+    final changed = message != _statusMessage;
+    _statusMessage = message;
+    _progressListener?.call(message, _progress);
+    if (changed) _schedulePersist();
   }
 
   String _makeNonce() => base64UrlEncode(List<int>.generate(24, (_) => _random.nextInt(256))).replaceAll('=', '');
@@ -107,16 +303,25 @@ class MultibranchTransferService {
       }
     };
     if (channel.state == RTCDataChannelState.RTCDataChannelOpen && !done.isCompleted) done.complete();
-    await done.future.timeout(const Duration(seconds: 60),
-      onTimeout: () => throw TimeoutException('No se pudo abrir el canal directo. Puede ser una restricción NAT/CGNAT.'));
+    await done.future.timeout(const Duration(minutes: 5),
+      onTimeout: () => throw TimeoutException('No se pudo abrir el canal directo después de cinco minutos. Puede ser una restricción NAT/CGNAT.'));
   }
 
   Future<String> createOffer() async {
     await disposeConnection();
+    await _startKeepAlive();
+    _sessionRestored = true;
+    _role = 'sender';
+    _sessionActive = true;
+    _wasInterrupted = false;
+    _sessionError = null;
+    _offerDraft = '';
+    _answerDraft = '';
     _nonce = _makeNonce();
     _report('Preparando conexión directa…', 0);
     final peer = await createPeerConnection(_configuration);
     _peer = peer;
+    _watchPeer(peer);
     final channel = await peer.createDataChannel('eshokfix-multibranch-v1', RTCDataChannelInit());
     _channel = channel;
     _attachSender(channel);
@@ -129,20 +334,33 @@ class MultibranchTransferService {
     final code = _encode({
       'app': 'eshokfix-multibranch', 'version': 1, 'type': 'offer',
       'nonce': _nonce!,
-      'expiresAt': DateTime.now().add(const Duration(minutes: 15)).millisecondsSinceEpoch,
+      'expiresAt': DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
       'sdp': local.sdp,
     });
-    _report('Código listo. Compártelo con el segundo teléfono.', 0.1);
+    _offerCode = code;
+    _answerCode = null;
+    _report('Invitación lista. Puedes cambiar a WhatsApp o bloquear la pantalla; la sesión seguirá activa.', 0.1);
+    _schedulePersist();
     return code;
   }
 
   Future<String> acceptOffer(String offerCode) async {
     await disposeConnection();
     final offer = _decode(offerCode, 'offer');
+    await _startKeepAlive();
+    _sessionRestored = true;
+    _role = 'receiver';
+    _sessionActive = true;
+    _wasInterrupted = false;
+    _sessionError = null;
+    _offerDraft = offerCode;
+    _answerDraft = '';
+    _offerCode = null;
     _nonce = offer['nonce'] as String;
     _receivedCompleter = Completer<ReceivedBranchSnapshot>();
     final peer = await createPeerConnection(_configuration);
     _peer = peer;
+    _watchPeer(peer);
     peer.onDataChannel = (channel) {
       _channel = channel;
       _attachReceiver(channel);
@@ -160,14 +378,16 @@ class MultibranchTransferService {
       'expiresAt': DateTime.now().add(const Duration(minutes: 15)).millisecondsSinceEpoch,
       'sdp': local.sdp,
     });
-    _report('Respuesta lista. Envíala al teléfono principal.', 0.1);
+    _answerCode = code;
+    _report('Respuesta lista. Puedes cambiar a WhatsApp; la recepción seguirá esperando.', 0.1);
+    _schedulePersist();
     return code;
   }
 
   Future<ReceivedBranchSnapshot> waitForIncomingTransfer() {
     final done = _receivedCompleter;
     if (done == null) throw StateError('Primero acepta el código del teléfono principal.');
-    return done.future.timeout(const Duration(minutes: 20), onTimeout: () => throw TimeoutException('La transferencia tardó demasiado.'));
+    return done.future;
   }
 
   void _attachSender(RTCDataChannel channel) {
@@ -194,14 +414,15 @@ class MultibranchTransferService {
         final done = _receivedCompleter;
         if (done != null && !done.isCompleted) done.completeError(error);
         _report('Error de recepción: $error');
+        _markFailed(error.toString());
         _sendControl({'type': 'error', 'message': error.toString()});
       });
     };
     channel.onDataChannelState = (state) {
       if (state == RTCDataChannelState.RTCDataChannelOpen) {
         _report('Canal directo conectado. Esperando datos…', 0.12);
-      } else if (state == RTCDataChannelState.RTCDataChannelClosed && !(_receivedCompleter?.isCompleted ?? true)) {
-        _receivedCompleter!.completeError(StateError('La conexión se cerró.'));
+      } else if (state == RTCDataChannelState.RTCDataChannelClosed && _sessionActive) {
+        _markFailed('El canal P2P se cerró antes de completar la transferencia.');
       }
     };
   }
@@ -273,7 +494,11 @@ class MultibranchTransferService {
     if (_manifest.length != files.length) throw const FormatException('Hay archivos duplicados.');
     _received.clear();
     _receivedBytes = 0;
-    _receivedDirectory = await (await getTemporaryDirectory()).createTemp('eshokfix-multibranch-');
+    final support = await getApplicationSupportDirectory();
+    final incomingRoot = Directory(p.join(support.path, 'multibranch', 'incoming-$_nonce'));
+    if (await incomingRoot.exists()) await incomingRoot.delete(recursive: true);
+    await incomingRoot.create(recursive: true);
+    _receivedDirectory = incomingRoot;
     for (final file in files) {
       await Directory(p.dirname(_pathFor(file.path))).create(recursive: true);
     }
@@ -344,7 +569,18 @@ class MultibranchTransferService {
           totalBytes: _receivedBytes,
         ));
       }
-      _report('Copia completa y verificada. Falta importarla.', 1);
+      _completedSnapshot = ReceivedBranchSnapshot(
+        directory: root,
+        databasePath: p.join(root.path, 'database.db'),
+        evidenceCount: evidenceCount,
+        fileCount: _received.length,
+        totalBytes: _receivedBytes,
+      );
+      _snapshotVerified = true;
+      _sessionActive = false;
+      _report('Copia completa y verificada. Puedes salir de la app; la copia está guardada hasta que la importes.', 1);
+      _schedulePersist();
+      unawaited(_stopKeepAlive());
     } finally {
       await database.close();
     }
@@ -454,7 +690,11 @@ class MultibranchTransferService {
       final ack = _ackCompleter;
       if (ack == null) throw StateError('No se preparó la confirmación.');
       await ack.future.timeout(const Duration(minutes: 3), onTimeout: () => throw TimeoutException('No llegó la confirmación del teléfono receptor.'));
-      _report('El otro teléfono verificó la copia.', 1);
+      _sessionActive = false;
+      _sessionError = null;
+      _report('El otro teléfono verificó la copia. Transferencia terminada.', 1);
+      _schedulePersist();
+      await _stopKeepAlive();
     } finally {
       try { await snapshot.delete(recursive: true); } catch (_) {}
     }
@@ -514,6 +754,8 @@ class MultibranchTransferService {
   }
 
   Future<void> disposeConnection() async {
+    _closingPeer = true;
+    _disconnectTimer?.cancel();
     final sink = _sink;
     _sink = null;
     if (sink != null) {
@@ -543,8 +785,29 @@ class MultibranchTransferService {
     _received.clear();
     _receivedCompleter = null;
     _ackCompleter = null;
+    _completedSnapshot = null;
     _expectedBytes = 0;
     _receivedBytes = 0;
+    _role = null;
+    _offerCode = null;
+    _answerCode = null;
+    _offerDraft = '';
+    _answerDraft = '';
+    _sessionActive = false;
+    _wasInterrupted = false;
+    _snapshotVerified = false;
+    _sessionError = null;
+    _statusMessage = 'Listo para conectar.';
+    _progress = 0;
+    _closingPeer = false;
+    _sessionRestored = true;
+    await _stopKeepAlive();
+    await _persistQueue;
+    try {
+      final file = await _sessionStateFile();
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+    _progressListener?.call(_statusMessage, _progress);
   }
 
   Future<void> dispose() async => disposeConnection();
