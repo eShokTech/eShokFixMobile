@@ -1111,3 +1111,63 @@ class WhatsAppEventsPage extends StatefulWidget { const WhatsAppEventsPage({supe
 class _WhatsAppEventsPageState extends State<WhatsAppEventsPage> { late Future<List<Map<String, Object?>>> _future; @override void initState() { super.initState(); _future = widget.store.whatsappEvents(); } @override Widget build(BuildContext context) => PageFrame(child: Column(children: [const SectionHeading('Eventos de WhatsApp', subtitle: 'Registro local de los tres avisos autorizados'), const SizedBox(height: 10), const GlassCard(child: Text('Estos registros todavía no envían mensajes. La integración con WhatsApp Business Platform requiere configurar un número, credenciales, consentimiento y plantillas; la conversación normal del técnico permanece fuera de eShokFix.', style: TextStyle(fontSize: 10, color: Color(0xFF7D7389), height: 1.4))), const SizedBox(height: 10), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) { if (!snap.hasData) return const Center(child: CircularProgressIndicator()); final rows = snap.data!; if (rows.isEmpty) return const EmptyState(title: 'Sin eventos', message: 'Al recibir, marcar listo o entregar un expediente aparecerán aquí.'); return ListView.builder(itemCount: rows.length, itemBuilder: (_, i) { final e = rows[i]; return Padding(padding: const EdgeInsets.only(top: 8), child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [const Icon(Icons.chat_bubble_outline, color: eShokPurple), const SizedBox(width: 8), Expanded(child: Text(_str(e['event_type']), style: const TextStyle(fontWeight: FontWeight.w800))), const Text('PENDIENTE', style: TextStyle(fontSize: 8, color: Color(0xFFB47A2C), fontWeight: FontWeight.w900))]), const SizedBox(height: 5), Text('${_str(e['folio'])} · ${_str(e['client_name'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))), const SizedBox(height: 7), Text(_str(e['message']), style: const TextStyle(fontSize: 11))]))); }); }))])); }
 
 class LicensePage extends StatelessWidget { const LicensePage({super.key}); @override Widget build(BuildContext context) => PageFrame(child: ListView(children: const [SectionHeading('Licenciamiento', subtitle: 'Servidor eShokFix License Server'), SizedBox(height: 12), GlassCard(gradient: LinearGradient(colors: [Color(0xFFF3ECFB), Colors.white]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.vpn_key_outlined, color: eShokPurple, size: 35), SizedBox(height: 9), Text('Modo de prueba local', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)), SizedBox(height: 5), Text('La validación de licencia todavía no está conectada. Esta compilación no activa ni simula una licencia comercial.', style: TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.4)), SizedBox(height: 11), StatusChip(status: 'ESPERA_AUTORIZACION') ])), SizedBox(height: 12), GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Arquitectura prevista', style: TextStyle(fontWeight: FontWeight.w800)), SizedBox(height: 7), Text('La app consultará una dirección HTTPS fija. El servidor de licencias correrá como servicio independiente en la PC del local y emitirá autorizaciones firmadas. El teléfono conservará una autorización local con vencimiento y política de gracia. El descubrimiento remoto y el túnel seguro se configurarán después de comprobar el acceso de red del local.', style: TextStyle(fontSize: 10, color: Color(0xFF7E7489), height: 1.45))]))])); }
+
+
+class CommunicationPolicyPage extends StatelessWidget {
+  const CommunicationPolicyPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => PageFrame(
+    child: ListView(
+      children: const [
+        SectionHeading(
+          'Política de comunicación',
+          subtitle: 'Reglas de los mensajes y avisos relacionados con los expedientes.',
+        ),
+        SizedBox(height: 12),
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Eventos autorizados',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(Icons.move_to_inbox_outlined, color: eShokPurple),
+                title: Text('Recepción del equipo'),
+                subtitle: Text('Aviso cuando se registra una nueva orden.'),
+              ),
+              Divider(height: 1),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(Icons.task_alt, color: eShokPurple),
+                title: Text('Equipo listo para recoger'),
+                subtitle: Text('Aviso cuando el expediente cambia a listo para entrega.'),
+              ),
+              Divider(height: 1),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(Icons.verified_outlined, color: eShokPurple),
+                title: Text('Comprobante y garantía'),
+                subtitle: Text('Se genera al registrar la entrega del equipo.'),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 12),
+        GlassCard(
+          child: Text(
+            'Los estados internos no disparan mensajes. Estos eventos se registran localmente y todavía no envían mensajes de WhatsApp.',
+            style: TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.45),
+          ),
+        ),
+      ],
+    ),
+  );
+}
