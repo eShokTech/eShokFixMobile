@@ -51,7 +51,7 @@ class MultibranchKeepAliveService : Service() {
                 acquire()
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
