@@ -240,7 +240,7 @@ class MultibranchTransferService {
     final incoming = _receivedDirectory;
     if (incoming != null && !_snapshotVerified) {
       _receivedDirectory = null;
-      unawaited(incoming.delete(recursive: true).catchError((Object _) {}));
+      unawaited(incoming.delete(recursive: true).catchError((Object _) => incoming));
     }
     final done = _receivedCompleter;
     if (done != null && !done.isCompleted) {
@@ -390,7 +390,7 @@ class MultibranchTransferService {
       _offerCode = null;
       _nonce = offer['nonce'] as String;
       _receivedCompleter = Completer<ReceivedBranchSnapshot>();
-      unawaited(_receivedCompleter!.future.then<void>((_) {}, onError: (Object _, StackTrace __) {}));
+      unawaited(_receivedCompleter!.future.then<void>((_) {}, onError: (Object _, StackTrace stackTrace) {}));
       final peer = await createPeerConnection(_configuration);
       _peer = peer;
       _watchPeer(peer);
