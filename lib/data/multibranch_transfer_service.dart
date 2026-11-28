@@ -310,82 +310,92 @@ class MultibranchTransferService {
   }
 
   Future<String> createOffer() async {
-    await disposeConnection();
-    await _startKeepAlive();
-    _sessionRestored = true;
-    _role = 'sender';
-    _sessionActive = true;
-    _wasInterrupted = false;
-    _sessionError = null;
-    _offerDraft = '';
-    _answerDraft = '';
-    _nonce = _makeNonce();
-    _report('Preparando conexión directa…', 0);
-    final peer = await createPeerConnection(_configuration);
-    _peer = peer;
-    _watchPeer(peer);
-    final channel = await peer.createDataChannel('eshokfix-multibranch-v1', RTCDataChannelInit());
-    _channel = channel;
-    _attachSender(channel);
-    final offer = await peer.createOffer();
-    await peer.setLocalDescription(offer);
-    _report('Buscando rutas P2P…', 0.05);
-    await _waitForIce(peer);
-    final local = await peer.getLocalDescription();
-    if (local?.sdp == null || local!.sdp!.isEmpty) throw StateError('No se pudo generar la oferta.');
-    final code = _encode({
-      'app': 'eshokfix-multibranch', 'version': 1, 'type': 'offer',
-      'nonce': _nonce!,
-      'expiresAt': DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
-      'sdp': local.sdp,
-    });
-    _offerCode = code;
-    _answerCode = null;
-    _report('Invitación lista. Puedes cambiar a WhatsApp o bloquear la pantalla; la sesión seguirá activa.', 0.1);
-    _schedulePersist();
-    return code;
-  }
-
-  Future<String> acceptOffer(String offerCode) async {
-    await disposeConnection();
-    final offer = _decode(offerCode, 'offer');
-    await _startKeepAlive();
-    _sessionRestored = true;
-    _role = 'receiver';
-    _sessionActive = true;
-    _wasInterrupted = false;
-    _sessionError = null;
-    _offerDraft = offerCode;
-    _answerDraft = '';
-    _offerCode = null;
-    _nonce = offer['nonce'] as String;
-    _receivedCompleter = Completer<ReceivedBranchSnapshot>();
-    final peer = await createPeerConnection(_configuration);
-    _peer = peer;
-    _watchPeer(peer);
-    peer.onDataChannel = (channel) {
+    try {
+  
+      await disposeConnection();
+      await _startKeepAlive();
+      _sessionRestored = true;
+      _role = 'sender';
+      _sessionActive = true;
+      _wasInterrupted = false;
+      _sessionError = null;
+      _offerDraft = '';
+      _answerDraft = '';
+      _nonce = _makeNonce();
+      _report('Preparando conexión directa…', 0);
+      final peer = await createPeerConnection(_configuration);
+      _peer = peer;
+      _watchPeer(peer);
+      final channel = await peer.createDataChannel('eshokfix-multibranch-v1', RTCDataChannelInit());
       _channel = channel;
-      _attachReceiver(channel);
-    };
-    await peer.setRemoteDescription(RTCSessionDescription(offer['sdp'] as String, 'offer'));
-    final answer = await peer.createAnswer();
-    await peer.setLocalDescription(answer);
-    _report('Preparando respuesta…', 0.05);
-    await _waitForIce(peer);
-    final local = await peer.getLocalDescription();
-    if (local?.sdp == null || local!.sdp!.isEmpty) throw StateError('No se pudo generar la respuesta.');
-    final code = _encode({
-      'app': 'eshokfix-multibranch', 'version': 1, 'type': 'answer',
-      'nonce': _nonce!,
-      'expiresAt': DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
-      'sdp': local.sdp,
-    });
-    _answerCode = code;
-    _report('Respuesta lista. Puedes cambiar a WhatsApp; la recepción seguirá esperando.', 0.1);
-    _schedulePersist();
-    return code;
+      _attachSender(channel);
+      final offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      _report('Buscando rutas P2P…', 0.05);
+      await _waitForIce(peer);
+      final local = await peer.getLocalDescription();
+      if (local?.sdp == null || local!.sdp!.isEmpty) throw StateError('No se pudo generar la oferta.');
+      final code = _encode({
+        'app': 'eshokfix-multibranch', 'version': 1, 'type': 'offer',
+        'nonce': _nonce!,
+        'expiresAt': DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
+        'sdp': local.sdp,
+      });
+      _offerCode = code;
+      _answerCode = null;
+      _report('Invitación lista. Puedes cambiar a WhatsApp o bloquear la pantalla; la sesión seguirá activa.', 0.1);
+      _schedulePersist();
+      return code;
+    } catch (error) {
+      _markFailed(error.toString());
+      rethrow;
+    }
   }
-
+  Future<String> acceptOffer(String offerCode) async {
+    try {
+  
+      await disposeConnection();
+      final offer = _decode(offerCode, 'offer');
+      await _startKeepAlive();
+      _sessionRestored = true;
+      _role = 'receiver';
+      _sessionActive = true;
+      _wasInterrupted = false;
+      _sessionError = null;
+      _offerDraft = offerCode;
+      _answerDraft = '';
+      _offerCode = null;
+      _nonce = offer['nonce'] as String;
+      _receivedCompleter = Completer<ReceivedBranchSnapshot>();
+      final peer = await createPeerConnection(_configuration);
+      _peer = peer;
+      _watchPeer(peer);
+      peer.onDataChannel = (channel) {
+        _channel = channel;
+        _attachReceiver(channel);
+      };
+      await peer.setRemoteDescription(RTCSessionDescription(offer['sdp'] as String, 'offer'));
+      final answer = await peer.createAnswer();
+      await peer.setLocalDescription(answer);
+      _report('Preparando respuesta…', 0.05);
+      await _waitForIce(peer);
+      final local = await peer.getLocalDescription();
+      if (local?.sdp == null || local!.sdp!.isEmpty) throw StateError('No se pudo generar la respuesta.');
+      final code = _encode({
+        'app': 'eshokfix-multibranch', 'version': 1, 'type': 'answer',
+        'nonce': _nonce!,
+        'expiresAt': DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
+        'sdp': local.sdp,
+      });
+      _answerCode = code;
+      _report('Respuesta lista. Puedes cambiar a WhatsApp; la recepción seguirá esperando.', 0.1);
+      _schedulePersist();
+      return code;
+    } catch (error) {
+      _markFailed(error.toString());
+      rethrow;
+    }
+  }
   Future<ReceivedBranchSnapshot> waitForIncomingTransfer() {
     final done = _receivedCompleter;
     if (done == null) throw StateError('Primero acepta el código del teléfono principal.');
