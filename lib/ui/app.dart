@@ -70,7 +70,7 @@ List<pw.Widget> _ticketBusinessHeader(Map<String, String> business) => [
     child: pw.Text(
       business['name'] ?? 'eShokFix',
       textAlign: pw.TextAlign.center,
-      style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
+      style: const pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
     ),
   ),
   if ((business['address'] ?? '').isNotEmpty)
