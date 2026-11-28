@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'data/local_store.dart';
 import 'data/auth_service.dart';
+import 'data/multibranch_transfer_service.dart';
 import 'ui/app.dart';
 import 'ui/auth_ui.dart';
 import 'ui/theme.dart';
@@ -108,7 +109,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.paused && _user != null &&
-        !_backgroundLogoutInProgress) {
+        !_backgroundLogoutInProgress &&
+        !MultibranchTransferService.shared.keepAliveRequired) {
       _backgroundLogoutInProgress = true;
       _logout().whenComplete(() => _backgroundLogoutInProgress = false);
       return;
