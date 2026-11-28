@@ -9,7 +9,7 @@ import 'brand_logo.dart';
 
 const String _appVersion = String.fromEnvironment(
   'ESHOKFIX_VERSION',
-  defaultValue: '0.0.1.004',
+  defaultValue: '0.0.1.005',
 );
 
 class InitialAdminPage extends StatefulWidget {
