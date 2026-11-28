@@ -88,6 +88,7 @@ class MultibranchTransferService {
   String? get sessionError => _sessionError;
   double get progress => _progress;
   bool get sessionActive => _sessionActive;
+  bool get keepAliveRequired => _sessionActive || _snapshotVerified;
   bool get wasInterrupted => _wasInterrupted;
   bool get hasIncomingSession => _role == 'receiver' && _receivedCompleter != null;
   ReceivedBranchSnapshot? get receivedSnapshot => _completedSnapshot;
