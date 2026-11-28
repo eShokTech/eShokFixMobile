@@ -738,6 +738,8 @@ class MultibranchTransferService {
       if (_sessionError != null) throw StateError(_sessionError!);
       _sessionActive = false;
       _sessionError = null;
+      _offerCode = null;
+      _answerDraft = '';
       _report('El otro teléfono verificó la copia. Transferencia terminada.', 1);
       _schedulePersist();
       await _persistQueue;
