@@ -65,6 +65,37 @@ Future<Map<String, String>> _ticketBusinessInfo(LocalStore store) async {
   };
 }
 
+List<pw.Widget> _ticketBusinessHeader(Map<String, String> business) => [
+  pw.Center(
+    child: pw.Text(
+      business['name'] ?? 'eShokFix',
+      textAlign: pw.TextAlign.center,
+      style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
+    ),
+  ),
+  if ((business['address'] ?? '').isNotEmpty)
+    pw.Center(
+      child: pw.Text(
+        business['address']!,
+        textAlign: pw.TextAlign.center,
+        style: const pw.TextStyle(fontSize: 8),
+      ),
+    ),
+  if ((business['phone'] ?? '').isNotEmpty)
+    pw.Center(
+      child: pw.Text('Tel: ${business['phone']}', style: const pw.TextStyle(fontSize: 8)),
+    ),
+  if ((business['whatsapp'] ?? '').isNotEmpty)
+    pw.Center(
+      child: pw.Text('WhatsApp: ${business['whatsapp']}', style: const pw.TextStyle(fontSize: 8)),
+    ),
+  if ((business['facebook'] ?? '').isNotEmpty)
+    pw.Center(
+      child: pw.Text('Facebook: ${business['facebook']}', textAlign: pw.TextAlign.center,
+        style: const pw.TextStyle(fontSize: 8)),
+    ),
+];
+
 class EShokFixShell extends StatefulWidget {
   const EShokFixShell({super.key, required this.store, required this.authUser, required this.onLogout});
   final LocalStore store;
