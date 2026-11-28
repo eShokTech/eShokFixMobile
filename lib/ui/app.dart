@@ -106,7 +106,12 @@ class EShokFixShell extends StatefulWidget {
 }
 
 class _EShokFixShellState extends State<EShokFixShell> {
+  static const Set<String> _mainViews = {
+    'inicio', 'ordenes', 'clientes', 'caja', 'pos', 'mas',
+  };
+
   String _view = 'inicio';
+  final List<String> _viewHistory = <String>[];
   final TextEditingController _globalSearchController = TextEditingController();
   String _globalSearchQuery = '';
   late Future<int> _notificationCountFuture;
@@ -225,12 +230,15 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'reportes' => 'reports.view',
       'usuarios' => 'users.manage',
       'configuracion' => 'settings.view',
-      'whatsapp' || 'licencias' => 'settings.read',
+      'whatsapp' || 'licencias' || 'politica' => 'settings.read',
       'busqueda' || 'notificaciones' => 'dashboard.view',
       _ => 'dashboard.view',
     };
     return AuthService.can(widget.authUser.role, permission);
   }
+
+  bool get _canGoBack =>
+      _viewHistory.isNotEmpty || !_mainViews.contains(_view);
 
   void _open(String view) {
     if (!_canOpen(view)) {
@@ -239,8 +247,29 @@ class _EShokFixShellState extends State<EShokFixShell> {
       );
       return;
     }
-    setState(() => _view = view);
+    if (_view == view) return;
+
+    setState(() {
+      if (_mainViews.contains(view)) {
+        _viewHistory.clear();
+      } else {
+        _viewHistory.add(_view);
+      }
+      _view = view;
+    });
   }
+
+  void _goBack() {
+    if (!_canGoBack || !mounted) return;
+    setState(() {
+      if (_viewHistory.isNotEmpty) {
+        _view = _viewHistory.removeLast();
+      } else {
+        _view = 'mas';
+      }
+    });
+  }
+
   int get _selectedNav => switch (_view) {
     'inicio' => 0, 'ordenes' => 1, 'clientes' => 2, 'caja' || 'pos' => 3, _ => 4,
   };
@@ -261,6 +290,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'configuracion' => SettingsPage(store: widget.store, open: _open),
       'whatsapp' => WhatsAppEventsPage(store: widget.store),
       'licencias' => const LicensePage(),
+      'politica' => const CommunicationPolicyPage(),
       'compras' => PurchasesPage(store: widget.store),
       'busqueda' => GlobalSearchPage(key: ValueKey(_globalSearchQuery), store: widget.store, open: _open, query: _globalSearchQuery),
       'notificaciones' => NotificationsPage(
@@ -270,49 +300,60 @@ class _EShokFixShellState extends State<EShokFixShell> {
       ),
       _ => MorePage(open: _open, role: widget.authUser.role),
     };
-    return Scaffold(
+    return PopScope<Object?>(
+      canPop: !_canGoBack,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _goBack();
+      },
+      child: Scaffold(
       appBar: AppBar(
         leadingWidth: 52,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 8),
-          child: PopupMenuButton<String>(
-            tooltip: 'Cuenta de usuario',
-            onSelected: (value) {
-              if (value == 'switch' || value == 'logout') widget.onLogout();
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem<String>(
-                enabled: false,
-                child: Text(widget.authUser.displayName,
-                  style: const TextStyle(fontWeight: FontWeight.w800)),
-              ),
-              const PopupMenuDivider(),
-              const PopupMenuItem<String>(
-                value: 'switch',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.switch_account),
-                  title: Text('Cambiar de usuario'),
+        leading: _canGoBack
+            ? IconButton(
+                tooltip: 'Regresar',
+                onPressed: _goBack,
+                icon: const Icon(Icons.arrow_back),
+              )
+            : Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: PopupMenuButton<String>(
+                  tooltip: 'Cuenta de usuario',
+                  onSelected: (value) {
+                    if (value == 'switch' || value == 'logout') widget.onLogout();
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem<String>(
+                      enabled: false,
+                      child: Text(widget.authUser.displayName,
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem<String>(
+                      value: 'switch',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.switch_account),
+                        title: Text('Cambiar de usuario'),
+                      ),
+                    ),
+                    const PopupMenuItem<String>(
+                      value: 'logout',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.logout),
+                        title: Text('Cerrar sesión'),
+                      ),
+                    ),
+                  ],
+                  child: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: eShokPurpleLight.withValues(alpha: .35),
+                    child: const Icon(Icons.person_outline, color: eShokPurple, size: 22),
+                  ),
                 ),
               ),
-              const PopupMenuItem<String>(
-                value: 'logout',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.logout),
-                  title: Text('Cerrar sesión'),
-                ),
-              ),
-            ],
-            child: CircleAvatar(
-              radius: 18,
-              backgroundColor: eShokPurpleLight.withValues(alpha: .35),
-              child: const Icon(Icons.person_outline, color: eShokPurple, size: 22),
-            ),
-          ),
-        ),
         titleSpacing: 6,
         title: SizedBox(
           height: 42,
@@ -386,6 +427,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
           NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Caja'),
           NavigationDestination(icon: Icon(Icons.apps_outlined), selectedIcon: Icon(Icons.apps), label: 'Más'),
         ],
+      ),
       ),
     );
   }
