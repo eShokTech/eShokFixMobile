@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: eshokfix-mobile-${{ github.ref }}
+  group: eshokfix-mobile-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
