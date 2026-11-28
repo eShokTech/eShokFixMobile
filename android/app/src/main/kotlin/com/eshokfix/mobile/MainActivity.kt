@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -70,6 +71,33 @@ class MainActivity : FlutterFragmentActivity() {
                     } catch (error: Exception) {
                         clearPending()
                         result.error("BACKUP_PICKER", error.message, null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            MULTIBRANCH_CHANNEL_NAME
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    try {
+                        ContextCompat.startForegroundService(
+                            this,
+                            Intent(this, MultibranchKeepAliveService::class.java)
+                        )
+                        result.success(true)
+                    } catch (error: Exception) {
+                        result.error("MULTIBRANCH_KEEP_ALIVE_START", error.message, null)
+                    }
+                }
+                "stop" -> {
+                    try {
+                        stopService(Intent(this, MultibranchKeepAliveService::class.java))
+                        result.success(true)
+                    } catch (error: Exception) {
+                        result.error("MULTIBRANCH_KEEP_ALIVE_STOP", error.message, null)
                     }
                 }
                 else -> result.notImplemented()
@@ -203,6 +231,7 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL_NAME = "com.eshokfix.mobile/database_backup"
         private const val UPDATE_CHANNEL_NAME = "com.eshokfix.mobile/app_updates"
+        private const val MULTIBRANCH_CHANNEL_NAME = "com.eshokfix.mobile/multibranch_keep_alive"
         private const val REQUEST_EXPORT = 7411
         private const val REQUEST_IMPORT = 7412
         private const val ACTION_EXPORT = "EXPORT"
