@@ -532,6 +532,19 @@ class MultibranchTransferService {
         await peer.dispose();
       } catch (_) {}
     }
+    final received = _receivedDirectory;
+    _receivedDirectory = null;
+    if (received != null) {
+      try {
+        await received.delete(recursive: true);
+      } catch (_) {}
+    }
+    _manifest.clear();
+    _received.clear();
+    _receivedCompleter = null;
+    _ackCompleter = null;
+    _expectedBytes = 0;
+    _receivedBytes = 0;
   }
 
   Future<void> dispose() async => disposeConnection();
