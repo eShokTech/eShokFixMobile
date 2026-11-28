@@ -391,7 +391,6 @@ class _SettingsPageState extends State<SettingsPage> {
   final businessWhatsapp = TextEditingController();
   final businessFacebook = TextEditingController();
   final businessAddress = TextEditingController();
-  final warranty = TextEditingController();
   final usdExchangeRate = TextEditingController();
   bool loaded = false;
   bool acceptUsdCash = false;
@@ -415,7 +414,6 @@ class _SettingsPageState extends State<SettingsPage> {
     businessWhatsapp.text = await widget.store.setting('business.whatsapp');
     businessFacebook.text = await widget.store.setting('business.facebook');
     businessAddress.text = await widget.store.setting('business.address');
-    warranty.text = await widget.store.setting('default_warranty_days', fallback: '30');
     usdExchangeRate.text = await widget.store.setting('pos.usd_exchange_rate', fallback: '');
     acceptUsdCash = await widget.store.setting('pos.accept_usd_cash', fallback: '0') == '1';
     if (mounted) setState(() => loaded = true);
@@ -531,7 +529,6 @@ class _SettingsPageState extends State<SettingsPage> {
     businessWhatsapp.dispose();
     businessFacebook.dispose();
     businessAddress.dispose();
-    warranty.dispose();
     usdExchangeRate.dispose();
     super.dispose();
   }
@@ -604,30 +601,13 @@ class _SettingsPageState extends State<SettingsPage> {
           hintText: 'Calle, número, colonia, ciudad y código postal',
         ),
       ),
-      const SizedBox(height: 18),
-      const Divider(),
-      const SizedBox(height: 8),
-      const SectionHeading(
-        'Garantía predeterminada',
-        subtitle: 'Se propone automáticamente al registrar una nueva orden de servicio.',
-      ),
-      const SizedBox(height: 10),
-      TextField(
-        controller: warranty,
-        keyboardType: TextInputType.number,
-        decoration: const InputDecoration(
-          labelText: 'Días de garantía',
-          prefixIcon: Icon(Icons.verified_outlined),
-        ),
-      ),
       const SizedBox(height: 14),
       FilledButton.icon(
         onPressed: loaded ? () async {
           final name = shop.text.trim();
-          final days = int.tryParse(warranty.text.trim());
-          if (name.isEmpty || days == null || days < 0 || days > 3650) {
+          if (name.isEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              content: Text('El nombre del negocio es obligatorio y la garantía debe ser de 0 a 3650 días.'),
+              content: Text('El nombre del negocio es obligatorio.'),
             ));
             return;
           }
@@ -639,12 +619,11 @@ class _SettingsPageState extends State<SettingsPage> {
             'business.whatsapp': businessWhatsapp.text.trim(),
             'business.facebook': businessFacebook.text.trim(),
             'business.address': businessAddress.text.trim(),
-            'default_warranty_days': days.toString(),
           });
 
           if (!mounted) return;
           messenger.showSnackBar(const SnackBar(
-            content: Text('Datos del negocio y garantía guardados correctamente.'),
+            content: Text('Datos del negocio guardados correctamente.'),
           ));
         } : null,
         icon: const Icon(Icons.save_outlined),
@@ -710,8 +689,11 @@ class _SettingsPageState extends State<SettingsPage> {
     _settingsRow(context, Icons.system_update_alt, 'Actualizar aplicación', 'Buscar e instalar versiones nuevas', () {
       _openSection('Actualizar eShokFix', const AppUpdatePage());
     }),
-    _settingsRow(context, Icons.storefront_outlined, 'Datos del taller', 'Nombre, teléfonos, Facebook, dirección y garantía', () {
+    _settingsRow(context, Icons.storefront_outlined, 'Datos del taller', 'Nombre, teléfonos, Facebook y dirección', () {
       _openSection('Datos del taller', _shopSettings());
+    }),
+    _settingsRow(context, Icons.verified_user_outlined, 'Garantías', 'Configurar la garantía predeterminada de las órdenes', () {
+      _openSection('Garantías', WarrantySettingsSection(store: widget.store));
     }),
     _settingsRow(context, Icons.currency_exchange, 'Moneda y tipo de cambio', 'Aceptar USD y configurar equivalencia', () {
       _openSection('Moneda y tipo de cambio', _currencySettings());
@@ -750,16 +732,108 @@ class _SettingsPageState extends State<SettingsPage> {
     _settingsRow(context, Icons.people_outline, 'Usuarios y roles', 'Catálogo local de perfiles', () => widget.open('usuarios')),
     _settingsRow(context, Icons.notifications_active_outlined, 'Eventos de WhatsApp', 'Solo recepción, listo y entrega', () => widget.open('whatsapp')),
     _settingsRow(context, Icons.vpn_key_outlined, 'Licenciamiento', 'Conexión con servidor pendiente', () => widget.open('licencias')),
-    _settingsRow(context, Icons.policy_outlined, 'Política de comunicación', 'Reglas de mensajes automáticos', () => showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Política de comunicación'),
-        content: const Text('El flujo previsto genera únicamente tres eventos automáticos: recepción del equipo, equipo listo para recoger y comprobante con garantía al registrar la entrega. Los estados internos no disparan mensajes.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cerrar'))],
-      ),
-    )),
+    _settingsRow(context, Icons.policy_outlined, 'Política de comunicación', 'Reglas de mensajes automáticos', () => widget.open('politica')),
   ]));
 
+}
+
+
+class WarrantySettingsSection extends StatefulWidget {
+  const WarrantySettingsSection({super.key, required this.store});
+
+  final LocalStore store;
+
+  @override
+  State<WarrantySettingsSection> createState() => _WarrantySettingsSectionState();
+}
+
+class _WarrantySettingsSectionState extends State<WarrantySettingsSection> {
+  final TextEditingController _days = TextEditingController();
+  bool _loading = true;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final value = await widget.store.setting(
+      'default_warranty_days',
+      fallback: '30',
+    );
+    if (!mounted) return;
+    _days.text = value;
+    setState(() => _loading = false);
+  }
+
+  @override
+  void dispose() {
+    _days.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final days = int.tryParse(_days.text.trim());
+    if (days == null || days < 0 || days > 3650) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('La garantía debe ser un número de 0 a 3650 días.'),
+      ));
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      await widget.store.saveSetting('default_warranty_days', days.toString());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Garantía predeterminada guardada.'),
+      ));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo guardar la garantía: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SectionHeading(
+        'Garantía predeterminada',
+        subtitle: 'Este plazo se propone al crear nuevas órdenes de servicio. Después podremos ampliar aquí las reglas y condiciones de garantía.',
+      ),
+      const SizedBox(height: 14),
+      TextField(
+        controller: _days,
+        enabled: !_loading && !_saving,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(
+          labelText: 'Días de garantía',
+          prefixIcon: Icon(Icons.verified_outlined),
+          helperText: 'Usa 0 para no asignar garantía automáticamente.',
+        ),
+      ),
+      const SizedBox(height: 14),
+      FilledButton.icon(
+        onPressed: _loading || _saving ? null : _save,
+        icon: _saving
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.save_outlined),
+        label: const Text('Guardar garantía'),
+      ),
+    ],
+  );
 }
 
 
