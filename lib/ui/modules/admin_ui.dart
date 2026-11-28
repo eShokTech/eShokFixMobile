@@ -240,7 +240,9 @@ class _UserDialogState extends State<UserDialog> {
 }
 
 class AppUpdatePage extends StatefulWidget {
-  const AppUpdatePage({super.key});
+  const AppUpdatePage({super.key, this.initialRelease});
+  final AppUpdateRelease? initialRelease;
+
   @override
   State<AppUpdatePage> createState() => _AppUpdatePageState();
 }
@@ -248,8 +250,17 @@ class AppUpdatePage extends StatefulWidget {
 class _AppUpdatePageState extends State<AppUpdatePage> {
   final AppUpdateService _service = AppUpdateService();
   AppUpdateRelease? _release;
-  String _status = 'Consulta las publicaciones oficiales de eShokFix para buscar una versión nueva.';
+  late String _status;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _release = widget.initialRelease;
+    _status = widget.initialRelease == null
+        ? 'Consulta las publicaciones oficiales de eShokFix para buscar una versión nueva.'
+        : 'Nueva versión disponible: ${widget.initialRelease!.version}. APK verificado por tamaño y formato.';
+  }
 
   Future<void> _check() async {
     setState(() {
