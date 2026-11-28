@@ -177,7 +177,7 @@ class MultibranchTransferService {
             totalBytes: (payload['totalBytes'] as num?)?.toInt() ?? await database.length(),
           );
           _receivedCompleter = Completer<ReceivedBranchSnapshot>()
-            ..complete(_completedSnapshot);
+            ..complete(_completedSnapshot!);
           _sessionActive = false;
           return;
         }
@@ -225,7 +225,7 @@ class MultibranchTransferService {
       done.completeError(StateError(reason));
     }
     final ack = _ackCompleter;
-    if (ack != null && !ack.isCompleted) ack.completeError(StateError(reason));
+    if (ack != null && !ack.isCompleted) ack.complete();
     _disconnectTimer?.cancel();
     _schedulePersist();
     unawaited(_stopKeepAlive());
@@ -416,7 +416,8 @@ class MultibranchTransferService {
         if (value is Map && value['type'] == 'verified' && !(_ackCompleter?.isCompleted ?? true)) {
           _ackCompleter!.complete();
         } else if (value is Map && value['type'] == 'error' && !(_ackCompleter?.isCompleted ?? true)) {
-          _ackCompleter!.completeError(StateError(value['message']?.toString() ?? 'El receptor rechazó la copia.'));
+          _sessionError = value['message']?.toString() ?? 'El receptor rechazó la copia.';
+          _ackCompleter!.complete();
         }
       } catch (_) {
         // A valid acknowledgement is required before reporting success.
@@ -708,6 +709,7 @@ class MultibranchTransferService {
       final ack = _ackCompleter;
       if (ack == null) throw StateError('No se preparó la confirmación.');
       await ack.future;
+      if (_sessionError != null) throw StateError(_sessionError!);
       _sessionActive = false;
       _sessionError = null;
       _report('El otro teléfono verificó la copia. Transferencia terminada.', 1);
