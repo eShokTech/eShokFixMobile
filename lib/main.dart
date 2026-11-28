@@ -116,7 +116,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       return;
     }
     if (_isForeground && _user != null) {
-      _validateSessionOnResume();
+      if (MultibranchTransferService.shared.keepAliveRequired) {
+        _refreshSessionDuringTransfer();
+      } else {
+        _validateSessionOnResume();
+      }
     }
   }
 
@@ -129,6 +133,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
     try {
       await _auth.touchSession();
+    } catch (_) {
+      if (!mounted) return;
+      widget.store.setAuthenticatedUser(null);
+      setState(() => _user = null);
+    }
+  }
+
+  Future<void> _refreshSessionDuringTransfer() async {
+    try {
+      await _auth.touchSessionDuringActiveTransfer();
     } catch (_) {
       if (!mounted) return;
       widget.store.setAuthenticatedUser(null);
