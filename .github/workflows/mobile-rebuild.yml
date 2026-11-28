@@ -1,4 +1,4 @@
-﻿name: eShokFix Mobile
+name: eShokFix Mobile
 
 on:
   push:
@@ -70,22 +70,25 @@ jobs:
           EOF
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - name: Apply approved eShokFix logo PNG without alterations
+      - name: Apply centered white eShokFix launcher icon
         if: steps.signing.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE="assets/branding/eshokfix_logo.png"
+          SOURCE_B64="assets/branding/eshokfix_launcher.png.b64"
+          ICON="/tmp/eshokfix_launcher.png"
           RES="android/app/src/main/res"
-          test -s "$SOURCE"
+          test -s "$SOURCE_B64"
+          base64 --decode "$SOURCE_B64" > "$ICON"
+          test -s "$ICON"
           mkdir -p "$RES/drawable-nodpi"
-          cp "$SOURCE" "$RES/drawable-nodpi/eshokfix_logo_foreground.png"
+          cp "$ICON" "$RES/drawable-nodpi/eshokfix_logo_foreground.png"
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             mkdir -p "$RES/mipmap-$density"
-            cp "$SOURCE" "$RES/mipmap-$density/ic_launcher.png"
-            cp "$SOURCE" "$RES/mipmap-$density/ic_launcher_round.png"
+            cp "$ICON" "$RES/mipmap-$density/ic_launcher.png"
+            cp "$ICON" "$RES/mipmap-$density/ic_launcher_round.png"
           done
-          echo "Copied the approved PNG byte-for-byte. No crop, recolor, redraw, or decoration."
+          echo "Applied the approved eShokFix logo centered on a pure white square canvas."
       - name: Build debug APK
         if: steps.signing.outputs.ready == 'true'
         run: flutter build apk --debug --no-pub --build-number "${GITHUB_RUN_NUMBER}"
