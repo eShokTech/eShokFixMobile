@@ -703,13 +703,13 @@ class MultibranchTransferService {
       _report('El otro teléfono verificó la copia. Transferencia terminada.', 1);
       _schedulePersist();
       await _stopKeepAlive();
+    } catch (error) {
+      _markFailed(error.toString());
+      rethrow;
     } finally {
       if (snapshot != null) {
         try { await snapshot.delete(recursive: true); } catch (_) {}
       }
-    } catch (error) {
-      _markFailed(error.toString());
-      rethrow;
     }
   }
 
