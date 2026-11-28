@@ -15,6 +15,7 @@ import '../data/local_store.dart';
 import '../data/auth_service.dart';
 import '../data/database_backup_service.dart';
 import '../data/app_update_service.dart';
+import '../data/multibranch_transfer_service.dart';
 import 'package:flutter/services.dart';
 import '../domain/workflow.dart';
 import '../domain/financial_rules.dart';
@@ -32,6 +33,7 @@ part 'modules/admin_ui.dart';
 part 'modules/purchases_ui.dart';
 part 'modules/orders_part_ui.dart';
 part 'modules/search_notifications_ui.dart';
+part 'modules/multibranch_ui.dart';
 
 
 String _str(Object? v, [String fallback = '']) => v == null ? fallback : '$v';
@@ -231,6 +233,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'usuarios' => 'users.manage',
       'configuracion' => 'settings.view',
       'whatsapp' || 'licencias' || 'politica' => 'settings.read',
+      'multisucursal' => 'settings.manage',
       'busqueda' || 'notificaciones' => 'dashboard.view',
       _ => 'dashboard.view',
     };
@@ -291,6 +294,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'whatsapp' => WhatsAppEventsPage(store: widget.store),
       'licencias' => const LicensePage(),
       'politica' => const CommunicationPolicyPage(),
+      'multisucursal' => MultibranchPage(store: widget.store, currentUser: widget.authUser, onLogout: widget.onLogout),
       'compras' => PurchasesPage(store: widget.store),
       'busqueda' => GlobalSearchPage(key: ValueKey(_globalSearchQuery), store: widget.store, open: _open, query: _globalSearchQuery),
       'notificaciones' => NotificationsPage(
