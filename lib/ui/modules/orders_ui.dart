@@ -485,10 +485,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
   }
   Future<void> _printTicket(Map<String, Object?> o) async {
-    final shopName = await widget.store.setting('shop_name', fallback: 'eShokFix');
+    final business = await _ticketBusinessInfo(widget.store);
     final doc = pw.Document();
     doc.addPage(pw.Page(pageFormat: PdfPageFormat.roll80, margin: const pw.EdgeInsets.all(12), build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-      pw.Center(child: pw.Text(shopName, style: const pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold))),
+      ..._ticketBusinessHeader(business),
       pw.Center(child: pw.Text('Comprobante de servicio', style: const pw.TextStyle(fontSize: 9))), pw.SizedBox(height: 10), pw.Divider(),
       pw.Text('Folio: ${o['folio']}'), pw.Text('Cliente: ${o['client_name']}'), pw.Text('Equipo: ${_str(o['brand'])} ${_str(o['model'])}'),
       pw.Text('IMEI/Serie: ${_str(o['imei']).isEmpty ? _str(o['serial'], 'No registrado') : _str(o['imei'])}'),
