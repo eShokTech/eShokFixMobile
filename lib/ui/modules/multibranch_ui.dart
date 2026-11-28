@@ -1,0 +1,319 @@
+part of '../app.dart';
+
+class MultibranchPage extends StatefulWidget {
+  const MultibranchPage({super.key, required this.store, required this.currentUser, required this.onLogout});
+  final LocalStore store;
+  final AuthUser currentUser;
+  final VoidCallback onLogout;
+
+  @override
+  State<MultibranchPage> createState() => _MultibranchPageState();
+}
+
+class _MultibranchPageState extends State<MultibranchPage> {
+  final TextEditingController _offerController = TextEditingController();
+  final TextEditingController _answerController = TextEditingController();
+  final TextEditingController _sourceAnswerController = TextEditingController();
+  late final MultibranchTransferService _transfer;
+  String _status = 'Listo para conectar.';
+  double _progress = 0;
+  String? _offerCode;
+  String? _answerCode;
+  ReceivedBranchSnapshot? _received;
+  bool _busy = false;
+  bool _isWaiting = false;
+  String? _error;
+
+  bool get _isAdmin => widget.currentUser.role.toUpperCase() == 'ADMIN';
+
+  @override
+  void initState() {
+    super.initState();
+    _transfer = MultibranchTransferService(onProgress: (message, progress) {
+      if (!mounted) return;
+      final changed = (progress * 100).floor() != (_progress * 100).floor();
+      if (message != _status || changed) {
+        setState(() {
+          _status = message;
+          _progress = progress;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _offerController.dispose();
+    _answerController.dispose();
+    _sourceAnswerController.dispose();
+    _transfer.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _createOffer() => _run(() async {
+    final code = await _transfer.createOffer();
+    if (!mounted) return;
+    setState(() {
+      _offerCode = code;
+      _answerCode = null;
+      _sourceAnswerController.clear();
+      _received = null;
+    });
+  });
+
+  Future<void> _createAnswer() => _run(() async {
+    final code = await _transfer.acceptOffer(_offerController.text);
+    if (!mounted) return;
+    setState(() {
+      _answerCode = code;
+      _received = null;
+    });
+    _watchIncomingTransfer();
+  });
+
+  Future<void> _watchIncomingTransfer() async {
+    if (_isWaiting) return;
+    _isWaiting = true;
+    try {
+      final snapshot = await _transfer.waitForIncomingTransfer();
+      if (!mounted) return;
+      setState(() {
+        _received = snapshot;
+        _status = 'Copia recibida y verificada. Aún no se ha importado.';
+        _progress = 1;
+      });
+    } catch (error) {
+      if (mounted && _received == null) setState(() => _error = error.toString());
+    } finally {
+      _isWaiting = false;
+    }
+  }
+
+  Future<void> _sendSnapshot() => _run(() async {
+    await _transfer.sendSnapshot(_sourceAnswerController.text, widget.store);
+  });
+
+  Future<void> _copy(String value) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Código copiado al portapapeles.')),
+    );
+  }
+
+  Future<void> _importSnapshot() async {
+    final snapshot = _received;
+    if (snapshot == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB8792D), size: 34),
+        title: const Text('Reemplazar datos de este teléfono'),
+        content: Text(
+          'Se sustituirán los registros locales por la copia recibida: clientes, equipos, órdenes, inventario, ventas, caja, compras, usuarios, configuración y ${snapshot.evidenceCount} archivo(s) de evidencia. Esta acción no se puede deshacer desde la app. El teléfono que envió la copia no se modifica.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB65E69)),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Importar y reemplazar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(() async {
+      await _transfer.importReceivedSnapshot(widget.store);
+      await AuthService(widget.store.db).logout();
+      widget.store.setAuthenticatedUser(null);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Datos instalados. Inicia sesión con un usuario del taller principal.')),
+      );
+      widget.onLogout();
+    });
+  }
+
+  Widget _codeField({
+    required String label,
+    required TextEditingController controller,
+    bool readOnly = false,
+  }) => TextField(
+    controller: controller,
+    readOnly: readOnly,
+    minLines: 2,
+    maxLines: 4,
+    maxLength: 24000,
+    keyboardType: TextInputType.multiline,
+    decoration: InputDecoration(
+      labelText: label,
+      alignLabelWithHint: true,
+      hintText: 'Pega aquí el código completo',
+      helperText: readOnly ? 'Comparte el código completo, sin modificarlo.' : null,
+    ),
+  );
+
+  Widget _offerSection() => GlassCard(
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Row(children: [
+        Icon(Icons.upload_rounded, color: eShokPurple),
+        SizedBox(width: 8),
+        Expanded(child: Text('Teléfono principal · Enviar datos', style: TextStyle(fontWeight: FontWeight.w900))),
+      ]),
+      const SizedBox(height: 6),
+      const Text(
+        'Genera una invitación de un solo uso. Compártela con el segundo teléfono; después pega aquí el código de respuesta para iniciar el envío.',
+        style: TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.4),
+      ),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        onPressed: _busy ? null : _createOffer,
+        icon: const Icon(Icons.link),
+        label: Text(_offerCode == null ? 'Generar código de conexión' : 'Generar nueva invitación'),
+      ),
+      if (_offerCode != null) ...[
+        const SizedBox(height: 10),
+        _codeField(label: 'Código para el teléfono receptor', controller: _offerControllerForCopy, readOnly: true),
+        Align(
+          alignment: Alignment.centerRight,
+          child: OutlinedButton.icon(onPressed: () => _copy(_offerCode!), icon: const Icon(Icons.copy), label: const Text('Copiar invitación')),
+        ),
+        const Divider(height: 24),
+        _codeField(label: 'Respuesta que te envía el segundo teléfono', controller: _sourceAnswerController),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: _busy ? null : _sendSnapshot,
+          icon: const Icon(Icons.send_rounded),
+          label: const Text('Enviar copia completa'),
+        ),
+      ],
+    ]),
+  );
+
+  TextEditingController get _offerControllerForCopy => TextEditingController(text: _offerCode);
+
+  Widget _receiveSection() => GlassCard(
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Row(children: [
+        Icon(Icons.download_rounded, color: eShokPurple),
+        SizedBox(width: 8),
+        Expanded(child: Text('Segundo teléfono · Recibir datos', style: TextStyle(fontWeight: FontWeight.w900))),
+      ]),
+      const SizedBox(height: 6),
+      const Text(
+        'Pega la invitación del teléfono principal y genera una respuesta. Mantén esta pantalla abierta mientras se envía la copia.',
+        style: TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.4),
+      ),
+      const SizedBox(height: 12),
+      _codeField(label: 'Invitación recibida', controller: _offerController),
+      FilledButton.icon(
+        onPressed: _busy || _answerCode != null ? null : _createAnswer,
+        icon: const Icon(Icons.verified_user_outlined),
+        label: const Text('Aceptar invitación y generar respuesta'),
+      ),
+      if (_answerCode != null) ...[
+        const SizedBox(height: 10),
+        _codeField(label: 'Respuesta para el teléfono principal', controller: _answerCodeForCopy, readOnly: true),
+        Align(
+          alignment: Alignment.centerRight,
+          child: OutlinedButton.icon(onPressed: () => _copy(_answerCode!), icon: const Icon(Icons.copy), label: const Text('Copiar respuesta')),
+        ),
+      ],
+      if (_received != null) ...[
+        const Divider(height: 24),
+        const Row(children: [
+          Icon(Icons.verified_rounded, color: Color(0xFF279B70)),
+          SizedBox(width: 8),
+          Expanded(child: Text('Copia recibida y verificada', style: TextStyle(fontWeight: FontWeight.w900))),
+        ]),
+        const SizedBox(height: 6),
+        Text(
+          '${_received!.fileCount} archivo(s) · ${(_received!.totalBytes / (1024 * 1024)).toStringAsFixed(1)} MB · ${_received!.evidenceCount} evidencia(s)',
+          style: const TextStyle(fontSize: 11, color: Color(0xFF7E7489)),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          onPressed: _busy ? null : _importSnapshot,
+          icon: const Icon(Icons.move_to_inbox_outlined),
+          label: const Text('Importar datos en este teléfono'),
+        ),
+      ],
+    ]),
+  );
+
+  TextEditingController get _answerCodeForCopy => TextEditingController(text: _answerCode);
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isAdmin) {
+      return const PageFrame(
+        child: EmptyState(
+          title: 'Acceso solo para administrador',
+          message: 'La interconexión transfiere usuarios y datos completos del taller. Inicia sesión con la cuenta administradora.',
+        ),
+      );
+    }
+    return PageFrame(
+      child: ListView(children: [
+        const SectionHeading(
+          'Interconexión multisucursal',
+          subtitle: 'Primera copia entre dos teléfonos, incluso usando redes diferentes.',
+        ),
+        const SizedBox(height: 10),
+        const GlassCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Conexión directa de teléfono a teléfono', style: TextStyle(fontWeight: FontWeight.w900)),
+            SizedBox(height: 6),
+            Text(
+              'Los códigos solo coordinan la conexión. La base SQLite y las evidencias viajan por un canal P2P cifrado; no se suben a una nube de eShokFix. Esta primera fase realiza una copia inicial en un solo sentido, no sincronización automática continua.',
+              style: TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.45),
+            ),
+            SizedBox(height: 8),
+            Text(
+              'Ambos teléfonos deben tener Internet y mantener eShokFix abierto. La conexión directa puede fallar con algunos NAT/CGNAT; en esos casos será necesario incorporar un relay TURN.',
+              style: TextStyle(fontSize: 10, color: Color(0xFF9A6D35), height: 1.4),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        if (_busy || _progress > 0) ...[
+          GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_status, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: _progress == 0 ? null : _progress),
+            const SizedBox(height: 4),
+            Text('${(_progress * 100).round()}%', style: const TextStyle(fontSize: 10, color: Color(0xFF7E7489))),
+          ])),
+          const SizedBox(height: 12),
+        ],
+        if (_error != null) ...[
+          GlassCard(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.error_outline, color: Color(0xFFB65E69)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(_error!, style: const TextStyle(fontSize: 11, color: Color(0xFF9B4855)))),
+          ])),
+          const SizedBox(height: 12),
+        ],
+        _offerSection(),
+        const SizedBox(height: 12),
+        _receiveSection(),
+      ]),
+    );
+  }
+}
