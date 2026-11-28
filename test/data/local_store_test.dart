@@ -390,6 +390,24 @@ void main() {
   });
 
 
+  test('business profile settings are saved atomically and can be read for tickets', () async {
+    await store.saveSettings({
+      'shop_name': 'Computech',
+      'business.phone': '899 123 4567',
+      'business.whatsapp': '899 765 4321',
+      'business.facebook': 'facebook.com/computech',
+      'business.address': 'Zona Centro, Reynosa, Tamaulipas',
+      'default_warranty_days': '30',
+    });
+
+    expect(await store.setting('shop_name'), 'Computech');
+    expect(await store.setting('business.phone'), '899 123 4567');
+    expect(await store.setting('business.whatsapp'), '899 765 4321');
+    expect(await store.setting('business.facebook'), 'facebook.com/computech');
+    expect(await store.setting('business.address'), 'Zona Centro, Reynosa, Tamaulipas');
+    expect(await store.setting('default_warranty_days'), '30');
+  });
+
   test('global search finds real clients and inventory items without exposing demo data', () async {
     await store.saveClient(
       name: 'Nadia Global Search',
