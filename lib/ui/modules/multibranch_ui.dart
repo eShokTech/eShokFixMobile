@@ -186,6 +186,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
     if (confirmed != true) return;
     await _run(() async {
       await _transfer.importReceivedSnapshot(widget.store);
+      await _transfer.disposeConnection();
       await AuthService(widget.store.db).logout();
       widget.store.setAuthenticatedUser(null);
       if (!mounted) return;
