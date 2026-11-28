@@ -48,6 +48,23 @@ String _day(Object? v) {
   catch (_) { return '$v'; }
 }
 
+Future<Map<String, String>> _ticketBusinessInfo(LocalStore store) async {
+  final values = await Future.wait<String>([
+    store.setting('shop_name', fallback: 'eShokFix'),
+    store.setting('business.phone'),
+    store.setting('business.whatsapp'),
+    store.setting('business.facebook'),
+    store.setting('business.address'),
+  ]);
+  return {
+    'name': values[0].trim().isEmpty ? 'eShokFix' : values[0].trim(),
+    'phone': values[1].trim(),
+    'whatsapp': values[2].trim(),
+    'facebook': values[3].trim(),
+    'address': values[4].trim(),
+  };
+}
+
 class EShokFixShell extends StatefulWidget {
   const EShokFixShell({super.key, required this.store, required this.authUser, required this.onLogout});
   final LocalStore store;
