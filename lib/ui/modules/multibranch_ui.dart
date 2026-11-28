@@ -30,25 +30,66 @@ class _MultibranchPageState extends State<MultibranchPage> {
   @override
   void initState() {
     super.initState();
-    _transfer = MultibranchTransferService(onProgress: (message, progress) {
+    _transfer = MultibranchTransferService.shared;
+    _transfer.setProgressListener((message, progress) {
       if (!mounted) return;
       final changed = (progress * 100).floor() != (_progress * 100).floor();
-      if (message != _status || changed) {
+      if (message != _status || changed || _error != _transfer.sessionError) {
         setState(() {
           _status = message;
           _progress = progress;
+          _error = _transfer.sessionError;
+          _answerCode = _transfer.answerCode;
+          _received ??= _transfer.receivedSnapshot;
+          if (_answerCode == null) _answerController.clear();
         });
       }
+    });
+    unawaited(_restoreTransferState());
+  }
+
+  Future<void> _restoreTransferState() async {
+    await _transfer.restoreSession();
+    if (!mounted) return;
+    setState(() {
+      _offerCode = _transfer.offerCode;
+      _answerCode = _transfer.answerCode;
+      _offerController.text = _transfer.offerDraft;
+      _offerOutputController.text = _transfer.offerCode ?? '';
+      _answerController.text = _transfer.answerCode ?? '';
+      _sourceAnswerController.text = _transfer.answerDraft;
+      _received = _transfer.receivedSnapshot;
+      _status = _transfer.statusMessage;
+      _progress = _transfer.progress;
+      _error = _transfer.sessionError;
+    });
+    if (_transfer.hasIncomingSession && _received == null) {
+      unawaited(_watchIncomingTransfer());
+    }
+  }
+
+  Future<void> _cancelSession() async {
+    await _transfer.disposeConnection();
+    if (!mounted) return;
+    setState(() {
+      _offerCode = null;
+      _answerCode = null;
+      _received = null;
+      _offerController.clear();
+      _offerOutputController.clear();
+      _answerController.clear();
+      _sourceAnswerController.clear();
+      _error = null;
     });
   }
 
   @override
   void dispose() {
+    _transfer.setProgressListener(null);
     _offerController.dispose();
     _offerOutputController.dispose();
     _answerController.dispose();
     _sourceAnswerController.dispose();
-    unawaited(_transfer.dispose());
     super.dispose();
   }
 
@@ -166,6 +207,15 @@ class _MultibranchPageState extends State<MultibranchPage> {
     maxLines: 4,
     maxLength: 24000,
     keyboardType: TextInputType.multiline,
+    onChanged: readOnly
+        ? null
+        : (value) {
+            if (identical(controller, _offerController)) {
+              _transfer.saveOfferDraft(value);
+            } else if (identical(controller, _sourceAnswerController)) {
+              _transfer.saveAnswerDraft(value);
+            }
+          },
     decoration: InputDecoration(
       labelText: label,
       alignLabelWithHint: true,
@@ -183,7 +233,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
       ]),
       const SizedBox(height: 6),
       const Text(
-        'Genera una invitación de un solo uso. Compártela con el segundo teléfono; después pega aquí el código de respuesta para iniciar el envío.',
+        'Genera una invitación y compártela con el segundo teléfono. Puedes cambiar a WhatsApp o bloquear la pantalla: la sesión permanecerá activa y al regresar encontrarás los códigos y el estado guardados.',
         style: TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.4),
       ),
       const SizedBox(height: 12),
@@ -221,7 +271,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
       ]),
       const SizedBox(height: 6),
       const Text(
-        'Pega la invitación del teléfono principal y genera una respuesta. Mantén esta pantalla abierta mientras se envía la copia.',
+        'Pega la invitación del teléfono principal y genera una respuesta. Puedes salir a WhatsApp o bloquear el teléfono; la recepción seguirá activa en segundo plano.',
         style: TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.4),
       ),
       const SizedBox(height: 12),
@@ -289,7 +339,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
             ),
             SizedBox(height: 8),
             Text(
-              'Ambos teléfonos deben tener Internet y mantener eShokFix abierto. La conexión directa puede fallar con algunos NAT/CGNAT; en esos casos será necesario incorporar un relay TURN.',
+              'Ambos teléfonos necesitan Internet. Puedes cambiar de app o bloquear la pantalla sin cancelar la sesión: Android mostrará una notificación mientras permanezca activa. No fuerces la detención de eShokFix ni lo cierres desde Ajustes. La conexión directa puede fallar con algunos NAT/CGNAT; en esos casos será necesario incorporar un relay TURN.',
               style: TextStyle(fontSize: 10, color: Color(0xFF9A6D35), height: 1.4),
             ),
           ]),
@@ -301,7 +351,15 @@ class _MultibranchPageState extends State<MultibranchPage> {
             const SizedBox(height: 8),
             LinearProgressIndicator(value: _progress == 0 ? null : _progress),
             const SizedBox(height: 4),
-            Text('${(_progress * 100).round()}%', style: const TextStyle(fontSize: 10, color: Color(0xFF7E7489))),
+            Row(children: [
+              Expanded(child: Text('${(_progress * 100).round()}%', style: const TextStyle(fontSize: 10, color: Color(0xFF7E7489)))),
+              if (_transfer.sessionActive)
+                TextButton.icon(
+                  onPressed: _busy ? null : _cancelSession,
+                  icon: const Icon(Icons.cancel_outlined, size: 15),
+                  label: const Text('Cancelar sesión'),
+                ),
+            ]),
           ])),
           const SizedBox(height: 12),
         ],
