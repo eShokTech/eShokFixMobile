@@ -587,7 +587,7 @@ class _SettingsPageState extends State<SettingsPage> {
         keyboardType: TextInputType.url,
         decoration: const InputDecoration(
           labelText: 'Página de Facebook (opcional)',
-          prefixIcon: Icon(Icons.facebook_outlined),
+          prefixIcon: Icon(Icons.public_outlined),
           hintText: 'facebook.com/tu.negocio',
         ),
       ),
