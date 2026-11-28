@@ -375,7 +375,7 @@ class MultibranchTransferService {
     final code = _encode({
       'app': 'eshokfix-multibranch', 'version': 1, 'type': 'answer',
       'nonce': _nonce!,
-      'expiresAt': DateTime.now().add(const Duration(minutes: 15)).millisecondsSinceEpoch,
+      'expiresAt': DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
       'sdp': local.sdp,
     });
     _answerCode = code;
