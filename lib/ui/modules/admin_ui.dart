@@ -387,6 +387,10 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
 class SettingsPage extends StatefulWidget { const SettingsPage({super.key, required this.store, required this.open}); final LocalStore store; final ValueChanged<String> open; @override State<SettingsPage> createState() => _SettingsPageState(); }
 class _SettingsPageState extends State<SettingsPage> {
   final shop = TextEditingController();
+  final businessPhone = TextEditingController();
+  final businessWhatsapp = TextEditingController();
+  final businessFacebook = TextEditingController();
+  final businessAddress = TextEditingController();
   final warranty = TextEditingController();
   final usdExchangeRate = TextEditingController();
   bool loaded = false;
@@ -407,6 +411,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _load() async {
     shop.text = await widget.store.setting('shop_name', fallback: 'eShokFix');
+    businessPhone.text = await widget.store.setting('business.phone');
+    businessWhatsapp.text = await widget.store.setting('business.whatsapp');
+    businessFacebook.text = await widget.store.setting('business.facebook');
+    businessAddress.text = await widget.store.setting('business.address');
     warranty.text = await widget.store.setting('default_warranty_days', fallback: '30');
     usdExchangeRate.text = await widget.store.setting('pos.usd_exchange_rate', fallback: '');
     acceptUsdCash = await widget.store.setting('pos.accept_usd_cash', fallback: '0') == '1';
@@ -519,6 +527,10 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     shop.dispose();
+    businessPhone.dispose();
+    businessWhatsapp.dispose();
+    businessFacebook.dispose();
+    businessAddress.dispose();
     warranty.dispose();
     usdExchangeRate.dispose();
     super.dispose();
@@ -533,28 +545,111 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _shopSettings() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    TextField(controller: shop, decoration: const InputDecoration(labelText: 'Nombre comercial')),
-    const SizedBox(height: 8),
-    TextField(controller: warranty, keyboardType: TextInputType.number,
-      decoration: const InputDecoration(labelText: 'Garantía predeterminada (días)')),
-    const SizedBox(height: 8),
-    const SizedBox(height: 10),
-    FilledButton.icon(
-      onPressed: loaded ? () async {
-        final days = int.tryParse(warranty.text.trim());
-        if (shop.text.trim().isEmpty || days == null || days < 0 || days > 3650) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Revisa el nombre comercial y la garantía. La garantía debe ser de 0 a 3650 días.')));
-          return;
-        }
-        await widget.store.saveSetting('shop_name', shop.text.trim());
-        await widget.store.saveSetting('default_warranty_days', days.toString());
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Configuración guardada localmente.')));
-      } : null,
-      icon: const Icon(Icons.save_outlined), label: const Text('Guardar cambios')),
-  ]);
+  Widget _shopSettings() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SectionHeading(
+        'Identidad del negocio',
+        subtitle: 'Estos datos aparecerán en los tickets de reparación y de venta.',
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: shop,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(
+          labelText: 'Nombre de la empresa o negocio',
+          prefixIcon: Icon(Icons.storefront_outlined),
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: businessPhone,
+        keyboardType: TextInputType.phone,
+        decoration: const InputDecoration(
+          labelText: 'Número telefónico',
+          prefixIcon: Icon(Icons.phone_outlined),
+          hintText: 'Ej. 899 123 4567',
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: businessWhatsapp,
+        keyboardType: TextInputType.phone,
+        decoration: const InputDecoration(
+          labelText: 'Número de WhatsApp',
+          prefixIcon: Icon(Icons.chat_outlined),
+          hintText: 'Puede ser distinto al teléfono',
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: businessFacebook,
+        keyboardType: TextInputType.url,
+        decoration: const InputDecoration(
+          labelText: 'Página de Facebook (opcional)',
+          prefixIcon: Icon(Icons.facebook_outlined),
+          hintText: 'facebook.com/tu.negocio',
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: businessAddress,
+        minLines: 2,
+        maxLines: 3,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(
+          labelText: 'Dirección del negocio',
+          prefixIcon: Icon(Icons.location_on_outlined),
+          alignLabelWithHint: true,
+          hintText: 'Calle, número, colonia, ciudad y código postal',
+        ),
+      ),
+      const SizedBox(height: 18),
+      const Divider(),
+      const SizedBox(height: 8),
+      const SectionHeading(
+        'Garantía predeterminada',
+        subtitle: 'Se propone automáticamente al registrar una nueva orden de servicio.',
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: warranty,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(
+          labelText: 'Días de garantía',
+          prefixIcon: Icon(Icons.verified_outlined),
+        ),
+      ),
+      const SizedBox(height: 14),
+      FilledButton.icon(
+        onPressed: loaded ? () async {
+          final name = shop.text.trim();
+          final days = int.tryParse(warranty.text.trim());
+          if (name.isEmpty || days == null || days < 0 || days > 3650) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('El nombre del negocio es obligatorio y la garantía debe ser de 0 a 3650 días.'),
+            ));
+            return;
+          }
+
+          final messenger = ScaffoldMessenger.of(context);
+          await widget.store.saveSetting('shop_name', name);
+          await widget.store.saveSetting('business.phone', businessPhone.text.trim());
+          await widget.store.saveSetting('business.whatsapp', businessWhatsapp.text.trim());
+          await widget.store.saveSetting('business.facebook', businessFacebook.text.trim());
+          await widget.store.saveSetting('business.address', businessAddress.text.trim());
+          await widget.store.saveSetting('default_warranty_days', days.toString());
+
+          if (!mounted) return;
+          messenger.showSnackBar(const SnackBar(
+            content: Text('Datos del negocio y garantía guardados correctamente.'),
+          ));
+        } : null,
+        icon: const Icon(Icons.save_outlined),
+        label: const Text('Guardar datos del negocio'),
+      ),
+    ],
+  );
 
   Widget _currencySettings() => StatefulBuilder(
     builder: (context, setCurrencyState) => Column(
