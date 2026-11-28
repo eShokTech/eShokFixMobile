@@ -367,6 +367,7 @@ class MultibranchTransferService {
       _answerCode = null;
       _report('Invitación lista. Puedes cambiar a WhatsApp o bloquear la pantalla; la sesión seguirá activa.', 0.1);
       _schedulePersist();
+      await _persistQueue;
       return code;
     } catch (error) {
       _markFailed(error.toString());
@@ -389,6 +390,7 @@ class MultibranchTransferService {
       _offerCode = null;
       _nonce = offer['nonce'] as String;
       _receivedCompleter = Completer<ReceivedBranchSnapshot>();
+      unawaited(_receivedCompleter!.future.then<void>((_) {}, onError: (Object _, StackTrace __) {}));
       final peer = await createPeerConnection(_configuration);
       _peer = peer;
       _watchPeer(peer);
@@ -412,6 +414,7 @@ class MultibranchTransferService {
       _answerCode = code;
       _report('Respuesta lista. Puedes cambiar a WhatsApp; la recepción seguirá esperando.', 0.1);
       _schedulePersist();
+      await _persistQueue;
       return code;
     } catch (error) {
       _markFailed(error.toString());
@@ -620,6 +623,7 @@ class MultibranchTransferService {
       _sessionActive = false;
       _report('Copia completa y verificada. Puedes salir de la app; la copia está guardada hasta que la importes.', 1);
       _schedulePersist();
+      await _persistQueue;
       unawaited(_stopKeepAlive());
     } finally {
       await database.close();
@@ -736,6 +740,7 @@ class MultibranchTransferService {
       _sessionError = null;
       _report('El otro teléfono verificó la copia. Transferencia terminada.', 1);
       _schedulePersist();
+      await _persistQueue;
       await _stopKeepAlive();
     } catch (error) {
       _markFailed(error.toString());
