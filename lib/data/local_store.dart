@@ -528,6 +528,261 @@ class LocalStore {
     }
   }
 
+  Future<void> importMultibranchDatabase(String sourcePath) async {
+    requirePermission('settings.manage');
+    final source = File(sourcePath);
+    if (!await source.exists() || await source.length() < 512) {
+      throw ArgumentError('No se encontró una base de datos recibida válida.');
+    }
+
+    final incoming = await openDatabase(
+      source.path,
+      readOnly: true,
+      singleInstance: false,
+    );
+    late final List<String> tables;
+    late final Map<String, List<String>> columnsByTable;
+    late final Map<String, Set<String>> parentsByTable;
+    try {
+      final versionRows = await incoming.rawQuery('PRAGMA user_version');
+      final version = (versionRows.first.values.first as num).toInt();
+      if (version != 13) {
+        throw StateError('La versión de la base recibida no coincide con esta aplicación.');
+      }
+      final integrity = await incoming.rawQuery('PRAGMA quick_check');
+      if (integrity.isEmpty ||
+          integrity.first.values.first.toString().toLowerCase() != 'ok') {
+        throw StateError('La base recibida no pasó la verificación SQLite.');
+      }
+
+      final sourceRows = await incoming.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      );
+      final currentRows = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      );
+      final sourceTables = sourceRows.map((row) => row['name'].toString()).toSet();
+      final currentTables = currentRows.map((row) => row['name'].toString()).toSet();
+      if (sourceTables.isEmpty || !sourceTables.containsAll({
+        'clients', 'service_orders', 'inventory_items', 'sales',
+        'settings', 'evidences', 'users', 'auth_sessions',
+      })) {
+        throw StateError('La copia no contiene todos los módulos necesarios.');
+      }
+      if (sourceTables.length != currentTables.length ||
+          !sourceTables.containsAll(currentTables)) {
+        throw StateError('Las tablas de la copia no corresponden al esquema de esta versión.');
+      }
+
+      tables = sourceTables.toList()..sort();
+      columnsByTable = {};
+      parentsByTable = {};
+      for (final table in tables) {
+        if (!RegExp(r'^[A-Za-z0-9_]+
+  String _moneyFolio(String prefix, int id) => '$prefix-${DateTime.now().year.toString().substring(2)}${DateTime.now().month.toString().padLeft(2, '0')}-${id.toString().padLeft(4, '0')}';
+
+  Future<void> _seedIfEmpty() async {
+    final count = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients')) ?? 0;
+    if (count > 0) return;
+    await db.transaction((tx) async {
+      final now = _now();
+      await tx.insert('settings', {'key': 'shop_name', 'value': 'Computech · eShokFix'});
+      await tx.insert('settings', {'key': 'currency', 'value': 'MXN'});
+      await tx.insert('settings', {'key': 'default_warranty_days', 'value': '30'});
+      await tx.insert('settings', {'key': 'demo_mode', 'value': '1'});
+      await tx.insert('users', {'username': 'admin', 'display_name': 'Administrador', 'role': 'ADMIN', 'active': 1, 'created_at': now});
+      final clientId = await tx.insert('clients', {
+        'name': 'Cliente de demostración', 'phone': '8990000000',
+        'whatsapp': '8990000000', 'email': 'demo@eshokfix.local',
+        'address': 'Registro de prueba', 'notes': 'Datos ficticios para explorar la aplicación.',
+        'created_at': now, 'updated_at': now, 'is_demo': 1,
+      });
+      final deviceId = await tx.insert('devices', {
+        'client_id': clientId, 'brand': 'Samsung', 'model': 'Galaxy A26 5G',
+        'color': 'Negro', 'imei': '', 'serial': '', 'accessories': 'Equipo solamente',
+        'condition_note': 'Pantalla con marcas de uso', 'notes': 'Dispositivo demo', 'created_at': now,
+      });
+      final orderId = await tx.insert('service_orders', {
+        'folio': 'EF-DEMO-001', 'client_id': clientId, 'device_id': deviceId,
+        'status': 'DIAGNOSTICO', 'failure_description': 'No carga correctamente',
+        'diagnosis': 'Revisar centro de carga y consumo.', 'technician': 'Técnico demo',
+        'received_at': now, 'estimated_delivery_at': DateTime.now().add(const Duration(days: 2)).toIso8601String(),
+        'labor': 350, 'parts_total': 0, 'discount': 0, 'total': 350, 'paid': 100,
+        'deposit': 100, 'warranty_days': 30, 'notes': 'Orden de demostración. No representa un cliente real.', 'is_demo': 1,
+      });
+      await tx.insert('order_events', {'order_id': orderId, 'from_status': null, 'to_status': 'RECIBIDO', 'description': 'Equipo recibido (demo)', 'created_at': now});
+      await tx.insert('order_events', {'order_id': orderId, 'from_status': 'RECIBIDO', 'to_status': 'DIAGNOSTICO', 'description': 'Diagnóstico iniciado (demo)', 'created_at': now});
+      await tx.insert('inventory_items', {'sku': 'DEMO-USB-C', 'name': 'Centro de carga USB-C (demo)', 'category': 'Refacciones', 'stock': 3, 'min_stock': 2, 'cost': 90, 'price': 180, 'location': 'A-01', 'updated_at': now, 'is_demo': 1});
+      await tx.insert('inventory_items', {'sku': 'DEMO-CABLE', 'name': 'Cable USB-C (demo)', 'category': 'Accesorios', 'stock': 8, 'min_stock': 3, 'cost': 35, 'price': 90, 'location': 'B-02', 'updated_at': now, 'is_demo': 1});
+    });
+  }
+
+
+  Future<void> _audit(String entity, int id, String action, String detail) async {
+    await db.insert('audit_log', {
+      'entity': entity,
+      'entity_id': id,
+      'action': action,
+      'detail': detail,
+      'created_at': _now(),
+    });
+  }
+
+  Future<void> _outbox(String entity, int id, String operation, Map<String, Object?> payload) async {
+    await db.insert('sync_outbox', {
+      'entity': entity,
+      'entity_id': id,
+      'operation': operation,
+      'payload': jsonEncode(payload),
+      'created_at': _now(),
+    });
+  }
+}
+).hasMatch(table)) {
+          throw StateError('La copia contiene un nombre de tabla no permitido.');
+        }
+        final incomingInfo = await incoming.rawQuery('PRAGMA table_info("$table")');
+        final currentInfo = await db.rawQuery('PRAGMA table_info("$table")');
+        final incomingColumns = incomingInfo
+            .where((row) => (row['hidden'] as num? ?? 0) == 0)
+            .map((row) => row['name'].toString())
+            .toList();
+        final currentColumns = currentInfo
+            .where((row) => (row['hidden'] as num? ?? 0) == 0)
+            .map((row) => row['name'].toString())
+            .toList();
+        if (incomingColumns.length != currentColumns.length ||
+            !incomingColumns.toSet().containsAll(currentColumns)) {
+          throw StateError('La estructura de la tabla $table es incompatible.');
+        }
+        if (incomingColumns.any((column) =>
+            !RegExp(r'^[A-Za-z0-9_]+
+  String _moneyFolio(String prefix, int id) => '$prefix-${DateTime.now().year.toString().substring(2)}${DateTime.now().month.toString().padLeft(2, '0')}-${id.toString().padLeft(4, '0')}';
+
+  Future<void> _seedIfEmpty() async {
+    final count = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients')) ?? 0;
+    if (count > 0) return;
+    await db.transaction((tx) async {
+      final now = _now();
+      await tx.insert('settings', {'key': 'shop_name', 'value': 'Computech · eShokFix'});
+      await tx.insert('settings', {'key': 'currency', 'value': 'MXN'});
+      await tx.insert('settings', {'key': 'default_warranty_days', 'value': '30'});
+      await tx.insert('settings', {'key': 'demo_mode', 'value': '1'});
+      await tx.insert('users', {'username': 'admin', 'display_name': 'Administrador', 'role': 'ADMIN', 'active': 1, 'created_at': now});
+      final clientId = await tx.insert('clients', {
+        'name': 'Cliente de demostración', 'phone': '8990000000',
+        'whatsapp': '8990000000', 'email': 'demo@eshokfix.local',
+        'address': 'Registro de prueba', 'notes': 'Datos ficticios para explorar la aplicación.',
+        'created_at': now, 'updated_at': now, 'is_demo': 1,
+      });
+      final deviceId = await tx.insert('devices', {
+        'client_id': clientId, 'brand': 'Samsung', 'model': 'Galaxy A26 5G',
+        'color': 'Negro', 'imei': '', 'serial': '', 'accessories': 'Equipo solamente',
+        'condition_note': 'Pantalla con marcas de uso', 'notes': 'Dispositivo demo', 'created_at': now,
+      });
+      final orderId = await tx.insert('service_orders', {
+        'folio': 'EF-DEMO-001', 'client_id': clientId, 'device_id': deviceId,
+        'status': 'DIAGNOSTICO', 'failure_description': 'No carga correctamente',
+        'diagnosis': 'Revisar centro de carga y consumo.', 'technician': 'Técnico demo',
+        'received_at': now, 'estimated_delivery_at': DateTime.now().add(const Duration(days: 2)).toIso8601String(),
+        'labor': 350, 'parts_total': 0, 'discount': 0, 'total': 350, 'paid': 100,
+        'deposit': 100, 'warranty_days': 30, 'notes': 'Orden de demostración. No representa un cliente real.', 'is_demo': 1,
+      });
+      await tx.insert('order_events', {'order_id': orderId, 'from_status': null, 'to_status': 'RECIBIDO', 'description': 'Equipo recibido (demo)', 'created_at': now});
+      await tx.insert('order_events', {'order_id': orderId, 'from_status': 'RECIBIDO', 'to_status': 'DIAGNOSTICO', 'description': 'Diagnóstico iniciado (demo)', 'created_at': now});
+      await tx.insert('inventory_items', {'sku': 'DEMO-USB-C', 'name': 'Centro de carga USB-C (demo)', 'category': 'Refacciones', 'stock': 3, 'min_stock': 2, 'cost': 90, 'price': 180, 'location': 'A-01', 'updated_at': now, 'is_demo': 1});
+      await tx.insert('inventory_items', {'sku': 'DEMO-CABLE', 'name': 'Cable USB-C (demo)', 'category': 'Accesorios', 'stock': 8, 'min_stock': 3, 'cost': 35, 'price': 90, 'location': 'B-02', 'updated_at': now, 'is_demo': 1});
+    });
+  }
+
+
+  Future<void> _audit(String entity, int id, String action, String detail) async {
+    await db.insert('audit_log', {
+      'entity': entity,
+      'entity_id': id,
+      'action': action,
+      'detail': detail,
+      'created_at': _now(),
+    });
+  }
+
+  Future<void> _outbox(String entity, int id, String operation, Map<String, Object?> payload) async {
+    await db.insert('sync_outbox', {
+      'entity': entity,
+      'entity_id': id,
+      'operation': operation,
+      'payload': jsonEncode(payload),
+      'created_at': _now(),
+    });
+  }
+}
+).hasMatch(column))) {
+          throw StateError('La copia contiene una columna no permitida.');
+        }
+        columnsByTable[table] = incomingColumns;
+        final foreignKeys = await incoming.rawQuery('PRAGMA foreign_key_list("$table")');
+        parentsByTable[table] = foreignKeys
+            .map((row) => row['table'].toString())
+            .where(sourceTables.contains)
+            .toSet();
+      }
+
+      final activeAdmins = Sqflite.firstIntValue(await incoming.rawQuery(
+        "SELECT COUNT(*) FROM users WHERE UPPER(role)='ADMIN' AND active=1",
+      )) ?? 0;
+      if (activeAdmins < 1) {
+        throw StateError('La copia no contiene una cuenta administradora activa.');
+      }
+    } finally {
+      await incoming.close();
+    }
+
+    final ordered = <String>[];
+    final visited = <String>{};
+    final visiting = <String>{};
+    void visit(String table) {
+      if (visited.contains(table) || visiting.contains(table)) return;
+      visiting.add(table);
+      for (final parent in parentsByTable[table] ?? const <String>{}) {
+        visit(parent);
+      }
+      visiting.remove(table);
+      visited.add(table);
+      ordered.add(table);
+    }
+    for (final table in tables) {
+      visit(table);
+    }
+
+    await db.execute('ATTACH DATABASE ? AS incoming', [source.path]);
+    try {
+      await db.transaction((tx) async {
+        await tx.execute('PRAGMA defer_foreign_keys = ON');
+        for (final table in ordered.reversed) {
+          await tx.execute('DELETE FROM main."$table"');
+        }
+        for (final table in ordered) {
+          // A session token belongs to one physical installation and must never
+          // be copied to another phone.
+          if (table == 'auth_sessions') continue;
+          final columns = columnsByTable[table]!;
+          final quotedColumns = columns.map((column) => '"$column"').join(', ');
+          await tx.execute(
+            'INSERT INTO main."$table" ($quotedColumns) '
+            'SELECT $quotedColumns FROM incoming."$table"',
+          );
+        }
+        final violations = await tx.rawQuery('PRAGMA foreign_key_check');
+        if (violations.isNotEmpty) {
+          throw StateError('La copia contiene relaciones entre registros inválidas.');
+        }
+      });
+    } finally {
+      await db.execute('DETACH DATABASE incoming');
+    }
+    await db.rawQuery('PRAGMA optimize');
+  }
+
   String _now() => DateTime.now().toIso8601String();
   String _moneyFolio(String prefix, int id) => '$prefix-${DateTime.now().year.toString().substring(2)}${DateTime.now().month.toString().padLeft(2, '0')}-${id.toString().padLeft(4, '0')}';
 
