@@ -224,6 +224,8 @@ class MultibranchTransferService {
     if (done != null && !done.isCompleted) {
       done.completeError(StateError(reason));
     }
+    final ack = _ackCompleter;
+    if (ack != null && !ack.isCompleted) ack.completeError(StateError(reason));
     _disconnectTimer?.cancel();
     _schedulePersist();
     unawaited(_stopKeepAlive());
@@ -392,6 +394,11 @@ class MultibranchTransferService {
 
   void _attachSender(RTCDataChannel channel) {
     _ackCompleter = Completer<void>();
+    channel.onDataChannelState = (state) {
+      if (state == RTCDataChannelState.RTCDataChannelClosed && _sessionActive) {
+        _markFailed('El canal P2P se cerró antes de confirmar la copia.');
+      }
+    };
     channel.onMessage = (message) {
       if (message.isBinary) return;
       try {
@@ -655,11 +662,12 @@ class MultibranchTransferService {
     final peer = _peer;
     final channel = _channel;
     if (peer == null || channel == null) throw StateError('Primero genera el código de conexión.');
-    await peer.setRemoteDescription(RTCSessionDescription(answer['sdp'] as String, 'answer'));
-    _report('Conectando los teléfonos…', 0.12);
-    await _waitForChannel(channel);
-    final snapshot = await _makeSnapshot(store);
+    Directory? snapshot;
     try {
+      await peer.setRemoteDescription(RTCSessionDescription(answer['sdp'] as String, 'answer'));
+      _report('Conectando los teléfonos…', 0.12);
+      await _waitForChannel(channel);
+      snapshot = await _makeSnapshot(store);
       final files = await _files(snapshot);
       final total = files.fold<int>(0, (sum, file) => sum + file.size);
       if (total > maxBytes || files.length > maxFiles) throw StateError('La copia excede el límite de 512 MB o 5,000 archivos.');
@@ -689,14 +697,19 @@ class MultibranchTransferService {
       await _sendText({'type': 'transfer_done'});
       final ack = _ackCompleter;
       if (ack == null) throw StateError('No se preparó la confirmación.');
-      await ack.future.timeout(const Duration(minutes: 3), onTimeout: () => throw TimeoutException('No llegó la confirmación del teléfono receptor.'));
+      await ack.future;
       _sessionActive = false;
       _sessionError = null;
       _report('El otro teléfono verificó la copia. Transferencia terminada.', 1);
       _schedulePersist();
       await _stopKeepAlive();
     } finally {
-      try { await snapshot.delete(recursive: true); } catch (_) {}
+      if (snapshot != null) {
+        try { await snapshot.delete(recursive: true); } catch (_) {}
+      }
+    } catch (error) {
+      _markFailed(error.toString());
+      rethrow;
     }
   }
 
@@ -789,6 +802,7 @@ class MultibranchTransferService {
     _expectedBytes = 0;
     _receivedBytes = 0;
     _role = null;
+    _nonce = null;
     _offerCode = null;
     _answerCode = null;
     _offerDraft = '';
