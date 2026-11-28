@@ -220,6 +220,15 @@ class MultibranchTransferService {
     _sessionError = reason;
     _statusMessage = 'Interconexión fallida: $reason';
     if (_role == 'receiver') _answerCode = null;
+    final sink = _sink;
+    _sink = null;
+    _activePath = null;
+    if (sink != null) unawaited(sink.close().catchError((Object _) {}));
+    final incoming = _receivedDirectory;
+    if (incoming != null && !_snapshotVerified) {
+      _receivedDirectory = null;
+      unawaited(incoming.delete(recursive: true).catchError((Object _) {}));
+    }
     final done = _receivedCompleter;
     if (done != null && !done.isCompleted) {
       done.completeError(StateError(reason));
@@ -416,8 +425,8 @@ class MultibranchTransferService {
         if (value is Map && value['type'] == 'verified' && !(_ackCompleter?.isCompleted ?? true)) {
           _ackCompleter!.complete();
         } else if (value is Map && value['type'] == 'error' && !(_ackCompleter?.isCompleted ?? true)) {
-          _sessionError = value['message']?.toString() ?? 'El receptor rechazó la copia.';
-          _ackCompleter!.complete();
+          final reason = value['message']?.toString() ?? 'El receptor rechazó la copia.';
+          _markFailed(reason);
         }
       } catch (_) {
         // A valid acknowledgement is required before reporting success.
