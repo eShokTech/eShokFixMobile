@@ -12,6 +12,7 @@ class MultibranchPage extends StatefulWidget {
 
 class _MultibranchPageState extends State<MultibranchPage> {
   final TextEditingController _offerController = TextEditingController();
+  final TextEditingController _offerOutputController = TextEditingController();
   final TextEditingController _answerController = TextEditingController();
   final TextEditingController _sourceAnswerController = TextEditingController();
   late final MultibranchTransferService _transfer;
@@ -44,6 +45,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
   @override
   void dispose() {
     _offerController.dispose();
+    _offerOutputController.dispose();
     _answerController.dispose();
     _sourceAnswerController.dispose();
     _transfer.dispose();
@@ -70,7 +72,9 @@ class _MultibranchPageState extends State<MultibranchPage> {
     if (!mounted) return;
     setState(() {
       _offerCode = code;
+      _offerOutputController.text = code;
       _answerCode = null;
+      _answerController.clear();
       _sourceAnswerController.clear();
       _received = null;
     });
@@ -81,6 +85,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
     if (!mounted) return;
     setState(() {
       _answerCode = code;
+      _answerController.text = code;
       _received = null;
     });
     _watchIncomingTransfer();
@@ -189,7 +194,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
       ),
       if (_offerCode != null) ...[
         const SizedBox(height: 10),
-        _codeField(label: 'Código para el teléfono receptor', controller: _offerControllerForCopy, readOnly: true),
+        _codeField(label: 'Código para el teléfono receptor', controller: _offerOutputController, readOnly: true),
         Align(
           alignment: Alignment.centerRight,
           child: OutlinedButton.icon(onPressed: () => _copy(_offerCode!), icon: const Icon(Icons.copy), label: const Text('Copiar invitación')),
@@ -206,7 +211,6 @@ class _MultibranchPageState extends State<MultibranchPage> {
     ]),
   );
 
-  TextEditingController get _offerControllerForCopy => TextEditingController(text: _offerCode);
 
   Widget _receiveSection() => GlassCard(
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -229,7 +233,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
       ),
       if (_answerCode != null) ...[
         const SizedBox(height: 10),
-        _codeField(label: 'Respuesta para el teléfono principal', controller: _answerCodeForCopy, readOnly: true),
+        _codeField(label: 'Respuesta para el teléfono principal', controller: _answerController, readOnly: true),
         Align(
           alignment: Alignment.centerRight,
           child: OutlinedButton.icon(onPressed: () => _copy(_answerCode!), icon: const Icon(Icons.copy), label: const Text('Copiar respuesta')),
@@ -257,7 +261,6 @@ class _MultibranchPageState extends State<MultibranchPage> {
     ]),
   );
 
-  TextEditingController get _answerCodeForCopy => TextEditingController(text: _answerCode);
 
   @override
   Widget build(BuildContext context) {
