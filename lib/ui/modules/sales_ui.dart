@@ -2390,7 +2390,7 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
 
   Future<void> _printTicket(List<Map<String, Object?>> items) async {
     final sale = widget.sale;
-    final shopName = await widget.store.setting('shop_name', fallback: 'eShokFix');
+    final business = await _ticketBusinessInfo(widget.store);
     final doc = pw.Document();
     doc.addPage(pw.Page(
       pageFormat: PdfPageFormat.roll80,
@@ -2398,7 +2398,7 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
       build: (_) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Center(child: pw.Text(shopName, style: const pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold))),
+          ..._ticketBusinessHeader(business),
           pw.Center(child: pw.Text('Ticket de venta', style: const pw.TextStyle(fontSize: 9))),
           pw.SizedBox(height: 8),
           pw.Divider(),
