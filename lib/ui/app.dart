@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -66,6 +67,71 @@ class _EShokFixShellState extends State<EShokFixShell> {
   void initState() {
     super.initState();
     _notificationCountFuture = _loadNotificationCount();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkForNewVersionAfterLogin();
+    });
+  }
+
+  Future<void> _checkForNewVersionAfterLogin() async {
+    try {
+      final service = AppUpdateService();
+      final installedVersionCode = await service.installedVersionCode();
+      final release = await service.latestRelease();
+      if (release.versionCode <= installedVersionCode) return;
+
+      const storageKey = 'eshokfix.update.last_notified_version_code';
+      const secureStorage = FlutterSecureStorage();
+      final notifiedVersion = await secureStorage.read(key: storageKey);
+      if (notifiedVersion == release.versionCode.toString()) return;
+
+      // Mark this version before showing the dialog so it is announced once
+      // per release, even when the user dismisses the message.
+      await secureStorage.write(
+        key: storageKey,
+        value: release.versionCode.toString(),
+      );
+      if (!mounted) return;
+
+      final openUpdate = await showDialog<bool>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(Icons.system_update_alt, color: eShokPurple, size: 34),
+          title: const Text('Nueva actualización disponible'),
+          content: Text(
+            'eShokFix ${release.version} ya está disponible. '
+            'Puedes revisar e instalar la actualización sin borrar los datos locales.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Después'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              icon: const Icon(Icons.download_outlined),
+              label: const Text('Ver actualización'),
+            ),
+          ],
+        ),
+      );
+
+      if (openUpdate == true && mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('Actualizar eShokFix')),
+              body: PageFrame(
+                child: AppUpdatePage(initialRelease: release),
+              ),
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      // Update checks are best-effort. Offline access and sign-in must not
+      // be blocked when GitHub is unavailable.
+    }
   }
 
   Future<int> _loadNotificationCount() async {
