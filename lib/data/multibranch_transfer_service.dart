@@ -190,9 +190,21 @@ class MultibranchTransferService {
       if (_sessionActive && _peer == null) {
         _sessionActive = false;
         _wasInterrupted = true;
-        _sessionError = 'Android cerró el proceso de eShokFix. La conexión P2P anterior ya no existe; no se perdió por cambiar a WhatsApp. Inicia una nueva invitación para reanudar.';
+        _sessionError = 'Android cerró el proceso de eShokFix. La conexión P2P anterior ya no existe; no se perdió por cambiar a WhatsApp. Puedes volver a aceptar la invitación guardada si el principal sigue activo, o generar una nueva desde el principal.';
         _statusMessage = 'La sesión anterior fue interrumpida por el sistema.';
-        if (_role == 'receiver') _answerCode = null;
+        if (_role == 'receiver') {
+          _answerCode = null;
+        } else if (_role == 'sender') {
+          _offerCode = null;
+          _answerDraft = '';
+        }
+        final partialPath = snapshotPath;
+        if (partialPath != null) {
+          final partial = Directory(partialPath);
+          if (await partial.exists()) {
+            try { await partial.delete(recursive: true); } catch (_) {}
+          }
+        }
         _schedulePersist();
         await _stopKeepAlive();
       }
