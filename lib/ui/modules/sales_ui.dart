@@ -2218,7 +2218,7 @@ Future<void> _printPosTicket(
   Map<String, Object?> sale,
   List<Map<String, Object?>> items,
 ) async {
-  final shopName = await store.setting('shop_name', fallback: 'eShokFix');
+  final business = await _ticketBusinessInfo(store);
   final doc = pw.Document();
   doc.addPage(pw.Page(
     pageFormat: PdfPageFormat.roll80,
@@ -2226,10 +2226,7 @@ Future<void> _printPosTicket(
     build: (_) => pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Center(
-          child: pw.Text(shopName,
-            style: const pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
-        ),
+        ..._ticketBusinessHeader(business),
         pw.Center(
           child: pw.Text('Ticket de venta',
             style: const pw.TextStyle(fontSize: 9)),
