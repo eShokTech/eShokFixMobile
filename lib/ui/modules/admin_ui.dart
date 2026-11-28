@@ -633,12 +633,14 @@ class _SettingsPageState extends State<SettingsPage> {
           }
 
           final messenger = ScaffoldMessenger.of(context);
-          await widget.store.saveSetting('shop_name', name);
-          await widget.store.saveSetting('business.phone', businessPhone.text.trim());
-          await widget.store.saveSetting('business.whatsapp', businessWhatsapp.text.trim());
-          await widget.store.saveSetting('business.facebook', businessFacebook.text.trim());
-          await widget.store.saveSetting('business.address', businessAddress.text.trim());
-          await widget.store.saveSetting('default_warranty_days', days.toString());
+          await widget.store.saveSettings({
+            'shop_name': name,
+            'business.phone': businessPhone.text.trim(),
+            'business.whatsapp': businessWhatsapp.text.trim(),
+            'business.facebook': businessFacebook.text.trim(),
+            'business.address': businessAddress.text.trim(),
+            'default_warranty_days': days.toString(),
+          });
 
           if (!mounted) return;
           messenger.showSnackBar(const SnackBar(
@@ -708,7 +710,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _settingsRow(context, Icons.system_update_alt, 'Actualizar aplicación', 'Buscar e instalar versiones nuevas', () {
       _openSection('Actualizar eShokFix', const AppUpdatePage());
     }),
-    _settingsRow(context, Icons.storefront_outlined, 'Datos del taller', 'Nombre comercial y garantía', () {
+    _settingsRow(context, Icons.storefront_outlined, 'Datos del taller', 'Nombre, teléfonos, Facebook, dirección y garantía', () {
       _openSection('Datos del taller', _shopSettings());
     }),
     _settingsRow(context, Icons.currency_exchange, 'Moneda y tipo de cambio', 'Aceptar USD y configurar equivalencia', () {
