@@ -1,0 +1,334 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/multibranch_license_service.dart';
+import 'brand_logo.dart';
+import 'theme.dart';
+
+class LicenseGate extends StatefulWidget {
+  const LicenseGate({
+    super.key,
+    required this.licensedBuilder,
+  });
+
+  final WidgetBuilder licensedBuilder;
+
+  @override
+  State<LicenseGate> createState() => _LicenseGateState();
+}
+
+class _LicenseGateState extends State<LicenseGate> {
+  final _serverController = TextEditingController();
+  final _serialController = TextEditingController();
+  final _branchController = TextEditingController(text: 'Sucursal principal');
+  final _deviceController = TextEditingController(text: 'Dispositivo principal');
+  final _invitationController = TextEditingController();
+
+  bool _ready = false;
+  bool _busy = false;
+  bool _joining = false;
+  String? _error;
+  MultibranchLicenseState? _license;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      final service = MultibranchLicenseService.shared;
+      _serverController.text = await service.savedServerUrl();
+      final current = await service.restore();
+      if (!mounted) return;
+      setState(() {
+        _license = current != null && current.signatureValid ? current : null;
+        _ready = true;
+      });
+      if (current != null && current.signatureValid) {
+        // Renewal is best-effort. An offline outage must never block local work.
+        service.refreshIfDue();
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+          _ready = true;
+        });
+      }
+    }
+  }
+
+  Future<void> _activatePrimary() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final state = await MultibranchLicenseService.shared.activatePrimary(
+        serverUrl: _serverController.text,
+        serialNumber: _serialController.text,
+        deviceLabel: _deviceController.text,
+        branchName: _branchController.text,
+      );
+      if (!mounted) return;
+      setState(() => _license = state);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _joinBranch() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final state = await MultibranchLicenseService.shared.joinBranch(
+        serverUrl: _serverController.text,
+        invitationCode: _invitationController.text,
+        deviceLabel: _deviceController.text,
+      );
+      if (!mounted) return;
+      setState(() => _license = state);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _serverController.dispose();
+    _serialController.dispose();
+    _branchController.dispose();
+    _deviceController.dispose();
+    _invitationController.dispose();
+    super.dispose();
+  }
+
+  Widget _field(
+    String label,
+    TextEditingController controller, {
+    bool obscure = false,
+    int maxLines = 1,
+    TextInputType? keyboardType,
+    String? hint,
+  }) {
+    return TextField(
+      controller: controller,
+      obscureText: obscure,
+      minLines: maxLines == 1 ? 1 : 2,
+      maxLines: maxLines,
+      keyboardType: keyboardType,
+      autocorrect: false,
+      enableSuggestions: false,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        alignLabelWithHint: maxLines > 1,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+      ),
+    );
+  }
+
+  Widget _activationForm() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment<bool>(
+              value: false,
+              label: Text('Dispositivo 1'),
+              icon: Icon(Icons.home_work_outlined),
+            ),
+            ButtonSegment<bool>(
+              value: true,
+              label: Text('Sucursal secundaria'),
+              icon: Icon(Icons.store_outlined),
+            ),
+          ],
+          selected: {_joining},
+          onSelectionChanged: _busy
+              ? null
+              : (selection) {
+                  setState(() {
+                    _joining = selection.first;
+                    _error = null;
+                  });
+                },
+        ),
+        const SizedBox(height: 16),
+        _field(
+          'Dirección del servidor de licencias',
+          _serverController,
+          hint: 'https://licencias.tudominio.com o http://192.168.1.10:8000',
+          keyboardType: TextInputType.url,
+        ),
+        const SizedBox(height: 12),
+        _field(
+          'Nombre de este dispositivo',
+          _deviceController,
+          hint: 'Ej. Computech principal',
+        ),
+        const SizedBox(height: 12),
+        if (!_joining) ...[
+          _field(
+            'Número de licencia empresarial',
+            _serialController,
+            hint: 'ESHK-XXXXX-XXXXX-XXXXX-XXXXX',
+          ),
+          const SizedBox(height: 12),
+          _field(
+            'Nombre de la sucursal principal',
+            _branchController,
+            hint: 'Sucursal principal',
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _busy ? null : _activatePrimary,
+            icon: const Icon(Icons.verified_user_outlined),
+            label: const Text('Activar dispositivo principal'),
+          ),
+        ] else ...[
+          _field(
+            'Código de invitación de un solo uso',
+            _invitationController,
+            maxLines: 3,
+            hint: 'Pega aquí el código recibido desde el dispositivo principal',
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _busy ? null : _joinBranch,
+            icon: const Icon(Icons.link),
+            label: const Text('Unirme a la sucursal'),
+          ),
+        ],
+        if (_busy) ...[
+          const SizedBox(height: 14),
+          const LinearProgressIndicator(),
+          const SizedBox(height: 6),
+          const Text(
+            'Validando licencia y firma digital…',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: Color(0xFF82788E)),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _content() {
+    if (_license != null) {
+      return widget.licensedBuilder(context);
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF7F5FA),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
+              shrinkWrap: true,
+              children: [
+                Center(child: SizedBox(height: 72, child: BrandLogo())),
+                const SizedBox(height: 18),
+                const Text(
+                  'Activación empresarial',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w900,
+                    color: eShokInk,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Una licencia para la empresa y sus sucursales. '
+                  'Activa aquí el dispositivo principal o incorpora este teléfono '
+                  'con una invitación de un solo uso.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: Color(0xFF82788E),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Card(
+                  elevation: 0,
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: const BorderSide(color: eShokBorder),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(17),
+                    child: _activationForm(),
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Card(
+                    elevation: 0,
+                    color: const Color(0xFFFFF1F1),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.error_outline, color: Color(0xFFB34B58)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _error!,
+                              style: const TextStyle(
+                                color: Color(0xFF963E49),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                const Text(
+                  'La licencia se valida en línea al activarse. Después, '
+                  'eShokFix conserva el acceso a los datos locales si no hay Internet. '
+                  'La renovación de la autorización y la sincronización remota '
+                  'se reanudan cuando vuelve la conexión.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Color(0xFF968DA0),
+                    fontSize: 10,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_ready) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return _content();
+  }
+}
