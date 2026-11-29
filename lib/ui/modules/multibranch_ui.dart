@@ -24,6 +24,9 @@ class _MultibranchPageState extends State<MultibranchPage> {
   bool _busy = false;
   bool _isWaiting = false;
   String? _error;
+  MultibranchLicenseState? _licenseState;
+  String? _invitationCode;
+  DateTime? _invitationExpiresAt;
 
   bool get _isAdmin => widget.currentUser.role.toUpperCase() == 'ADMIN';
 
@@ -50,6 +53,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
 
   Future<void> _restoreTransferState() async {
     await _transfer.restoreSession();
+    final licenseState = await MultibranchLicenseService.shared.restore();
     if (!mounted) return;
     setState(() {
       _offerCode = _transfer.offerCode;
@@ -62,6 +66,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
       _status = _transfer.statusMessage;
       _progress = _transfer.progress;
       _error = _transfer.sessionError;
+      _licenseState = licenseState;
     });
     if (_transfer.hasIncomingSession && _received == null) {
       unawaited(_watchIncomingTransfer());
@@ -159,6 +164,150 @@ class _MultibranchPageState extends State<MultibranchPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Código copiado al portapapeles.')),
+    );
+  }
+
+  Future<void> _createBranchInvitation() async {
+    if (_licenseState == null || _licenseState!.branchRole != 'primary') return;
+    final nameController = TextEditingController(text: 'Sucursal nueva');
+    final branchName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Agregar sucursal'),
+        content: TextField(
+          controller: nameController,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Nombre de la sucursal',
+            hintText: 'Ej. Sucursal centro',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, nameController.text.trim()),
+            child: const Text('Crear invitación'),
+          ),
+        ],
+      ),
+    );
+    nameController.dispose();
+    if (branchName == null || branchName.trim().length < 2 || !mounted) return;
+
+    await _run(() async {
+      final invitation = await MultibranchLicenseService.shared.createInvitation(
+        branchName: branchName,
+        expiresHours: 24,
+      );
+      if (!mounted) return;
+      setState(() {
+        _invitationCode = invitation['invitation_code']?.toString();
+        _invitationExpiresAt = DateTime.tryParse(
+          invitation['expires_at']?.toString() ?? '',
+        )?.toLocal();
+      });
+    });
+  }
+
+  Future<void> _copyInvitation() async {
+    final code = _invitationCode;
+    if (code == null || code.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: code));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Invitación copiada. Envíala al teléfono de la nueva sucursal.')),
+    );
+  }
+
+  Widget _licenseCard() {
+    final license = _licenseState;
+    if (license == null) {
+      return const GlassCard(
+        child: Text(
+          'Este dispositivo no tiene una licencia multisucursal cargada. '
+          'Revisa la activación empresarial antes de continuar.',
+          style: TextStyle(fontSize: 11, color: Color(0xFF9B4855)),
+        ),
+      );
+    }
+    final current = license.syncAuthorized;
+    final status = license.remoteRevoked
+        ? 'Dispositivo revocado en el servidor'
+        : current
+            ? 'Autorización firmada vigente'
+            : 'Lease vencido: operaciones locales permitidas, sincronización remota pendiente de renovar';
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.verified_user_outlined, color: eShokPurple),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text('Licencia empresarial', style: TextStyle(fontWeight: FontWeight.w900)),
+            ),
+            Icon(
+              current ? Icons.check_circle : Icons.info_outline,
+              color: current ? const Color(0xFF279B70) : const Color(0xFFB8792D),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+            license.branchName + ' · ' + (license.branchRole == 'primary' ? 'Principal' : 'Secundaria'),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'Sucursal ' + license.branchCode + ' · Límite ' + license.branchLimit.toString() +
+                ' sucursales · ' + license.devicesPerBranch.toString() + ' dispositivo(s) por sucursal',
+            style: const TextStyle(fontSize: 10, color: Color(0xFF7E7489)),
+          ),
+          const SizedBox(height: 6),
+          Text(status, style: TextStyle(
+            fontSize: 10,
+            color: current ? const Color(0xFF279B70) : const Color(0xFF9A6D35),
+          )),
+          if (license.branchRole == 'primary') ...[
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _busy ? null : _createBranchInvitation,
+              icon: const Icon(Icons.add_business_outlined),
+              label: const Text('Agregar sucursal'),
+            ),
+          ],
+          if (_invitationCode != null) ...[
+            const Divider(height: 22),
+            const Text('Invitación de un solo uso', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            SelectableText(
+              _invitationCode!,
+              style: const TextStyle(fontSize: 11, height: 1.4),
+            ),
+            if (_invitationExpiresAt != null)
+              Text(
+                'Vence: ' + _date(_invitationExpiresAt!.toIso8601String()),
+                style: const TextStyle(fontSize: 10, color: Color(0xFF7E7489)),
+              ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: _copyInvitation,
+                icon: const Icon(Icons.copy, size: 16),
+                label: const Text('Copiar invitación'),
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          const Text(
+            'La licencia autoriza la empresa, la sucursal y el dispositivo. '
+            'La sincronización de ventas, inventario y órdenes todavía debe integrarse como motor independiente.',
+            style: TextStyle(fontSize: 10, color: Color(0xFF82788E), height: 1.4),
+          ),
+        ],
+      ),
     );
   }
 
@@ -330,6 +479,8 @@ class _MultibranchPageState extends State<MultibranchPage> {
           subtitle: 'Primera copia entre dos teléfonos, incluso usando redes diferentes.',
         ),
         const SizedBox(height: 10),
+        _licenseCard(),
+        const SizedBox(height: 12),
         const GlassCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Conexión directa de teléfono a teléfono', style: TextStyle(fontWeight: FontWeight.w900)),
