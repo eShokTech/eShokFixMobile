@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'feature/**'
+      - 'cleanup/**'
     paths:
       - '**'
       - '.github/workflows/mobile-rebuild.yml'
@@ -49,7 +50,7 @@ jobs:
 
       - name: Configure stable Android signing key
         id: signing
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || startsWith(github.ref, 'refs/heads/cleanup/')
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -174,7 +175,7 @@ jobs:
             - Acceso biométrico exclusivo del administrador principal; los demás usuarios usan PIN.
             - Icono Android con fondo blanco y logotipo original centrado.
             - Aviso interno de nuevas versiones después de iniciar sesión, una vez por versión.
-            - Navegación con regreso y botón/gesto Atrás de Android en Usuarios, WhatsApp, Licenciamiento y Política de comunicación.
+            - Navegación con regreso y botón/gesto Atrás de Android en Usuarios, WhatsApp, Política de comunicación.
             - Garantía predeterminada separada en su propia sección de Configuración.
             - Primera interconexión multisucursal P2P para transferir copia inicial de base SQLite y evidencias entre teléfonos.
             - Sesión P2P persistente al cambiar a WhatsApp o bloquear la pantalla, con notificación y recuperación del estado de ambos teléfonos.
