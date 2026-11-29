@@ -241,7 +241,7 @@ class _LicenseGateState extends State<LicenseGate> {
               padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
               shrinkWrap: true,
               children: [
-                Center(child: SizedBox(height: 72, child: BrandLogo())),
+                const Center(child: SizedBox(height: 72, child: BrandLogo())),
                 const SizedBox(height: 18),
                 const Text(
                   'Activación empresarial',
