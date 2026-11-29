@@ -40,7 +40,7 @@ Esta beta trabaja con SQLite local y modo offline-first. Incluye módulos para i
 ### Arquitectura pendiente
 
 - La app aún no se conecta a un servidor. La futura sincronización se hará contra un backend nuevo, diseñado y construido desde cero para eShokFix, no contra la aplicación de escritorio.
-- El servidor, la sincronización multi-dispositivo, el licenciamiento remoto y WhatsApp Cloud API se abordarán en una fase posterior.
+- El servidor y la sincronización multi-dispositivo, junto con WhatsApp Cloud API, se abordarán en una fase posterior.
 - La autenticación de esta etapa protege las cuentas locales de la instalación. Cuando exista el backend, la identidad y los permisos deberán validarse también en el servidor; una app móvil local no puede ser la autoridad final frente a un dispositivo comprometido o una APK modificada.
 
 Los datos de demostración se incluyen para explorar operaciones locales. Retíralos desde Configuración antes de registrar información real.
