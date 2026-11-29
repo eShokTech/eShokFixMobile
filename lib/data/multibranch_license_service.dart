@@ -158,7 +158,7 @@ class MultibranchLicenseService {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     try {
-      final uri = Uri.parse(baseUrl + '/api/v1' + path);
+      final uri = Uri.parse('$baseUrl/api/v1$path');
       final request =
           await client.openUrl(method, uri).timeout(const Duration(seconds: 12));
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
@@ -183,9 +183,7 @@ class MultibranchLicenseService {
         final code = detail is Map ? detail['code']?.toString() : null;
         throw MultibranchLicenseException(
           message ??
-              'El servidor de licencias respondió HTTP ' +
-                  response.statusCode.toString() +
-                  '.',
+              'El servidor de licencias respondió HTTP ${response.statusCode}.',
           statusCode: response.statusCode,
           code: code,
         );
@@ -198,7 +196,7 @@ class MultibranchLicenseService {
         'No se pudo conectar al servidor de licencias. Comprueba Internet o la red privada.',
       );
     } on HttpException catch (error) {
-      throw MultibranchLicenseException('Error de conexión: ' + error.message);
+      throw MultibranchLicenseException('Error de conexión: ${error.message}');
     } on FormatException {
       throw const MultibranchLicenseException(
         'El servidor de licencias devolvió una respuesta inválida.',
@@ -456,7 +454,7 @@ class MultibranchLicenseService {
         'activation_token': state.activationToken,
         'branch_name': branchName.trim(),
         'expires_hours': expiresHours,
-        if (branchId != null) 'branch_id': branchId,
+        ...?(branchId == null ? null : {'branch_id': branchId}),
       },
     );
   }
@@ -480,7 +478,7 @@ class MultibranchLicenseService {
         },
       );
       final lease = Map<String, dynamic>.from(result['lease'] as Map);
-      return _saveAndRestore(
+      return await _saveAndRestore(
         serverUrl: state.serverUrl,
         activationToken: state.activationToken,
         fingerprint: state.deviceFingerprint,
