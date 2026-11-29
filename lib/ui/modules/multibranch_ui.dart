@@ -256,13 +256,12 @@ class _MultibranchPageState extends State<MultibranchPage> {
           ]),
           const SizedBox(height: 8),
           Text(
-            license.branchName + ' · ' + (license.branchRole == 'primary' ? 'Principal' : 'Secundaria'),
+            '${license.branchName} · ${license.branchRole == 'primary' ? 'Principal' : 'Secundaria'}',
             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
           ),
           const SizedBox(height: 3),
           Text(
-            'Sucursal ' + license.branchCode + ' · Límite ' + license.branchLimit.toString() +
-                ' sucursales · ' + license.devicesPerBranch.toString() + ' dispositivo(s) por sucursal',
+            'Sucursal ${license.branchCode} · Límite ${license.branchLimit} sucursales · ${license.devicesPerBranch} dispositivo(s) por sucursal',
             style: const TextStyle(fontSize: 10, color: Color(0xFF7E7489)),
           ),
           const SizedBox(height: 6),
@@ -288,7 +287,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
             ),
             if (_invitationExpiresAt != null)
               Text(
-                'Vence: ' + _date(_invitationExpiresAt!.toIso8601String()),
+                'Vence: ${_date(_invitationExpiresAt!.toIso8601String())}',
                 style: const TextStyle(fontSize: 10, color: Color(0xFF7E7489)),
               ),
             Align(
