@@ -16,6 +16,7 @@ import '../data/auth_service.dart';
 import '../data/database_backup_service.dart';
 import '../data/app_update_service.dart';
 import '../data/multibranch_transfer_service.dart';
+import '../data/multibranch_license_service.dart';
 import 'package:flutter/services.dart';
 import '../domain/workflow.dart';
 import '../domain/financial_rules.dart';
