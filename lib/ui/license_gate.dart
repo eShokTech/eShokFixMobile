@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/multibranch_license_service.dart';
@@ -47,7 +49,7 @@ class _LicenseGateState extends State<LicenseGate> {
       });
       if (current != null && current.signatureValid) {
         // Renewal is best-effort. An offline outage must never block local work.
-        service.refreshIfDue();
+        unawaited(service.refreshIfDue());
       }
     } catch (error) {
       if (mounted) {
