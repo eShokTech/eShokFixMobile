@@ -94,13 +94,6 @@ jobs:
         if: steps.signing.outputs.ready == 'true'
         run: flutter build apk --debug --no-pub --build-number "${GITHUB_RUN_NUMBER}"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: eShokFix-Mobile-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
       - name: Build signed update APK
         if: steps.signing.outputs.ready == 'true'
         run: flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.008" --dart-define=ESHOKFIX_VERSION="0.0.1.008"
@@ -151,16 +144,6 @@ jobs:
           printf '%s\\n' "$PACKAGE_INFO" | grep -F "package: name='com.eshokfix.mobile'"
           printf '%s\\n' "$PACKAGE_INFO" | grep -F "versionCode='$EXPECTED_VERSION_CODE'"
           echo "Signed update APK validated. Hosted runner has no KVM, so emulator installation is not available here."
-
-      - name: Upload stable signed APK
-        if: steps.signing.outputs.ready == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: eShokFix-Mobile-stable
-          path: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
-          if-no-files-found: error
-          retention-days: 14
-
 
       - name: Publish in-app update
         if: steps.signing.outputs.ready == 'true'
