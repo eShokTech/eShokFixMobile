@@ -5,6 +5,7 @@ import 'data/multibranch_transfer_service.dart';
 import 'ui/app.dart';
 import 'ui/auth_ui.dart';
 import 'ui/theme.dart';
+import 'ui/license_gate.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -55,7 +56,9 @@ class StoreGate extends StatelessWidget {
         if (!snapshot.hasData) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
-        return AuthGate(store: snapshot.data!);
+        return LicenseGate(
+          licensedBuilder: (_) => AuthGate(store: snapshot.data!),
+        );
       },
     );
   }
