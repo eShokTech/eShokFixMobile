@@ -90,9 +90,12 @@ jobs:
             cp "$ICON" "$RES/mipmap-$density/ic_launcher_round.png"
           done
           echo "Applied the approved eShokFix logo centered on a pure white square canvas."
-      - name: Build debug APK
+      - name: Free runner disk space
         if: steps.signing.outputs.ready == 'true'
-        run: flutter build apk --debug --no-pub --build-number "${GITHUB_RUN_NUMBER}"
+        run: |
+          set -euxo pipefail
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/system-images
+          df -h
 
       - name: Build signed update APK
         if: steps.signing.outputs.ready == 'true'
@@ -110,21 +113,13 @@ jobs:
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
           APKSIGNER="$BUILD_TOOLS/apksigner"
           AAPT="$BUILD_TOOLS/aapt"
-          DEBUG_APK="build/app/outputs/flutter-apk/app-debug.apk"
           RELEASE_APK="build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk"
-          test -s "$DEBUG_APK"
           test -s "$RELEASE_APK"
-          "$APKSIGNER" verify "$DEBUG_APK"
           "$APKSIGNER" verify "$RELEASE_APK"
-          "$APKSIGNER" verify --print-certs "$DEBUG_APK" | tee /tmp/debug-certificate.txt
           "$APKSIGNER" verify --print-certs "$RELEASE_APK" | tee /tmp/release-certificate.txt
-          DEBUG_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/debug-certificate.txt | head -n1)"
           RELEASE_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/release-certificate.txt | head -n1)"
-          test -n "$DEBUG_CERT"
           test -n "$RELEASE_CERT"
-          echo "Debug signer SHA-256: $DEBUG_CERT"
           echo "Release signer SHA-256: $RELEASE_CERT"
-          test "$DEBUG_CERT" = "$RELEASE_CERT"
           PACKAGE_INFO="$("$AAPT" dump badging "$RELEASE_APK" | head -n1)"
           echo "Release package metadata: $PACKAGE_INFO"
           echo "$PACKAGE_INFO" | grep -Fq "package: name='com.eshokfix.mobile'"
