@@ -33,7 +33,7 @@ class _LicenseGateState extends State<LicenseGate>
   late final LicenseKeyValueStore _store;
   LicenseClient? _client;
   LicenseCheckResult? _result;
-  bool _checking = true;
+  bool _checking = false;
   bool _unlocked = false;
 
   @override
