@@ -44,9 +44,8 @@ class LicenseClientException implements Exception {
 
 /// Secure key-value storage supplied by the host application.
 ///
-/// Store license tokens and cached signed documents using Android Keystore /
-— Keychain backed storage. Do not implement this interface with a plain-text
-/// preferences file.
+/// Store license tokens and cached signed documents using Android Keystore
+/// or Keychain backed storage. Do not use a plain-text preferences file.
 abstract interface class LicenseKeyValueStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
