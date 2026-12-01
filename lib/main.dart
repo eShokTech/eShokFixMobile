@@ -54,7 +54,10 @@ class StoreGate extends StatelessWidget {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
         return LicenseGate(
-          child: EShokFixShell(store: snapshot.data!),
+          builder: (onLicenseChanged) => EShokFixShell(
+            store: snapshot.data!,
+            onLicenseChanged: onLicenseChanged,
+          ),
         );
       },
     );
