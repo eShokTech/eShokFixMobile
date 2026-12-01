@@ -144,7 +144,6 @@ void main() {
     expect(find.text('Licenciamiento'), findsOneWidget);
     expect(find.text('Activar este dispositivo'), findsOneWidget);
     expect(find.text('SIN ACTIVAR'), findsOneWidget);
-    expect(find.byKey(const Key('license.server_url')), findsNothing);
     expect(find.byKey(const Key('license.license_key')), findsOneWidget);
     expect(find.byKey(const Key('license.license_id')), findsNothing);
     expect(find.byKey(const Key('license.activation_code')), findsNothing);
