@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   license-client:
@@ -27,17 +27,37 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+          fetch-depth: 0
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
       - name: Resolve dependencies
         run: flutter pub get
 
       - name: Format Dart sources
         run: dart format packages/eshok_license_client/lib lib/licensing test/licensing/license_client_test.dart
+
+      - name: Commit formatting and resolved dependencies
+        shell: pwsh
+        env:
+          TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages/eshok_license_client/lib lib/licensing test/licensing/license_client_test.dart pubspec.lock
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Apply Dart formatting and resolve license SDK dependencies"
+            if ($LASTEXITCODE -ne 0) { throw "Could not commit formatted sources." }
+            git push origin "$env:TARGET_BRANCH"
+            if ($LASTEXITCODE -ne 0) { throw "Could not push formatted sources." }
+          }
 
       - name: Verify formatting
         run: dart format --output=none --set-exit-if-changed packages/eshok_license_client/lib lib/licensing test/licensing/license_client_test.dart
