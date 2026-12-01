@@ -126,7 +126,6 @@ class _LicenseGateState extends State<LicenseGate>
   void _onLicenseChanged(LicenseCheckResult result) {
     if (!mounted) return;
     setState(() {
-      _result = result;
       _unlocked = result.canUse;
     });
   }
