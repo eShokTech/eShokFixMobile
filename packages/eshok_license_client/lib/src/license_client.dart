@@ -208,7 +208,7 @@ class LicenseClient {
           message: 'The license has expired.',
         );
       }
-      if (now.isAfter(artifacts.offlineValidUntil)) {
+      if (!now.isBefore(artifacts.offlineValidUntil)) {
         return _resultFromArtifacts(
           LicenseStatus.offlineExpired,
           artifacts,
