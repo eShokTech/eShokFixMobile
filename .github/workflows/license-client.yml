@@ -16,6 +16,8 @@ on:
       - "pubspec.yaml"
       - ".github/workflows/license-client.yml"
 
+  workflow_dispatch:
+
 permissions:
   contents: read
 
@@ -42,5 +44,3 @@ jobs:
 
       - name: Run licensing client tests
         run: flutter test test/licensing/license_client_test.dart
-
-  workflow_dispatch:
