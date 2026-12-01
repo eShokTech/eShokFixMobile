@@ -59,6 +59,7 @@ jobs:
             sudo docker system prune --all --force || true
           fi
 
+          echo "Runner cleanup completed; verifying available storage before Gradle starts."
           echo "Disk space after cleanup:"
           df -h "$GITHUB_WORKSPACE"
           available_kb="$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')"
