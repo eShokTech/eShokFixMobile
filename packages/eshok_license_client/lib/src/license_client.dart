@@ -12,13 +12,12 @@ class LicenseClient {
     required String baseUrl,
     required String productCode,
     required String trustedPublicKey,
-    required LicenseKeyValueStore store,
+    required this.store,
     LicenseTransport? transport,
     DateTime Function()? clock,
     Duration clockSkewTolerance = const Duration(minutes: 5),
     Set<String> requiredPermissions = const {'use'},
   }) : productCode = productCode.trim().toLowerCase(),
-       store = store,
        _transport = transport ?? IoLicenseTransport(baseUrl),
        _ownsTransport = transport == null,
        _clock = clock ?? DateTime.now,
@@ -558,7 +557,7 @@ class LicenseClient {
         signatureBytes,
         publicKey: publicKey,
       );
-      return Ed25519().verify(
+      return await Ed25519().verify(
         utf8.encode(canonicalLicenseJson(document)),
         signature: signature,
       );
