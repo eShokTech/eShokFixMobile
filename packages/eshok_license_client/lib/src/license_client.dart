@@ -416,10 +416,13 @@ class LicenseClient {
         ? permissionsValue.whereType<String>().toList(growable: false)
         : <String>[];
     final graceDays = document['offline_grace_days'];
+    final permissionsLength = permissionsValue is List
+        ? permissionsValue.length
+        : -1;
     final maxActivations = document['max_activations'];
     if (subject == null ||
         permissions.isEmpty ||
-        permissions.length != (permissionsValue as List?)?.length ||
+        permissions.length != permissionsLength ||
         graceDays is! int ||
         graceDays < 0 ||
         graceDays > 30 ||
@@ -443,8 +446,7 @@ class LicenseClient {
     final expiresAt = document['expires_at'] == null
         ? null
         : _parseTimestamp(document['expires_at'], 'expires_at');
-    if (notBefore.isBefore(issuedAt.subtract(const Duration(days: 3650))) ||
-        (expiresAt != null && !expiresAt.isAfter(notBefore))) {
+    if (expiresAt != null && !expiresAt.isAfter(notBefore)) {
       throw const LicenseClientException(
         'INVALID_LICENSE_DATES',
         'The signed license document contains an invalid validity period.',
