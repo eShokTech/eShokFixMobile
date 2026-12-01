@@ -25,6 +25,16 @@ El valor es una clave pública, no un secreto. La clave privada permanece en App
 
 Se usa `flutter_secure_storage 10.3.4`. La versión 10.x mantiene compatibilidad con Android API 23; el mínimo del proyecto se fija en 23. El manifiesto ya deshabilita Android Auto Backup (`allowBackup=false`) para no restaurar valores cifrados sin la clave del Keystore del dispositivo.
 
+## Toolchain Android fijado
+
+- JDK 17 (también fijado en CI).
+- Gradle Wrapper 9.3.1.
+- Android Gradle Plugin 8.11.1.
+- Kotlin Gradle Plugin 2.4.0.
+- Se mantienen `android.builtInKotlin=false` y `android.newDsl=false`; por ahora no hacemos la migración de AGP 9 ni cambiamos el DSL heredado del proyecto.
+
+Esta combinación satisface el mínimo Gradle exigido por Flutter 3.50.1 y la compatibilidad documentada para AGP 8.11.1/Kotlin 2.4.0.
+
 El paquete SDK se sincronizó desde App Manager después de integrar la Fase 5. No se guardan secretos del SDK en SQLite, preferencias planas ni logs.
 
 ## Prueba local desde un teléfono por USB
