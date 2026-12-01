@@ -14,7 +14,7 @@ El paquete `packages/eshok_license_client` implementa el lado cliente del protoc
 
 ## Almacenamiento
 
-La aplicación debe proporcionar un `LicenseKeyValueStore` respaldado por almacenamiento seguro del sistema. eShokFix Mobile incluye `FlutterSecureLicenseKeyValueStore`, basado en `flutter_secure_storage`.
+La aplicación debe proporcionar un `LicenseKeyValueStore` respaldado por almacenamiento seguro del sistema. eShokFix Mobile incluye `FlutterSecureLicenseKeyValueStore`, basado en `flutter_secure_storage`. En Android el paquete usa cifrado RSA-OAEP + AES-GCM por defecto y requiere Android API 23 o superior. El proyecto fija `minSdk` en al menos 23 y ya tiene `android:allowBackup="false"` para evitar restaurar datos cifrados sin la clave local del dispositivo.
 
 No implementar el contrato con SharedPreferences sin cifrar, SQLite, archivos JSON ordinarios ni logs. El token de activación es un secreto equivalente a una credencial.
 
