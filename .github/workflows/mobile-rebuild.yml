@@ -71,7 +71,6 @@ jobs:
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Apply centered white eShokFix launcher icon
-        if: steps.signing.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -90,7 +89,6 @@ jobs:
           done
           echo "Applied the approved eShokFix logo centered on a pure white square canvas."
       - name: Build debug APK
-        if: steps.signing.outputs.ready == 'true'
         run: flutter build apk --debug --no-pub --build-number "${GITHUB_RUN_NUMBER}"
 
       - name: Upload APK
