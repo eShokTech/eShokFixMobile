@@ -253,11 +253,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(
-      find.byKey(const Key('license.license_id')),
-      _fixtureLicenseId,
-    );
-    await tester.enterText(
-      find.byKey(const Key('license.activation_code')),
+      find.byKey(const Key('license.license_key')),
       _fixtureActivationCode,
     );
     await tester.tap(find.text('Activar licencia'));
