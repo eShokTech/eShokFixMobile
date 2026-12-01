@@ -203,7 +203,7 @@ void main() {
 
     expect(find.text('ACTIVA'), findsOneWidget);
     expect(find.text('Técnico Pérez'), findsOneWidget);
-    expect(find.text(_fixtureLicenseId), findsOneWidget);
+    expect(find.text(_fixtureLicenseId), findsNWidgets(2));
 
     final codeField = tester.widget<TextField>(
       find.byKey(const Key('license.activation_code')),
