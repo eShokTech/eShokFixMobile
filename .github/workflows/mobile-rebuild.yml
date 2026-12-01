@@ -38,7 +38,7 @@ jobs:
         run: flutter pub get
 
       - name: Analyze
-        run: flutter analyze --no-pub
+        run: dart analyze
 
       - name: Tests
         run: flutter test --no-pub
