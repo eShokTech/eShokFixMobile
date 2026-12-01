@@ -17,10 +17,14 @@ dependencies:
   image_picker: ^1.2.4
   pdf: ^3.13.1
   printing: ^5.15.1
+  flutter_secure_storage: ^10.3.4
+  eshok_license_client:
+    path: vendor/eshok_license_client
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  cryptography: ^2.9.0
   flutter_lints: ^6.0.0
 
 flutter:

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'data/local_store.dart';
 import 'ui/app.dart';
+import 'licensing/license_gate.dart';
 import 'ui/theme.dart';
 
 void main() {
@@ -52,7 +53,12 @@ class StoreGate extends StatelessWidget {
         if (!snapshot.hasData) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
-        return EShokFixShell(store: snapshot.data!);
+        return LicenseGate(
+          builder: (onLicenseChanged) => EShokFixShell(
+            store: snapshot.data!,
+            onLicenseChanged: onLicenseChanged,
+          ),
+        );
       },
     );
   }
