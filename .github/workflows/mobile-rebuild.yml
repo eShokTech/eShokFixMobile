@@ -38,6 +38,35 @@ jobs:
           flutter-version: '3.50.0'
           cache: true
 
+      - name: Reclaim unused runner space for Android builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Disk space before cleanup:"
+          df -h "$GITHUB_WORKSPACE"
+
+          # The workflow does not use emulators, .NET, Haskell or Boost.
+          # Keep Android platforms, build-tools, NDK and the Flutter SDK intact.
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/share/boost \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /usr/local/lib/android/sdk/emulator \
+            /usr/local/lib/android/sdk/system-images
+
+          if command -v docker >/dev/null 2>&1; then
+            sudo docker system prune --all --force || true
+          fi
+
+          echo "Disk space after cleanup:"
+          df -h "$GITHUB_WORKSPACE"
+          available_kb="$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')"
+          if [ "$available_kb" -lt 6000000 ]; then
+            echo "::error::Less than 6 GB remain after cleanup; refusing to start Android packaging on a nearly full runner."
+            exit 1
+          fi
+
       - name: Resolve packages
         run: flutter pub get
 
