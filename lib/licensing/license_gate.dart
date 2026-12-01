@@ -15,12 +15,13 @@ import 'secure_license_store.dart';
 class LicenseGate extends StatefulWidget {
   const LicenseGate({
     super.key,
-    required this.child,
+    required this.builder,
     this.store,
     this.clientFactory,
   });
 
-  final Widget child;
+  final Widget Function(ValueChanged<LicenseCheckResult> onLicenseChanged)
+      builder;
   final LicenseKeyValueStore? store;
   final LicenseClientFactory? clientFactory;
 
@@ -34,6 +35,7 @@ class _LicenseGateState extends State<LicenseGate>
   LicenseClient? _client;
   bool _checking = false;
   bool _unlocked = false;
+  Widget? _unlockedChild;
 
   @override
   void initState() {
@@ -147,7 +149,7 @@ class _LicenseGateState extends State<LicenseGate>
     }
 
     if (_unlocked) {
-      return widget.child;
+      return _unlockedChild ??= widget.builder(_onLicenseChanged);
     }
 
     return Scaffold(
