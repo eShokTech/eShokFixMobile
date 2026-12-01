@@ -62,7 +62,6 @@ class _LicensePageState extends State<EShokLicensePage> {
     const baseUrl = eShokLicenseServerUrl;
     if (_client != null) return _client!;
 
-    _client?.close();
     _client = widget.clientFactory?.call(
           baseUrl: baseUrl,
           store: _store,
@@ -443,7 +442,8 @@ class _LicensePageState extends State<EShokLicensePage> {
                 const Text(
                   'La app verifica las firmas Ed25519 con esta clave incluida '
                   'en la compilación. No confía en una clave descargada del servidor. '
-                  'La dirección del servidor también queda fijada en la compilación.',
+                  'La dirección del servidor también queda fijada en la compilación; '
+                  'un servidor remoto debe usar HTTPS.',
                   style: TextStyle(
                     fontSize: 10,
                     height: 1.45,
