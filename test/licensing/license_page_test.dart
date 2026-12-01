@@ -40,7 +40,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: LicensePage(
+          body: EShokLicensePage(
             store: store,
             clientFactory: ({
               required String baseUrl,
