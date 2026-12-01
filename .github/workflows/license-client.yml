@@ -9,8 +9,6 @@ on:
       - "pubspec.yaml"
       - ".github/workflows/license-client.yml"
   push:
-    branches:
-      - main
     paths:
       - "packages/eshok_license_client/**"
       - "lib/licensing/**"
@@ -44,3 +42,5 @@ jobs:
 
       - name: Run licensing client tests
         run: flutter test test/licensing/license_client_test.dart
+
+  workflow_dispatch:
