@@ -11,8 +11,8 @@ typedef LicenseClientFactory = LicenseClient Function({
   required LicenseKeyValueStore store,
 });
 
-class LicensePage extends StatefulWidget {
-  const LicensePage({
+class EShokLicensePage extends StatefulWidget {
+  const EShokLicensePage({
     super.key,
     this.store,
     this.clientFactory,
@@ -24,10 +24,10 @@ class LicensePage extends StatefulWidget {
   final LicenseClientFactory? clientFactory;
 
   @override
-  State<LicensePage> createState() => _LicensePageState();
+  State<EShokLicensePage> createState() => _LicensePageState();
 }
 
-class _LicensePageState extends State<LicensePage> {
+class _LicensePageState extends State<EShokLicensePage> {
   late final TextEditingController _serverController;
   late final TextEditingController _licenseIdController;
   late final TextEditingController _activationCodeController;
