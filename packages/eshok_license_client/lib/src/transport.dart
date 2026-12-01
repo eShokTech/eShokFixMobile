@@ -48,7 +48,7 @@ class IoLicenseTransport implements LicenseTransport {
         'Remote license servers must use HTTPS. HTTP is allowed only on loopback.',
       );
     }
-    if (uri.port < 1 || uri.port > 65535) {
+    if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) {
       throw ArgumentError('The license server port is invalid.');
     }
     return uri.replace(path: '').replace(query: null, fragment: null);
@@ -66,7 +66,7 @@ class IoLicenseTransport implements LicenseTransport {
       );
     }
 
-    final uri = _baseUri.replace(path: path);
+    final uri = _baseUri.resolve(path);
     try {
       final request = await _httpClient.postUrl(uri).timeout(_timeout);
       request.followRedirects = false;
