@@ -32,7 +32,6 @@ class _LicenseGateState extends State<LicenseGate>
     with WidgetsBindingObserver {
   late final LicenseKeyValueStore _store;
   LicenseClient? _client;
-  LicenseCheckResult? _result;
   bool _checking = false;
   bool _unlocked = false;
 
@@ -117,7 +116,6 @@ class _LicenseGateState extends State<LicenseGate>
 
     if (!mounted) return;
     setState(() {
-      _result = result;
       _unlocked = result.canUse;
       _checking = false;
     });
