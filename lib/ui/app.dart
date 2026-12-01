@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:eshok_license_client/eshok_license_client.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -27,8 +28,13 @@ String _day(Object? v) {
 }
 
 class EShokFixShell extends StatefulWidget {
-  const EShokFixShell({super.key, required this.store});
+  const EShokFixShell({
+    super.key,
+    required this.store,
+    this.onLicenseChanged,
+  });
   final LocalStore store;
+  final ValueChanged<LicenseCheckResult>? onLicenseChanged;
   @override
   State<EShokFixShell> createState() => _EShokFixShellState();
 }
@@ -62,7 +68,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'usuarios' => UsersPage(store: widget.store),
       'configuracion' => SettingsPage(store: widget.store, open: _open),
       'whatsapp' => WhatsAppEventsPage(store: widget.store),
-      'licencias' => const EShokLicensePage(),
+      'licencias' => EShokLicensePage(onLicenseChanged: widget.onLicenseChanged),
       _ => MorePage(open: _open),
     };
     return Scaffold(
