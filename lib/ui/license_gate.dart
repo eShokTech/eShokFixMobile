@@ -19,7 +19,6 @@ class LicenseGate extends StatefulWidget {
 }
 
 class _LicenseGateState extends State<LicenseGate> {
-  final _serverController = TextEditingController();
   final _serialController = TextEditingController();
   final _branchController = TextEditingController(text: 'Sucursal principal');
   final _deviceController = TextEditingController(text: 'Dispositivo principal');
@@ -40,7 +39,6 @@ class _LicenseGateState extends State<LicenseGate> {
   Future<void> _initialize() async {
     try {
       final service = MultibranchLicenseService.shared;
-      _serverController.text = await service.savedServerUrl();
       final current = await service.restore();
       if (!mounted) return;
       setState(() {
@@ -69,7 +67,7 @@ class _LicenseGateState extends State<LicenseGate> {
     });
     try {
       final state = await MultibranchLicenseService.shared.activatePrimary(
-        serverUrl: _serverController.text,
+        serverUrl: MultibranchLicenseService.appManagerUrl,
         serialNumber: _serialController.text,
         deviceLabel: _deviceController.text,
         branchName: _branchController.text,
@@ -106,7 +104,6 @@ class _LicenseGateState extends State<LicenseGate> {
 
   @override
   void dispose() {
-    _serverController.dispose();
     _serialController.dispose();
     _branchController.dispose();
     _deviceController.dispose();
@@ -167,11 +164,24 @@ class _LicenseGateState extends State<LicenseGate> {
                 },
         ),
         const SizedBox(height: 16),
-        _field(
-          'Dirección del servidor de licencias',
-          _serverController,
-          hint: 'https://licencias.tudominio.com o http://192.168.1.10:8000',
-          keyboardType: TextInputType.url,
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF4EFFB),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.verified_user_outlined, color: eShokPurple, size: 20),
+              SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  'Administrado por eShok App Manager. La autoridad de licencias y los datos empresariales permanecen centralizados en tu PC.',
+                  style: TextStyle(fontSize: 11, height: 1.4, color: eShokInk),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         _field(
@@ -184,7 +194,7 @@ class _LicenseGateState extends State<LicenseGate> {
           _field(
             'Número de licencia empresarial',
             _serialController,
-            hint: 'ESHK-XXXXX-XXXXX-XXXXX-XXXXX',
+            hint: 'ESHK-XXXX-XXXX-XXXX-XXXX',
           ),
           const SizedBox(height: 12),
           _field(
