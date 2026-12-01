@@ -142,7 +142,7 @@ class LicenseClient {
     String? deviceLabel,
   }) async {
     final normalizedKey = licenseKey
-        .replaceAll(RegExp(r'[-\\s]'), '')
+        .replaceAll(RegExp(r'[-\s]'), '')
         .trim()
         .toUpperCase();
     if (!RegExp(r'^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$')
