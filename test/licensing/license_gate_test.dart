@@ -138,6 +138,7 @@ void main() {
     tester,
   ) async {
     final store = _MemoryStore();
+    await store.write('eshok.license.installation_id.v1', _installation);
     final transport = _Transport();
 
     await _client(store, transport).activateWithLicenseKey(licenseKey: _key);
@@ -162,6 +163,7 @@ void main() {
 
   testWidgets('online revocation locks the workshop again', (tester) async {
     final store = _MemoryStore();
+    await store.write('eshok.license.installation_id.v1', _installation);
     final transport = _Transport();
 
     await _client(store, transport).activateWithLicenseKey(licenseKey: _key);
