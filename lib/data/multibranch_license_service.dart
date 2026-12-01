@@ -91,11 +91,14 @@ class MultibranchLicenseService {
   static const String _fingerprintKey =
       'eshokfix.multibranch.installation_fingerprint.v1';
   static const String _serverUrlKey = 'eshokfix.multibranch.server_url.v1';
+  static const String appManagerUrl = String.fromEnvironment(
+    'ESHOK_APP_MANAGER_URL',
+    defaultValue: 'http://127.0.0.1:8787',
+  );
 
   final Ed25519 _ed25519 = Ed25519();
 
-  Future<String> savedServerUrl() async =>
-      (await _storage.read(key: _serverUrlKey)) ?? '';
+  Future<String> savedServerUrl() async => appManagerUrl;
 
   Future<String> _deviceFingerprint() async {
     final existing = await _storage.read(key: _fingerprintKey);
@@ -207,27 +210,24 @@ class MultibranchLicenseService {
   }
 
   Future<Map<String, dynamic>> _getPublicKey(String baseUrl) async {
-    final document = await _request(baseUrl, 'GET', '/license/public-key');
-    final encoded = document['public_key_der_b64']?.toString();
+    final document = await _request(baseUrl, 'GET', '/licensing/public-key');
+    final encoded = document['public_key']?.toString();
     final id = document['key_id']?.toString();
-    if (document['algorithm'] != 'Ed25519' ||
-        encoded == null ||
-        id == null) {
+    if (document['algorithm'] != 'Ed25519' || encoded == null || id == null) {
       throw const MultibranchLicenseException(
-        'El servidor no publicó una clave Ed25519 válida.',
+        'App Manager no publicó una clave Ed25519 válida.',
       );
     }
-    final der = base64.decode(encoded);
-    if (der.length < 32) {
+    final raw = base64.decode(encoded);
+    if (raw.length != 32) {
       throw const MultibranchLicenseException(
-        'La clave pública recibida está incompleta.',
+        'La clave pública de App Manager no tiene 32 bytes.',
       );
     }
-    final raw = der.sublist(der.length - 32);
     final calculatedId = sha256.convert(raw).toString().substring(0, 16);
     if (calculatedId != id) {
       throw const MultibranchLicenseException(
-        'La huella de la clave pública no coincide.',
+        'La huella de la clave de App Manager no coincide.',
       );
     }
     return {'publicKeyDerB64': encoded, 'keyId': id};
@@ -257,25 +257,24 @@ class MultibranchLicenseService {
         return false;
       }
       final payload = Map<String, dynamic>.from(lease['payload'] as Map);
-      if (payload['product'] != 'eshokfix-multibranch' ||
-          payload['device_fingerprint'] != expectedFingerprint) {
+      if (payload['product'] != 'eshokfix' ||
+          payload['device_fingerprint'] != expectedFingerprint ||
+          payload['document_type'] != 'eshok_enterprise_device_lease') {
         return false;
       }
-      final expiry =
-          DateTime.tryParse(payload['expires_at']?.toString() ?? '');
-      if (expiry == null) return false;
+      final expiry = DateTime.tryParse(payload['expires_at']?.toString() ?? '');
+      if (expiry == null || !expiry.isAfter(DateTime.now().toUtc())) return false;
 
-      final der = base64.decode(publicKeyDerB64);
-      if (der.length < 32) return false;
-      final rawKey = der.sublist(der.length - 32);
-      final calculatedId =
-          sha256.convert(rawKey).toString().substring(0, 16);
+      // App Manager publishes the 32-byte Ed25519 public key in raw Base64,
+      // not the DER envelope used by the retired licensing server.
+      final rawKey = base64.decode(publicKeyDerB64);
+      if (rawKey.length != 32) return false;
+      final calculatedId = sha256.convert(rawKey).toString().substring(0, 16);
       if (calculatedId != keyId) return false;
 
       final signatureText = lease['signature']?.toString();
       if (signatureText == null || signatureText.isEmpty) return false;
-      final signatureBytes =
-          base64Url.decode(base64Url.normalize(signatureText));
+      final signatureBytes = base64Url.decode(base64Url.normalize(signatureText));
       final publicKey = SimplePublicKey(rawKey, type: KeyPairType.ed25519);
       final signature = Signature(signatureBytes, publicKey: publicKey);
       final message = utf8.encode(jsonEncode(_sortedJsonValue(payload)));
@@ -370,13 +369,13 @@ class MultibranchLicenseService {
     final result = await _request(
       baseUrl,
       'POST',
-      '/multibranch/activate-primary',
+      '/licenses/activate-primary',
       body: {
-        'serial_number': serialNumber.trim(),
-        'device_fingerprint': fingerprint,
+        'product_code': 'eshokfix',
+        'license_key': serialNumber.trim().toUpperCase(),
+        'installation_id': fingerprint,
         'device_label': deviceLabel.trim(),
         'branch_name': branchName.trim(),
-        'app_version': '0.0.1.009',
       },
     );
     final lease = Map<String, dynamic>.from(result['lease'] as Map);
@@ -408,12 +407,11 @@ class MultibranchLicenseService {
     final result = await _request(
       baseUrl,
       'POST',
-      '/multibranch/join',
+      '/licenses/join',
       body: {
         'invitation_code': invitationCode.trim(),
-        'device_fingerprint': fingerprint,
+        'installation_id': fingerprint,
         'device_label': deviceLabel.trim(),
-        'app_version': '0.0.1.009',
       },
     );
     final lease = Map<String, dynamic>.from(result['lease'] as Map);
@@ -449,7 +447,7 @@ class MultibranchLicenseService {
     return _request(
       state.serverUrl,
       'POST',
-      '/multibranch/invitations',
+      '/licenses/invitations',
       body: {
         'activation_token': state.activationToken,
         'branch_name': branchName.trim(),
@@ -470,11 +468,10 @@ class MultibranchLicenseService {
       final result = await _request(
         state.serverUrl,
         'POST',
-        '/multibranch/verify',
+        '/licenses/verify',
         body: {
           'activation_token': state.activationToken,
-          'device_fingerprint': state.deviceFingerprint,
-          'app_version': '0.0.1.009',
+          'installation_id': state.deviceFingerprint,
         },
       );
       final lease = Map<String, dynamic>.from(result['lease'] as Map);
