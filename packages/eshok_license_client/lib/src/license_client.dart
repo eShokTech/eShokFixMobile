@@ -98,10 +98,9 @@ class LicenseClient {
         'activation_code': normalizedCode,
         'installation_id': installationId,
         if (deviceLabel != null && deviceLabel.trim().isNotEmpty)
-          'device_label': deviceLabel.trim().substring(
-            0,
-            deviceLabel.trim().length.clamp(0, 120),
-          ),
+          'device_label': deviceLabel.trim().length > 120
+              ? deviceLabel.trim().substring(0, 120)
+              : deviceLabel.trim(),
       },
     );
 
