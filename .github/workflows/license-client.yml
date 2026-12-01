@@ -8,15 +8,11 @@ on:
       - "test/licensing/**"
       - "pubspec.yaml"
       - ".github/workflows/license-client.yml"
-  push:
-    paths:
-      - "packages/eshok_license_client/**"
-      - "lib/licensing/**"
-      - "test/licensing/**"
-      - "pubspec.yaml"
-      - ".github/workflows/license-client.yml"
-
   workflow_dispatch:
+
+concurrency:
+  group: license-client-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
