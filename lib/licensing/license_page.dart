@@ -109,6 +109,9 @@ class _LicensePageState extends State<LicensePage> {
       if (!mounted) return;
       setState(() {
         _result = result;
+        if (result.licenseId != null) {
+          _licenseIdController.text = result.licenseId!;
+        }
         _feedback = _messageForResult(result);
         if (clearActivationCodeOnSuccess && result.canUse) {
           _activationCodeController.clear();
@@ -191,7 +194,11 @@ class _LicensePageState extends State<LicensePage> {
         'UNTRUSTED_SIGNING_KEY' =>
           'La clave de firma del servidor no coincide con la clave fijada en esta app.',
         'INVALID_ACTIVATION_CODE' => 'El código de activación no es válido.',
+        'INVALID_ACTIVATION_INPUT' =>
+          'Revisa el ID de licencia y el código de activación.',
         'LICENSE_NOT_FOUND' => 'No se encontró la licencia indicada.',
+        'NOT_ACTIVATED' => 'Este dispositivo todavía no tiene una licencia activada.',
+        'CLOCK_SKEW' => 'La fecha y hora del dispositivo no coinciden con el servidor.',
         _ => error.message,
       };
     }
@@ -475,7 +482,7 @@ class _LicensePageState extends State<LicensePage> {
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
-                  onPressed: _busy ? null : _checkLocal,
+                  onPressed: _busy ? null : () => _checkLocal(),
                   icon: const Icon(Icons.refresh, size: 17),
                   label: const Text('Actualizar estado local'),
                 ),
