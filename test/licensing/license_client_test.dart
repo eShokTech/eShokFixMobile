@@ -3,15 +3,15 @@ import 'dart:convert';
 import 'package:eshok_license_client/eshok_license_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _publicKey = 'ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=';
+const _publicKey = 'A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=';
 const _licenseSignature =
-    '73kB9Z43M/Jz6uxK68HFBMKeWTgXB6TCYe4EKefk7opt6L6mG698AvlHAcvHc6BZqpdnYJzXhSihXWsmn5KTAg==';
+    'y4bTHO+/FDlM1GfrlQ71VNaAapL6cy30PdJb4Evw6Ks3Qx5hzj6P+Og2Ob7tJaEyPS4dE2N8ZFFuip+UChYIAA==';
 const _receiptSignature =
-    'q4sTh0LHvPYeVTr4Mq+X0jEV+jiO2PLZeTBu6OOhwfsDb0S+4wUxF17Xr30UBYXlxgywkCsknCcrwCZsEUFkBA==';
+    'DihbGeqQjbWheQfcuiBAQ1zieF60vQe3Aex5cMUx8TfeR1W0FNpfPZFcBAUgV2zGQMJ2AXekDPk90kQ9NF4KBA==';
 const _activationCode = 'EAM1-fixture-secret-not-for-production';
 const _activationToken =
     'fixture-activation-token-012345678901234567890123456789';
-const _installationId = 'install-test-001';
+const _installationId = '8f14e45f-ea6d-4a2f-9c31-7a6b5d4e3f20';
 const _licenseId = 'lic-test-0001';
 
 final _licenseDocument = <String, Object?>{
@@ -26,7 +26,7 @@ final _licenseDocument = <String, Object?>{
   'not_before': '2026-11-30T00:00:00+00:00',
   'expires_at': '2027-12-01T00:00:00+00:00',
   'offline_grace_days': 7,
-  'key_id': '65b60673d6ed884b',
+  'key_id': '56475aa75463474c',
 };
 
 final _receipt = <String, Object?>{
@@ -37,7 +37,7 @@ final _receipt = <String, Object?>{
   'installation_id': _installationId,
   'validated_at': '2026-12-01T00:00:00+00:00',
   'offline_valid_until': '2026-12-08T00:00:00+00:00',
-  'key_id': '65b60673d6ed884b',
+  'key_id': '56475aa75463474c',
 };
 
 Map<String, Object?> _activationResponse() => {
