@@ -236,7 +236,6 @@ class OrderListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = _str(order['status']);
-    final color = _statusColor(status);
     return Padding(padding: const EdgeInsets.only(top: 8), child: Material(
       color: Colors.white, borderRadius: BorderRadius.circular(16),
       child: InkWell(borderRadius: BorderRadius.circular(16), onTap: onTap, child: Container(
