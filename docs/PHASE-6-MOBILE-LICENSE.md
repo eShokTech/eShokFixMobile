@@ -28,12 +28,13 @@ Se usa `flutter_secure_storage 10.3.4`. La versión 10.x mantiene compatibilidad
 ## Toolchain Android fijado
 
 - JDK 17 (también fijado en CI).
-- Gradle Wrapper 9.3.1.
-- Android Gradle Plugin 8.11.1.
-- Kotlin Gradle Plugin 2.4.0.
-- Se mantienen `android.builtInKotlin=false` y `android.newDsl=false`; por ahora no hacemos la migración de AGP 9 ni cambiamos el DSL heredado del proyecto.
+- Gradle Wrapper 9.5.0.
+- Android Gradle Plugin 9.1.1.
+- Kotlin integrado administrado por AGP 9; se retiró el plugin `org.jetbrains.kotlin.android` y se fijó el bytecode JVM en 17.
+- `android.builtInKotlin=true`.
+- `android.newDsl=false` temporalmente para mantener compatibilidad con los tipos DSL heredados de los plugins; la adopción del nuevo DSL queda separada de esta integración.
 
-Esta combinación satisface el mínimo Gradle exigido por Flutter 3.50.1 y la compatibilidad documentada para AGP 8.11.1/Kotlin 2.4.0.
+Flutter 3.50.1 exige AGP 9.1.1 o superior. Flutter 3.50 recomienda AGP 9.3.1 y Gradle 9.5.0 para proyectos nuevos; aquí usamos AGP 9.1.1 con Gradle 9.5.0 para respetar el mínimo que exige este Flutter y no introducir otra actualización mayor sin necesidad.
 
 El paquete SDK se sincronizó desde App Manager después de integrar la Fase 5. No se guardan secretos del SDK en SQLite, preferencias planas ni logs.
 
