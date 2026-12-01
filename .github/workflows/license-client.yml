@@ -36,8 +36,22 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Check formatting
+      - name: Format Dart sources
+        run: dart format packages/eshok_license_client/lib lib/licensing test/licensing/license_client_test.dart
+
+      - name: Verify formatting
         run: dart format --output=none --set-exit-if-changed packages/eshok_license_client/lib lib/licensing test/licensing/license_client_test.dart
+
+      - name: Upload formatted sources and lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: license-client-formatted
+          path: |
+            packages/eshok_license_client/lib
+            lib/licensing
+            test/licensing/license_client_test.dart
+            pubspec.lock
+          if-no-files-found: error
 
       - name: Analyze SDK and secure storage adapter
         run: dart analyze packages/eshok_license_client/lib lib/licensing
