@@ -28,13 +28,11 @@ class EShokLicensePage extends StatefulWidget {
 }
 
 class _LicensePageState extends State<EShokLicensePage> {
-  late final TextEditingController _serverController;
   late final TextEditingController _licenseIdController;
   late final TextEditingController _activationCodeController;
   late final LicenseKeyValueStore _store;
 
   LicenseClient? _client;
-  String? _clientBaseUrl;
   LicenseCheckResult? _result;
   String? _feedback;
   bool _busy = false;
@@ -43,9 +41,6 @@ class _LicensePageState extends State<EShokLicensePage> {
   @override
   void initState() {
     super.initState();
-    _serverController = TextEditingController(
-      text: eShokLicenseServerUrl,
-    );
     _licenseIdController = TextEditingController();
     _activationCodeController = TextEditingController();
     _store = widget.store ?? FlutterSecureLicenseStore();
@@ -58,24 +53,14 @@ class _LicensePageState extends State<EShokLicensePage> {
   @override
   void dispose() {
     _client?.close();
-    _serverController.dispose();
     _licenseIdController.dispose();
     _activationCodeController.dispose();
     super.dispose();
   }
 
   LicenseClient _clientForCurrentServer() {
-    final baseUrl = _serverController.text.trim();
-    if (baseUrl.isEmpty) {
-      throw const LicenseClientException(
-        'SERVER_URL_REQUIRED',
-        'Escribe la dirección del servidor de licencias.',
-      );
-    }
-
-    if (_client != null && _clientBaseUrl == baseUrl) {
-      return _client!;
-    }
+    const baseUrl = eShokLicenseServerUrl;
+    if (_client != null) return _client!;
 
     _client?.close();
     _client = widget.clientFactory?.call(
@@ -89,7 +74,6 @@ class _LicensePageState extends State<EShokLicensePage> {
           store: _store,
           requiredPermissions: const {'use'},
         );
-    _clientBaseUrl = baseUrl;
     return _client!;
   }
 
@@ -369,19 +353,6 @@ class _LicensePageState extends State<EShokLicensePage> {
                 ),
                 const SizedBox(height: 13),
                 TextField(
-                  key: const Key('license.server_url'),
-                  controller: _serverController,
-                  enabled: !_busy,
-                  keyboardType: TextInputType.url,
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Servidor de licencias',
-                    prefixIcon: Icon(Icons.dns_outlined),
-                    hintText: 'http://127.0.0.1:8787',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
                   key: const Key('license.license_id'),
                   controller: _licenseIdController,
                   enabled: !_busy,
@@ -472,8 +443,7 @@ class _LicensePageState extends State<EShokLicensePage> {
                 const Text(
                   'La app verifica las firmas Ed25519 con esta clave incluida '
                   'en la compilación. No confía en una clave descargada del servidor. '
-                  'HTTP solo se permite en localhost; cualquier servidor remoto '
-                  'debe usar HTTPS.',
+                  'La dirección del servidor también queda fijada en la compilación.',
                   style: TextStyle(
                     fontSize: 10,
                     height: 1.45,
