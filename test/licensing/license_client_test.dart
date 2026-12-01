@@ -179,7 +179,7 @@ void main() {
       activationCode: _activationCode,
     );
 
-    currentTime = DateTime.utc(2026, 12, 8, 0, 0, 1);
+    currentTime = DateTime.utc(2026, 12, 8, 0, 0, 0);
     final result = await client.checkLocal();
 
     expect(result.status, LicenseStatus.offlineExpired);
@@ -243,6 +243,19 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('refuses remote HTTP and accepts HTTPS or loopback HTTP', () {
+    expect(
+      () => IoLicenseTransport('http://192.168.1.20:8787'),
+      throwsArgumentError,
+    );
+
+    final local = IoLicenseTransport('http://127.0.0.1:8787');
+    local.close();
+
+    final secure = IoLicenseTransport('https://licenses.example.test');
+    secure.close();
   });
 
   test('persists server revocation and denies later offline checks', () async {
