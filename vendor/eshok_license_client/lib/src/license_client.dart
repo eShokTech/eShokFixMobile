@@ -77,9 +77,112 @@ class LicenseClient {
     return created;
   }
 
-  /// Activates this installation and stores its token and signed documents.
-  ///
-  /// The activation code is sent once and is never written to local storage.
+  /// Verifies that the selected endpoint possesses the Ed25519 private key
+  /// pinned into this application before the customer sends a license key.
+  Future<void> verifyServer() async {
+    final nonceBytes = List<int>.generate(
+      32,
+      (_) => Random.secure().nextInt(256),
+    );
+    final nonce = base64Url.encode(nonceBytes).replaceAll('=', '');
+    final response = await _transport.post(
+      '/api/v1/licensing/challenge',
+      {'nonce': nonce},
+    );
+    final challenge = _stringMap(response['challenge']);
+    final signature = _stringValue(response['signature']);
+    final publicKey = _stringValue(response['public_key']);
+    if (challenge == null || signature == null || publicKey == null) {
+      throw const LicenseClientException(
+        'INVALID_SERVER_CHALLENGE',
+        'El servidor no devolvió una prueba de identidad completa.',
+      );
+    }
+
+    List<int> publicKeyBytes;
+    try {
+      publicKeyBytes = base64.decode(publicKey);
+    } on FormatException {
+      throw const LicenseClientException(
+        'INVALID_SERVER_KEY',
+        'El servidor devolvió una clave de identidad inválida.',
+      );
+    }
+    if (!_sameBytes(publicKeyBytes, _trustedPublicKeyBytes)) {
+      throw const LicenseClientException(
+        'UNTRUSTED_SERVER',
+        'Este servidor no posee la clave de firma oficial de eShok.',
+      );
+    }
+
+    final trustedKeyId = await _trustedKeyId();
+    if (challenge['schema_version'] != 1 ||
+        challenge['document_type'] != 'license_server_challenge' ||
+        challenge['nonce'] != nonce ||
+        challenge['key_id'] != trustedKeyId) {
+      throw const LicenseClientException(
+        'SERVER_CHALLENGE_MISMATCH',
+        'La identidad del servidor no coincide con la prueba solicitada.',
+      );
+    }
+    if (!await _verifySignature(challenge, signature)) {
+      throw const LicenseClientException(
+        'INVALID_SERVER_SIGNATURE',
+        'La firma de identidad del servidor no es válida.',
+      );
+    }
+    final issuedAt = _parseTimestamp(challenge['issued_at'], 'issued_at');
+    _ensureServerClockIsPlausible(issuedAt, _utcNow());
+  }
+
+  /// Activates this installation using the customer-facing 16-character key.
+  /// The server resolves the internal UUID; the customer never enters it.
+  Future<LicenseCheckResult> activateWithLicenseKey({
+    required String licenseKey,
+    String? deviceLabel,
+  }) async {
+    final normalizedKey = licenseKey
+        .replaceAll(RegExp(r'[-\\s]'), '')
+        .trim()
+        .toUpperCase();
+    if (!RegExp(r'^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$')
+        .hasMatch(normalizedKey)) {
+      throw const LicenseClientException(
+        'INVALID_LICENSE_KEY',
+        'La clave debe tener 16 caracteres en formato XXXX-XXXX-XXXX-XXXX.',
+      );
+    }
+
+    final installationId = await getOrCreateInstallationId();
+    final response = await _transport.post(
+      '/api/v1/licenses/activate',
+      {
+        'product_code': productCode,
+        'license_key': normalizedKey,
+        'installation_id': installationId,
+        if (deviceLabel != null && deviceLabel.trim().isNotEmpty)
+          'device_label': deviceLabel.trim().length > 120
+              ? deviceLabel.trim().substring(0, 120)
+              : deviceLabel.trim(),
+      },
+    );
+    final document = _stringMap(response['license_document']);
+    final licenseId = _stringValue(response['license_id']) ??
+        _stringValue(document?['license_id']);
+    if (licenseId == null) {
+      throw const LicenseClientException(
+        'INVALID_ACTIVATION_RESPONSE',
+        'El servidor no identificó la licencia activada.',
+      );
+    }
+    return _completeActivation(
+      response,
+      licenseId: licenseId,
+      installationId: installationId,
+    );
+  }
+
+  /// Legacy UUID + activation-code flow retained for existing SDK integrations.
   Future<LicenseCheckResult> activate({
     required String licenseId,
     required String activationCode,
@@ -88,7 +191,7 @@ class LicenseClient {
     final normalizedLicenseId = licenseId.trim();
     final normalizedCode = activationCode.trim();
     if (normalizedLicenseId.isEmpty ||
-        normalizedCode.length < 20 ||
+        normalizedCode.length < 16 ||
         normalizedCode.length > 128) {
       throw const LicenseClientException(
         'INVALID_ACTIVATION_INPUT',
@@ -108,7 +211,18 @@ class LicenseClient {
               : deviceLabel.trim(),
       },
     );
+    return _completeActivation(
+      response,
+      licenseId: normalizedLicenseId,
+      installationId: installationId,
+    );
+  }
 
+  Future<LicenseCheckResult> _completeActivation(
+    Map<String, Object?> response, {
+    required String licenseId,
+    required String installationId,
+  }) async {
     final activationToken = _stringValue(response['activation_token']);
     final activationId = _stringValue(response['activation_id']);
     if (activationToken == null ||
@@ -124,7 +238,7 @@ class LicenseClient {
 
     final artifacts = await _verifyArtifacts(
       response,
-      expectedLicenseId: normalizedLicenseId,
+      expectedLicenseId: licenseId,
       expectedInstallationId: installationId,
       expectedActivationId: activationId,
     );
@@ -133,7 +247,7 @@ class LicenseClient {
 
     final state = <String, Object?>{
       'schema_version': 1,
-      'license_id': normalizedLicenseId,
+      'license_id': licenseId,
       'installation_id': installationId,
       'activation_id': activationId,
       'activation_token': activationToken,
