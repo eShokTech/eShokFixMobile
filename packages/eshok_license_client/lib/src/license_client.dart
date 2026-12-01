@@ -98,7 +98,10 @@ class LicenseClient {
         'activation_code': normalizedCode,
         'installation_id': installationId,
         if (deviceLabel != null && deviceLabel.trim().isNotEmpty)
-          'device_label': deviceLabel.trim(),
+          'device_label': deviceLabel.trim().substring(
+            0,
+            deviceLabel.trim().length.clamp(0, 120),
+          ),
       },
     );
 
@@ -270,8 +273,20 @@ class LicenseClient {
       {'activation_token': activationToken},
     );
 
-    if (response['valid'] != true) {
+    if (response['valid'] is! bool) {
+      throw const LicenseClientException(
+        'INVALID_VALIDATION_RESPONSE',
+        'The validation response is incomplete.',
+      );
+    }
+    if (response['valid'] == false) {
       final status = _statusFromServer(response['status']);
+      if (status == LicenseStatus.invalid) {
+        throw const LicenseClientException(
+          'INVALID_VALIDATION_RESPONSE',
+          'The server returned an unknown license status.',
+        );
+      }
       state['server_status'] = _serverStatusValue(status);
       state['last_server_check_utc'] = _utcNow().toIso8601String();
       await _saveState(state);
@@ -338,7 +353,11 @@ class LicenseClient {
     final activationId = _stringValue(state['activation_id']);
     final document = _stringMap(state['license_document']);
     final receipt = _stringMap(state['validation_receipt']);
-    if (licenseId == null || installationId == null || activationId == null) {
+    if (licenseId == null ||
+        installationId == null ||
+        activationId == null ||
+        document == null ||
+        receipt == null) {
       throw const LicenseClientException(
         'INVALID_LOCAL_STATE',
         'The saved license identity is incomplete.',
@@ -501,7 +520,8 @@ class LicenseClient {
       response['offline_valid_until'],
       'offline_valid_until',
     );
-    if (!validatedAt.isAtSameMomentAs(serverValidatedAt) ||
+    if (issuedAt.isAfter(serverValidatedAt) ||
+        !validatedAt.isAtSameMomentAs(serverValidatedAt) ||
         !offlineValidUntil.isAtSameMomentAs(responseOfflineUntil) ||
         !offlineValidUntil.isAtSameMomentAs(
           validatedAt.add(Duration(days: graceDays)),
@@ -558,12 +578,12 @@ class LicenseClient {
         .join();
   }
 
-  Future<void> _ensureServerClockIsPlausible(
+  void _ensureServerClockIsPlausible(
     DateTime serverTime,
     DateTime localTime,
-  ) async {
-    final difference = serverTime.difference(localTime).abs();
-    if (difference > clockSkewTolerance) {
+  ) {
+    final difference = serverTime.difference(localTime).inMicroseconds.abs();
+    if (difference > clockSkewTolerance.inMicroseconds) {
       throw const LicenseClientException(
         'CLOCK_SKEW',
         'The device date or time differs too much from the license server.',
