@@ -1,0 +1,46 @@
+name: License client SDK
+
+on:
+  pull_request:
+    paths:
+      - "packages/eshok_license_client/**"
+      - "lib/licensing/**"
+      - "test/licensing/**"
+      - "pubspec.yaml"
+      - ".github/workflows/license-client.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "packages/eshok_license_client/**"
+      - "lib/licensing/**"
+      - "test/licensing/**"
+      - "pubspec.yaml"
+      - ".github/workflows/license-client.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  license-client:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed packages/eshok_license_client/lib lib/licensing test/licensing/license_client_test.dart
+
+      - name: Analyze SDK and secure storage adapter
+        run: dart analyze packages/eshok_license_client/lib lib/licensing
+
+      - name: Run licensing client tests
+        run: flutter test test/licensing/license_client_test.dart
