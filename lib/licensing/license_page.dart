@@ -124,20 +124,17 @@ class _LicensePageState extends State<EShokLicensePage> {
       return;
     }
 
-    await _run((client) async {
-      await client.verifyServer();
-      return client.activateWithLicenseKey(
+    await _run(
+      (client) => client.activateWithLicenseKey(
         licenseKey: licenseKey,
         deviceLabel: 'eShokFix Mobile',
-      );
-    }, clearKeyOnSuccess: true);
+      ),
+      clearKeyOnSuccess: true,
+    );
   }
 
   Future<void> _validateOnline() {
-    return _run((client) async {
-      await client.verifyServer();
-      return client.validateOnline();
-    });
+    return _run((client) => client.validateOnline());
   }
 
   Future<void> _checkOffline() {
