@@ -36,7 +36,7 @@ const _fixtureLicenseSignature =
     'y4bTHO+/FDlM1GfrlQ71VNaAapL6cy30PdJb4Evw6Ks3Qx5hzj6P+Og2Ob7tJaEyPS4dE2N8ZFFuip+UChYIAA==';
 const _fixtureReceiptSignature =
     'DihbGeqQjbWheQfcuiBAQ1zieF60vQe3Aex5cMUx8TfeR1W0FNpfPZFcBAUgV2zGQMJ2AXekDPk90kQ9NF4KBA==';
-const _fixtureActivationCode = 'EAM1-fixture-secret-not-for-production';
+const _fixtureActivationCode = '2345-6789-ABCD-EFGH';
 const _fixtureActivationToken =
     'fixture-activation-token-012345678901234567890123456789';
 const _fixtureInstallationId = '8f14e45f-ea6d-4a2f-9c31-7a6b5d4e3f20';
@@ -69,6 +69,7 @@ final _fixtureReceipt = <String, Object?>{
 };
 
 Map<String, Object?> _fixtureActivationResponse() => {
+  'license_id': _fixtureLicenseId,
   'activation_id': 'activation-test-001',
   'activation_token': _fixtureActivationToken,
   'license_document': _fixtureLicenseDocument,
@@ -144,13 +145,15 @@ void main() {
     expect(find.text('Activar este dispositivo'), findsOneWidget);
     expect(find.text('SIN ACTIVAR'), findsOneWidget);
     expect(find.byKey(const Key('license.server_url')), findsNothing);
-    expect(find.byKey(const Key('license.license_id')), findsOneWidget);
-    expect(find.byKey(const Key('license.activation_code')), findsOneWidget);
+    expect(find.byKey(const Key('license.license_key')), findsOneWidget);
+    expect(find.byKey(const Key('license.license_id')), findsNothing);
+    expect(find.byKey(const Key('license.activation_code')), findsNothing);
+    expect(find.byKey(const Key('license.server_url')), findsOneWidget);
     expect(find.text('Validar online'), findsOneWidget);
     expect(find.text('Comprobar offline'), findsOneWidget);
 
     final activationField = tester.widget<TextField>(
-      find.byKey(const Key('license.activation_code')),
+      find.byKey(const Key('license.license_key')),
     );
     expect(activationField.obscureText, isTrue);
     expect(activationField.enableSuggestions, isFalse);
@@ -191,11 +194,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(
-      find.byKey(const Key('license.license_id')),
-      _fixtureLicenseId,
-    );
-    await tester.enterText(
-      find.byKey(const Key('license.activation_code')),
+      find.byKey(const Key('license.license_key')),
       _fixtureActivationCode,
     );
     await tester.tap(find.text('Activar licencia'));
@@ -203,10 +202,10 @@ void main() {
 
     expect(find.text('ACTIVA'), findsOneWidget);
     expect(find.text('Técnico Pérez'), findsOneWidget);
-    expect(find.text(_fixtureLicenseId), findsNWidgets(2));
+    expect(find.text(_fixtureLicenseId), findsNothing);
 
     final codeField = tester.widget<TextField>(
-      find.byKey(const Key('license.activation_code')),
+      find.byKey(const Key('license.license_key')),
     );
     expect(codeField.controller!.text, isEmpty);
 
@@ -214,8 +213,8 @@ void main() {
     expect(savedData, contains(_fixtureActivationToken));
     expect(savedData, isNot(contains(_fixtureActivationCode)));
     expect(
-      transport.requests.single.$2['activation_code'],
-      _fixtureActivationCode,
+      transport.requests.single.$2['license_key'],
+      '23456789ABCDEFGH',
     );
   });
 
