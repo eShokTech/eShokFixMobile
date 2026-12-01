@@ -22,8 +22,6 @@ class EShokLicensePage extends StatefulWidget {
     this.onLicenseChanged,
   });
 
-  /// Injection points keep the screen testable without platform storage or
-  /// network access. Production uses Android Keystore through the plugin.
   final LicenseKeyValueStore? store;
   final LicenseClientFactory? clientFactory;
   final ValueChanged<LicenseCheckResult>? onLicenseChanged;
@@ -40,9 +38,9 @@ class _LicensePageState extends State<EShokLicensePage> {
   LicenseClient? _client;
   LicenseCheckResult? _result;
   String? _feedback;
+  String _serverUrl = eShokLicenseServerUrl;
   bool _busy = false;
   bool _showLicenseKey = false;
-  String _serverUrl = eShokLicenseServerUrl;
 
   @override
   void initState() {
@@ -50,10 +48,7 @@ class _LicensePageState extends State<EShokLicensePage> {
     _licenseKeyController = TextEditingController();
     _serverUrlController = TextEditingController(text: eShokLicenseServerUrl);
     _store = widget.store ?? FlutterSecureLicenseStore();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initialize();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initialize());
   }
 
   @override
@@ -71,7 +66,7 @@ class _LicensePageState extends State<EShokLicensePage> {
       _serverUrl = savedUrl.trim();
       _serverUrlController.text = _serverUrl;
     }
-    await _checkLocal(silent: true);
+    await _run((client) => client.checkLocal(), silent: true);
   }
 
   LicenseClient _createClient(String baseUrl) {
@@ -89,15 +84,12 @@ class _LicensePageState extends State<EShokLicensePage> {
   }
 
   LicenseClient _clientForCurrentServer() {
-    if (_client != null) return _client!;
-
-    _client = _createClient(_serverUrl);
-    return _client!;
+    return _client ??= _createClient(_serverUrl);
   }
 
   Future<void> _run(
     Future<LicenseCheckResult> Function(LicenseClient client) action, {
-    bool clearActivationCodeOnSuccess = false,
+    bool clearKeyOnSuccess = false,
     bool silent = false,
   }) async {
     if (_busy) return;
@@ -112,39 +104,44 @@ class _LicensePageState extends State<EShokLicensePage> {
       setState(() {
         _result = result;
         _feedback = _messageForResult(result);
-        if (clearActivationCodeOnSuccess && result.canUse) {
+        if (clearKeyOnSuccess && result.canUse) {
           _licenseKeyController.clear();
         }
-        widget.onLicenseChanged?.call(result);
       });
+      widget.onLicenseChanged?.call(result);
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _feedback = _messageForError(error);
-      });
+      setState(() => _feedback = _messageForError(error));
     } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      }
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _activate() async {
     final licenseKey = _licenseKeyController.text.trim();
     if (licenseKey.isEmpty) {
-      setState(() {
-        _feedback = 'Introduce tu clave de licencia.';
-      });
+      setState(() => _feedback = 'Introduce tu clave de licencia.');
       return;
     }
 
-    await _run(
-      (client) => client.activateWithLicenseKey(
+    await _run((client) async {
+      await client.verifyServer();
+      return client.activateWithLicenseKey(
         licenseKey: licenseKey,
         deviceLabel: 'eShokFix Mobile',
-      ),
-      clearActivationCodeOnSuccess: true,
-    );
+      );
+    }, clearKeyOnSuccess: true);
+  }
+
+  Future<void> _validateOnline() {
+    return _run((client) async {
+      await client.verifyServer();
+      return client.validateOnline();
+    });
+  }
+
+  Future<void> _checkOffline() {
+    return _run((client) => client.checkLocal());
   }
 
   String _normalizeServerUrl(String raw) {
@@ -156,29 +153,60 @@ class _LicensePageState extends State<EShokLicensePage> {
         (uri.path.isNotEmpty && uri.path != '/') ||
         uri.hasQuery ||
         uri.hasFragment) {
-      throw ArgumentError('Escribe una URL completa del servidor, sin rutas ni parámetros.');
+      throw ArgumentError(
+        'Escribe una URL completa del servidor, sin rutas ni parámetros.',
+      );
     }
-    final isLocal = uri.host.toLowerCase() == 'localhost' ||
-        uri.host == '127.0.0.1' ||
-        uri.host == '::1';
+
+    final host = uri.host.toLowerCase();
+    final isLocal = host == 'localhost' ||
+        host == '127.0.0.1' ||
+        host == '::1';
     if (uri.scheme != 'https' && !(uri.scheme == 'http' && isLocal)) {
-      throw ArgumentError('Las redes remotas requieren HTTPS. HTTP solo se permite en localhost/USB.');
+      throw ArgumentError(
+        'Las redes remotas requieren HTTPS. HTTP solo se permite en localhost/USB.',
+      );
     }
-    return uri.replace(path: '', query: null, fragment: null).toString().replaceFirst(RegExp(r'/
 
-  Future<void> _validateOnline() {
-    return _run((client) => client.validateOnline());
+    final normalized = uri.replace(path: '', query: null, fragment: null).toString();
+    return normalized.endsWith('/')
+        ? normalized.substring(0, normalized.length - 1)
+        : normalized;
   }
 
-  Future<void> _checkOffline() {
-    return _run((client) => client.checkLocal());
-  }
+  Future<void> _verifyAndSaveServer() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _feedback = null;
+    });
 
-  Future<void> _checkLocal({bool silent = false}) {
-    return _run(
-      (client) => client.checkLocal(),
-      silent: silent,
-    );
+    LicenseClient? probe;
+    try {
+      final candidate = _normalizeServerUrl(_serverUrlController.text);
+      probe = _createClient(candidate);
+      await probe.verifyServer();
+
+      await _store.write(eShokLicenseServerUrlStorageKey, candidate);
+      _client?.close();
+      _client = probe;
+      probe = null;
+      _serverUrl = candidate;
+      _serverUrlController.text = candidate;
+
+      if (mounted) {
+        setState(() {
+          _result = null;
+          _feedback =
+              'Servidor verificado con la clave Ed25519 oficial y guardado de forma segura.';
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _feedback = _messageForError(error));
+    } finally {
+      probe?.close();
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   String _messageForResult(LicenseCheckResult result) {
@@ -205,30 +233,34 @@ class _LicensePageState extends State<EShokLicensePage> {
     if (error is LicenseClientException) {
       return switch (error.code) {
         'NETWORK_UNAVAILABLE' =>
-          'No se pudo conectar con App Manager. Comprueba el servicio y la conexión.',
+          'No se pudo conectar con el servidor. Comprueba la red o usa la validación offline.',
         'NETWORK_TIMEOUT' =>
-          'App Manager tardó demasiado en responder. Inténtalo nuevamente.',
-        'UNTRUSTED_SIGNING_KEY' =>
-          'La clave de firma del servidor no coincide con la clave fijada en esta app.',
-        'UNTRUSTED_SERVER' =>
-          'Este servidor no posee la clave privada de firma oficial de eShok.',
+          'El servidor tardó demasiado en responder. Inténtalo nuevamente.',
+        'UNTRUSTED_SIGNING_KEY' || 'UNTRUSTED_SERVER' =>
+          'Este servidor no posee la clave de firma oficial de eShok.',
         'SERVER_CHALLENGE_MISMATCH' =>
           'La respuesta del servidor no coincide con el desafío de seguridad.',
         'INVALID_SERVER_SIGNATURE' =>
           'El servidor no pudo demostrar su identidad con la firma oficial.',
-        'INVALID_LICENSE_KEY' => 'La clave de licencia no es válida para eShokFix.',
-        'INVALID_ACTIVATION_CODE' => 'La clave de licencia no es válida.',
-        'INVALID_ACTIVATION_INPUT' => 'Revisa la clave de licencia.',
+        'INVALID_LICENSE_KEY' =>
+          'La clave no es válida para eShokFix o ya fue sustituida.',
+        'INVALID_ACTIVATION_INPUT' =>
+          'La clave debe tener 16 caracteres en formato XXXX-XXXX-XXXX-XXXX.',
+        'ACTIVATION_LIMIT_REACHED' =>
+          'La licencia alcanzó el máximo de dispositivos autorizados.',
         'LICENSE_NOT_FOUND' => 'No se encontró la licencia indicada.',
-        'NOT_ACTIVATED' => 'Este dispositivo todavía no tiene una licencia activada.',
-        'CLOCK_SKEW' => 'La fecha y hora del dispositivo no coinciden con el servidor.',
+        'NOT_ACTIVATED' =>
+          'Este dispositivo todavía no tiene una licencia activada.',
+        'CLOCK_SKEW' =>
+          'La fecha y hora del dispositivo no coinciden con el servidor.',
         _ => error.message,
       };
     }
     if (error is ArgumentError) {
-      return error.message?.toString() ?? 'La configuración del servidor no es válida.';
+      return error.message?.toString() ??
+          'La configuración del servidor no es válida.';
     }
-    return 'No se pudo completar la operación. Revisa la configuración e inténtalo de nuevo.';
+    return 'No se pudo completar la operación. Revisa la conexión e inténtalo de nuevo.';
   }
 
   String _statusLabel(LicenseStatus? status) {
@@ -249,8 +281,9 @@ class _LicensePageState extends State<EShokLicensePage> {
   Color _statusColor(LicenseStatus? status) {
     return switch (status) {
       LicenseStatus.active => const Color(0xFF23845F),
-      LicenseStatus.revoked || LicenseStatus.expired || LicenseStatus.invalid =>
-        const Color(0xFFB44750),
+      LicenseStatus.revoked ||
+      LicenseStatus.expired ||
+      LicenseStatus.invalid => const Color(0xFFB44750),
       LicenseStatus.suspended ||
       LicenseStatus.offlineExpired ||
       LicenseStatus.clockRollback => const Color(0xFFC18439),
@@ -394,16 +427,17 @@ class _LicensePageState extends State<EShokLicensePage> {
                   autocorrect: false,
                   enableSuggestions: false,
                   textCapitalization: TextCapitalization.characters,
+                  obscureText: !_showLicenseKey,
                   decoration: InputDecoration(
                     labelText: 'Clave de licencia',
                     hintText: 'XXXX-XXXX-XXXX-XXXX',
                     prefixIcon: const Icon(Icons.key_outlined),
                     suffixIcon: IconButton(
-                      tooltip: _showLicenseKey ? 'Ocultar clave' : 'Mostrar clave',
+                      tooltip: _showLicenseKey
+                          ? 'Ocultar clave'
+                          : 'Mostrar clave',
                       onPressed: () {
-                        setState(() {
-                          _showLicenseKey = !_showLicenseKey;
-                        });
+                        setState(() => _showLicenseKey = !_showLicenseKey);
                       },
                       icon: Icon(
                         _showLicenseKey
@@ -412,7 +446,6 @@ class _LicensePageState extends State<EShokLicensePage> {
                       ),
                     ),
                   ),
-                  obscureText: !_showLicenseKey,
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
@@ -446,7 +479,6 @@ class _LicensePageState extends State<EShokLicensePage> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
           if (kDebugMode) ...[
             const SizedBox(height: 12),
             _panel(
@@ -500,6 +532,7 @@ class _LicensePageState extends State<EShokLicensePage> {
               ),
             ),
           ],
+          const SizedBox(height: 12),
           _panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -530,423 +563,7 @@ class _LicensePageState extends State<EShokLicensePage> {
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _checkLocal(),
-                  icon: const Icon(Icons.refresh, size: 17),
-                  label: const Text('Actualizar estado local'),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _panel({required Widget child}) {
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: eShokBorder),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF46345F).withValues(alpha: .035),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
-
-  Widget _infoRow(String label, String value) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 145,
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10,
-              color: Color(0xFF82788E),
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        Expanded(
-          child: SelectableText(
-            value,
-            style: const TextStyle(
-              fontSize: 10,
-              color: eShokInk,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-), '');
-  }
-
-  Future<void> _verifyAndSaveServer() async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _feedback = null;
-    });
-    LicenseClient? probe;
-    try {
-      final candidate = _normalizeServerUrl(_serverUrlController.text);
-      probe = _createClient(candidate);
-      await probe.verifyServer();
-      await _store.write(eShokLicenseServerUrlStorageKey, candidate);
-      _client?.close();
-      _client = probe;
-      probe = null;
-      _serverUrl = candidate;
-      _serverUrlController.text = candidate;
-      if (mounted) {
-        setState(() {
-          _result = null;
-          _feedback = 'Servidor verificado con la clave Ed25519 oficial y guardado de forma segura.';
-        });
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() => _feedback = _messageForError(error));
-      }
-    } finally {
-      probe?.close();
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _validateOnline() {
-    return _run((client) => client.validateOnline());
-  }
-
-  Future<void> _checkOffline() {
-    return _run((client) => client.checkLocal());
-  }
-
-  Future<void> _checkLocal({bool silent = false}) {
-    return _run(
-      (client) => client.checkLocal(),
-      silent: silent,
-    );
-  }
-
-  String _messageForResult(LicenseCheckResult result) {
-    return switch (result.status) {
-      LicenseStatus.active =>
-        'La licencia y sus firmas fueron verificadas correctamente.',
-      LicenseStatus.unactivated =>
-        'Este dispositivo todavía no tiene una licencia activada.',
-      LicenseStatus.pending =>
-        'La licencia aún no entra en su periodo de vigencia.',
-      LicenseStatus.expired => 'La licencia venció.',
-      LicenseStatus.revoked => 'El servidor informó que la licencia fue revocada.',
-      LicenseStatus.suspended => 'La licencia está suspendida.',
-      LicenseStatus.offlineExpired =>
-        'Terminó el periodo de gracia sin conexión. Valida en línea.',
-      LicenseStatus.clockRollback =>
-        'La fecha del dispositivo retrocedió. Corrige la fecha y hora.',
-      LicenseStatus.invalid =>
-        'La licencia local no es válida o sus datos fueron alterados.',
-    };
-  }
-
-  String _messageForError(Object error) {
-    if (error is LicenseClientException) {
-      return switch (error.code) {
-        'NETWORK_UNAVAILABLE' =>
-          'No se pudo conectar con App Manager. Comprueba el servicio y la conexión.',
-        'NETWORK_TIMEOUT' =>
-          'App Manager tardó demasiado en responder. Inténtalo nuevamente.',
-        'UNTRUSTED_SIGNING_KEY' =>
-          'La clave de firma del servidor no coincide con la clave fijada en esta app.',
-        'INVALID_ACTIVATION_CODE' => 'El código de activación no es válido.',
-        'INVALID_ACTIVATION_INPUT' =>
-          'Revisa el ID de licencia y el código de activación.',
-        'LICENSE_NOT_FOUND' => 'No se encontró la licencia indicada.',
-        'NOT_ACTIVATED' => 'Este dispositivo todavía no tiene una licencia activada.',
-        'CLOCK_SKEW' => 'La fecha y hora del dispositivo no coinciden con el servidor.',
-        _ => error.message,
-      };
-    }
-    if (error is ArgumentError) {
-      return error.message?.toString() ?? 'La configuración del servidor no es válida.';
-    }
-    return 'No se pudo completar la operación. Revisa la configuración e inténtalo de nuevo.';
-  }
-
-  String _statusLabel(LicenseStatus? status) {
-    return switch (status) {
-      LicenseStatus.active => 'ACTIVA',
-      LicenseStatus.unactivated => 'SIN ACTIVAR',
-      LicenseStatus.pending => 'PENDIENTE',
-      LicenseStatus.expired => 'VENCIDA',
-      LicenseStatus.revoked => 'REVOCADA',
-      LicenseStatus.suspended => 'SUSPENDIDA',
-      LicenseStatus.offlineExpired => 'GRACIA VENCIDA',
-      LicenseStatus.clockRollback => 'REVISAR RELOJ',
-      LicenseStatus.invalid => 'NO VÁLIDA',
-      null => 'CONSULTANDO',
-    };
-  }
-
-  Color _statusColor(LicenseStatus? status) {
-    return switch (status) {
-      LicenseStatus.active => const Color(0xFF23845F),
-      LicenseStatus.revoked || LicenseStatus.expired || LicenseStatus.invalid =>
-        const Color(0xFFB44750),
-      LicenseStatus.suspended ||
-      LicenseStatus.offlineExpired ||
-      LicenseStatus.clockRollback => const Color(0xFFC18439),
-      _ => eShokPurple,
-    };
-  }
-
-  String _formatDeadline(DateTime? value) {
-    if (value == null) return 'No disponible';
-    return DateFormat('dd/MM/yyyy HH:mm').format(value.toLocal());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final status = _result?.status;
-    final statusColor = _statusColor(status);
-
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 26),
-        children: [
-          Text(
-            'Licenciamiento',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: eShokInk,
-                  fontWeight: FontWeight.w900,
-                ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Activa y verifica la licencia de este dispositivo.',
-            style: TextStyle(fontSize: 11, color: Color(0xFF82788E)),
-          ),
-          const SizedBox(height: 14),
-          _panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: .10),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(
-                        status == LicenseStatus.active
-                            ? Icons.verified_user_outlined
-                            : Icons.vpn_key_outlined,
-                        color: statusColor,
-                      ),
-                    ),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Estado de la licencia',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: Color(0xFF82788E),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            _statusLabel(status),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              color: statusColor,
-                              letterSpacing: .6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_busy)
-                      const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                  ],
-                ),
-                if (_result?.subject != null) ...[
-                  const Divider(height: 22),
-                  _infoRow('Titular', _result!.subject!),
-                ],
-                if (_result?.licenseId != null) ...[
-                  const SizedBox(height: 7),
-                  _infoRow('ID de licencia', _result!.licenseId!),
-                ],
-                if (_result?.offlineValidUntil != null) ...[
-                  const SizedBox(height: 7),
-                  _infoRow(
-                    'Válida sin conexión hasta',
-                    _formatDeadline(_result!.offlineValidUntil),
-                  ),
-                ],
-                if (_feedback != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _feedback!,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      height: 1.35,
-                      color: Color(0xFF6F657B),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          _panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Activar este dispositivo',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    color: eShokInk,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                const Text(
-                  'Pega el ID y el código que te entregó el administrador. '
-                  'El código solo se utiliza para activar y no se guarda.',
-                  style: TextStyle(
-                    fontSize: 10,
-                    height: 1.4,
-                    color: Color(0xFF82788E),
-                  ),
-                ),
-                const SizedBox(height: 13),
-                TextField(
-                  key: const Key('license.license_id'),
-                  controller: _licenseIdController,
-                  enabled: !_busy,
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'ID de licencia',
-                    prefixIcon: Icon(Icons.confirmation_number_outlined),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  key: const Key('license.activation_code'),
-                  controller: _activationCodeController,
-                  enabled: !_busy,
-                  obscureText: !_showActivationCode,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    labelText: 'Código de activación',
-                    prefixIcon: const Icon(Icons.key_outlined),
-                    suffixIcon: IconButton(
-                      tooltip: _showActivationCode
-                          ? 'Ocultar código'
-                          : 'Mostrar código',
-                      onPressed: () {
-                        setState(() {
-                          _showActivationCode = !_showActivationCode;
-                        });
-                      },
-                      icon: Icon(
-                        _showActivationCode
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _busy ? null : _activate,
-                    icon: const Icon(Icons.verified_outlined),
-                    label: const Text('Activar licencia'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _busy ? null : _validateOnline,
-                        icon: const Icon(Icons.cloud_sync_outlined, size: 17),
-                        label: const Text('Validar online'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _busy ? null : _checkOffline,
-                        icon: const Icon(Icons.offline_bolt_outlined, size: 17),
-                        label: const Text('Comprobar offline'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          _panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Confianza y conexión',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                    color: eShokInk,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _infoRow('Producto', eShokLicenseProductCode),
-                const SizedBox(height: 6),
-                _infoRow('Clave de firma fijada', eShokLicenseSigningKeyId),
-                const SizedBox(height: 8),
-                const Text(
-                  'La app verifica las firmas Ed25519 con esta clave incluida '
-                  'en la compilación. No confía en una clave descargada del servidor. '
-                  'La dirección del servidor también queda fijada en la compilación; '
-                  'un servidor remoto debe usar HTTPS.',
-                  style: TextStyle(
-                    fontSize: 10,
-                    height: 1.45,
-                    color: Color(0xFF82788E),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _checkLocal(),
+                  onPressed: _busy ? null : () => _run((client) => client.checkLocal()),
                   icon: const Icon(Icons.refresh, size: 17),
                   label: const Text('Actualizar estado local'),
                 ),
