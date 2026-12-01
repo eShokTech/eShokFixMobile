@@ -62,7 +62,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'usuarios' => UsersPage(store: widget.store),
       'configuracion' => SettingsPage(store: widget.store, open: _open),
       'whatsapp' => WhatsAppEventsPage(store: widget.store),
-      'licencias' => LicensePage(),
+      'licencias' => const EShokLicensePage(),
       _ => MorePage(open: _open),
     };
     return Scaffold(
