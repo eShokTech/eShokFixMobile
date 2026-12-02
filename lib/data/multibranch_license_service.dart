@@ -121,12 +121,12 @@ class MultibranchLicenseService {
         uri.host.isEmpty ||
         (uri.scheme != 'http' && uri.scheme != 'https')) {
       throw const MultibranchLicenseException(
-        'Escribe una URL válida, por ejemplo https://licencias.tudominio.com',
+        'Escribe una dirección HTTPS válida de eShok App Manager',
       );
     }
     if (uri.scheme == 'http' && !_isPrivateHost(uri.host)) {
       throw const MultibranchLicenseException(
-        'Fuera de la red local el servidor de licencias debe usar HTTPS. '
+        'Fuera de la red local eShok App Manager debe usar HTTPS. '
         'No envíes el serial ni credenciales mediante HTTP público.',
       );
     }
