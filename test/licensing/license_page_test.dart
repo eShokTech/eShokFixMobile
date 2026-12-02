@@ -1,5 +1,4 @@
 import 'package:eshokfix_mobile/licensing/license_page.dart';
-import 'package:eshok_license_client/eshok_license_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
