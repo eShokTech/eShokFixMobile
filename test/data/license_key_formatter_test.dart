@@ -29,7 +29,7 @@ void main() {
 
     test('trims extra pasted characters to the fixed key length', () {
       expect(
-        EshkLicenseKeyInputFormatter.format('${rawKey} EXTRA'),
+        EshkLicenseKeyInputFormatter.format('$rawKey EXTRA'),
         canonicalKey,
       );
     });
