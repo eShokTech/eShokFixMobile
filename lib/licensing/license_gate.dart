@@ -32,7 +32,7 @@ class LicenseGate extends StatefulWidget {
 class _LicenseGateState extends State<LicenseGate>
     with WidgetsBindingObserver {
   late final LicenseKeyValueStore _store;
-  LicenseClient? _client;
+  EnterpriseLicenseClient? _client;
   bool _checking = false;
   bool _unlocked = false;
   Widget? _unlockedChild;
@@ -59,21 +59,19 @@ class _LicenseGateState extends State<LicenseGate>
     }
   }
 
-  LicenseClient _createClient(String baseUrl) {
+  EnterpriseLicenseClient _createClient(String baseUrl) {
     return widget.clientFactory?.call(
           baseUrl: baseUrl,
           store: _store,
         ) ??
-        LicenseClient(
+        EnterpriseLicenseClient(
           baseUrl: baseUrl,
-          productCode: eShokLicenseProductCode,
           trustedPublicKey: eShokLicenseTrustedPublicKey,
           store: _store,
-          requiredPermissions: const {'use'},
         );
   }
 
-  Future<LicenseClient> _clientForSavedServer() async {
+  Future<EnterpriseLicenseClient> _clientForSavedServer() async {
     final savedUrl = await _store.read(eShokLicenseServerUrlStorageKey);
     final baseUrl = savedUrl == null || savedUrl.trim().isEmpty
         ? eShokLicenseServerUrl
