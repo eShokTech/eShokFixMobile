@@ -4,7 +4,6 @@ import 'package:cryptography/cryptography.dart';
 import 'package:eshok_license_client/eshok_license_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../vendor/eshok_license_client/lib/src/canonical_json.dart';
 
 class _MemoryStore implements LicenseKeyValueStore {
   final Map<String, String> values = {};
@@ -90,14 +89,14 @@ class _EnterpriseTransport implements LicenseTransport {
   }
 
   Future<String> _keyId() async {
-    final publicKey = await keyPair.extractPublicKey();
+    final publicKey = await keyPair.extractPublicKey() as SimplePublicKey;
     final digest = await Sha256().hash(publicKey.bytes);
     return digest.bytes.take(8).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 }
 
 Future<String> _publicKeyBase64(KeyPair pair) async {
-  final key = await pair.extractPublicKey();
+  final key = await pair.extractPublicKey() as SimplePublicKey;
   return base64.encode(key.bytes);
 }
 
