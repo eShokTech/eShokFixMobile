@@ -474,9 +474,8 @@ class LecturaSyncService {
           if (entity == 'client') {
             final references = Sqflite.firstIntValue(await tx.rawQuery(
               'SELECT (SELECT COUNT(*) FROM service_orders WHERE client_id=?) + '
-              '(SELECT COUNT(*) FROM sales WHERE client_id=?) + '
-              '(SELECT COUNT(*) FROM devices WHERE client_id=?) AS total',
-              [localId, localId, localId],
+              '(SELECT COUNT(*) FROM sales WHERE client_id=?) AS total',
+              [localId, localId],
             )) ?? 0;
             if (references > 0) throw StateError('REMOTE_DELETE_REFERENCED');
             // Devices without orders/sales are safe to remove with their client.
