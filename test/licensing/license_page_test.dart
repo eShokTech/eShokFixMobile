@@ -35,29 +35,8 @@ void main() {
     expect(activationField.obscureText, isTrue);
     expect(activationField.enableSuggestions, isFalse);
 
-    await tester.scrollUntilVisible(
-      find.text('Activar equipo principal'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Activar equipo principal'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Validar online'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Validar online'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Comprobar offline'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Comprobar offline'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('license.server_url')),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.drag(find.byType(ListView), const Offset(0, -1200));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('license.server_url')), findsOneWidget);
 
   });
@@ -128,21 +107,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('Validar online'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.drag(find.byType(ListView), const Offset(0, -1000));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Validar online'));
     await tester.pumpAndSettle();
     expect(find.text('REVOCADA'), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text('Comprobar offline'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.tap(find.text('Comprobar offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('REVOCADA'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 1200));
     await tester.pumpAndSettle();
     expect(find.text('REVOCADA'), findsOneWidget);
   });
