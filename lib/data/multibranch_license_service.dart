@@ -97,26 +97,25 @@ class MultibranchLicenseService {
   static const String _branchRoleKey = 'eshokfix.multibranch.branch_role.v1';
   static const String appManagerUrl = String.fromEnvironment(
     'ESHOK_APP_MANAGER_URL',
-    defaultValue: 'http://127.0.0.1:8787',
+    defaultValue: '',
   );
 
   final Ed25519 _ed25519 = Ed25519();
 
   Future<String> savedServerUrl() async {
     final saved = (await _storage.read(key: _serverUrlKey))?.trim();
-    if (saved != null && saved.isNotEmpty && !_isTemporaryQuickTunnelUrl(saved)) {
-      return saved;
-    }
+    if (saved != null && saved.isNotEmpty) return saved;
     return appManagerUrl;
+  }
+
+  Future<String> saveServerUrl(String value) async {
+    final normalized = _normalizeBaseUrl(value);
+    await _storage.write(key: _serverUrlKey, value: normalized);
+    return normalized;
   }
 
   Future<String?> savedCustomerLicenseKey() =>
       _storage.read(key: _customerKeyKey);
-
-  bool _isTemporaryQuickTunnelUrl(String value) {
-    final host = Uri.tryParse(value)?.host.toLowerCase() ?? '';
-    return host.endsWith('.trycloudflare.com');
-  }
 
   Future<String> _deviceFingerprint() async {
     final existing = await _storage.read(key: _fingerprintKey);
@@ -137,6 +136,10 @@ class MultibranchLicenseService {
     if (uri == null ||
         !uri.hasAuthority ||
         uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        (uri.path.isNotEmpty && uri.path != '/') ||
+        uri.hasQuery ||
+        uri.hasFragment ||
         (uri.scheme != 'http' && uri.scheme != 'https')) {
       throw const MultibranchLicenseException(
         'Escribe una dirección HTTPS válida de eShok App Manager',
