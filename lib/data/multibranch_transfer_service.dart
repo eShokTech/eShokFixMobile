@@ -36,7 +36,7 @@ class MultibranchTransferService {
   static final MultibranchTransferService shared = MultibranchTransferService._();
   static const MethodChannel _keepAliveChannel =
       MethodChannel('com.eshokfix.mobile/multibranch_keep_alive');
-  static const int databaseVersion = 13;
+  static const int databaseVersion = 14;
   static const int maxBytes = 512 * 1024 * 1024;
   static const int maxFiles = 5000;
   static const int chunkSize = 16 * 1024;
