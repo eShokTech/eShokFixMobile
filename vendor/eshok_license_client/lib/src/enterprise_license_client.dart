@@ -338,7 +338,7 @@ class EnterpriseLicenseClient {
           ? encodedSignature.replaceAll('-', '+').replaceAll('_', '/')
           : encodedSignature;
       final signatureBytes = base64.decode(
-        normalized + '=' * ((4 - normalized.length % 4) % 4),
+        normalized + List.filled((4 - normalized.length % 4) % 4, '=').join(),
       );
       if (signatureBytes.length != 64) return false;
       final key = SimplePublicKey(_trustedPublicKey, type: KeyPairType.ed25519);
