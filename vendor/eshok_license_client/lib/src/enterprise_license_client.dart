@@ -256,9 +256,27 @@ class EnterpriseLicenseClient {
       if (lease == null || !await _verifyLease(lease, installationId)) {
         return _invalid('El lease empresarial local no es válido.');
       }
+      final now = DateTime.now().toUtc();
+      final lastSeenRaw = _asString(state['last_seen_utc']) ??
+          _asString(state['last_server_check_utc']);
+      final lastSeen = DateTime.tryParse(lastSeenRaw ?? '')?.toUtc();
+      if (lastSeen == null) {
+        return _invalid('No se pudo comprobar el reloj de esta instalación.');
+      }
+      if (now.isBefore(lastSeen.subtract(const Duration(minutes: 5)))) {
+        return const LicenseCheckResult(
+          status: LicenseStatus.clockRollback,
+          productCode: 'eshokfix',
+          message: 'La fecha del dispositivo retrocedió. Corrige la fecha y hora.',
+        );
+      }
+      if (now.isAfter(lastSeen)) {
+        state['last_seen_utc'] = now.toIso8601String();
+        await store.write(_stateKey, jsonEncode(state));
+      }
       final payload = _asMap(lease['payload'])!;
       final expiry = DateTime.parse(payload['expires_at'] as String).toUtc();
-      if (!DateTime.now().toUtc().isBefore(expiry)) {
+      if (!now.isBefore(expiry)) {
         return LicenseCheckResult(
           status: LicenseStatus.offlineExpired,
           licenseId: _asString(payload['license_id']),
@@ -330,6 +348,7 @@ class EnterpriseLicenseClient {
       'activation_token': token,
       'lease': lease,
       'last_server_check_utc': now.toIso8601String(),
+      'last_seen_utc': now.toIso8601String(),
       'server_status': 'active',
     };
     await store.write(_stateKey, jsonEncode(state));
