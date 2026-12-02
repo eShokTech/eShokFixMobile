@@ -4,6 +4,8 @@ import 'package:cryptography/cryptography.dart';
 import 'package:eshok_license_client/eshok_license_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../vendor/eshok_license_client/lib/src/canonical_json.dart';
+
 class _MemoryStore implements LicenseKeyValueStore {
   final Map<String, String> values = {};
 
