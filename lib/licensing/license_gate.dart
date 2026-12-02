@@ -95,14 +95,14 @@ class _LicenseGateState extends State<LicenseGate>
       final client = await _clientForSavedServer();
       final local = await client.checkLocal();
 
-      if (!local.canUse) {
+      if (local.status == LicenseStatus.unactivated) {
         result = local;
       } else {
         try {
           result = await client.validateOnline();
         } catch (_) {
           // Network loss is not treated as revocation. The SDK verifies the
-          // stored document and signed offline receipt, including its deadline.
+          // cached App Manager lease and its signed expiry before allowing offline use.
           result = await client.checkLocal();
         }
       }
