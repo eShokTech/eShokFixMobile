@@ -197,6 +197,41 @@ Future<void> _createPurchaseTables(DatabaseExecutor db) async {
   await db.execute('CREATE INDEX idx_purchase_items_purchase ON purchase_items(purchase_id)');
 }
 
+Future<void> _createLecturaTables(DatabaseExecutor db) async {
+  await db.execute('''CREATE TABLE IF NOT EXISTS lectura_entity_map(
+    entity TEXT NOT NULL,
+    local_id INTEGER NOT NULL,
+    remote_id TEXT NOT NULL,
+    last_sequence INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(entity, local_id),
+    UNIQUE(entity, remote_id)
+  )''');
+  await db.execute('''CREATE TABLE IF NOT EXISTS lectura_outbox_state(
+    outbox_id INTEGER PRIMARY KEY,
+    operation_id TEXT NOT NULL UNIQUE,
+    base_sequence INTEGER NOT NULL DEFAULT 0,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT
+  )''');
+  await db.execute('''CREATE TABLE IF NOT EXISTS lectura_sync_state(
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  )''');
+  await db.execute('''CREATE TABLE IF NOT EXISTS lectura_inbox(
+    sequence INTEGER PRIMARY KEY,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    conflict INTEGER NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+  )''');
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_lectura_inbox_unresolved ON lectura_inbox(resolved_at, sequence)');
+}
+
 class LocalStore {
   LocalStore._(this.db);
   final Database db;
@@ -238,7 +273,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, 'eshokfix_mobile_v1.db'),
-      version: 13,
+      version: 14,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -353,6 +388,7 @@ class LocalStore {
         await _createInventoryPriceHistoryTable(db);
         await _createPosDraftTicketsTable(db);
         await db.execute("CREATE INDEX IF NOT EXISTS idx_inventory_barcode ON inventory_items(barcode)");
+        await _createLecturaTables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -420,6 +456,9 @@ class LocalStore {
         }
         if (oldVersion < 13) {
           await _createPosDraftTicketsTable(db);
+        }
+        if (oldVersion < 14) {
+          await _createLecturaTables(db);
         }
       },
     );
@@ -489,7 +528,7 @@ class LocalStore {
       if (check != 'ok') throw StateError('La copia no pasó la verificación de integridad de SQLite.');
       final versionRows = await verification.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
-      if (version < 1 || version > 13) {
+      if (version < 1 || version > 14) {
         throw StateError('La versión de la copia ($version) no es compatible con esta app.');
       }
       final requiredTables = await verification.rawQuery('''
@@ -546,7 +585,7 @@ class LocalStore {
     try {
       final versionRows = await incoming.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
-      if (version != 13) {
+      if (version != 14) {
         throw StateError('La versión de la base recibida no coincide con esta aplicación.');
       }
       final integrity = await incoming.rawQuery('PRAGMA quick_check');
