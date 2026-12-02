@@ -172,10 +172,14 @@ class LecturaSyncService {
   }
 
   bool _supported(String entity) =>
-      entity == 'client' || entity == 'inventory_item';
+      entity == 'client' || entity == 'inventory_item' || entity == 'supplier';
 
   String _entityType(String entity) =>
-      entity == 'client' ? 'crm.client' : 'catalog.product';
+      entity == 'client'
+          ? 'crm.client'
+          : entity == 'supplier'
+              ? 'crm.supplier'
+              : 'catalog.product';
 
   Future<String> _pushOutboxRow(
     Database db,
@@ -343,10 +347,14 @@ class LecturaSyncService {
     String entity,
     int localId,
   ) async {
-    final table = entity == 'client' ? 'clients' : 'inventory_items';
+    final table = entity == 'client'
+        ? 'clients'
+        : entity == 'supplier'
+            ? 'suppliers'
+            : 'inventory_items';
     final rows = await db.query(
       table,
-      where: 'id=? AND is_demo=0',
+      where: entity == 'supplier' ? 'id=?' : 'id=? AND is_demo=0',
       whereArgs: [localId],
       limit: 1,
     );
@@ -392,14 +400,20 @@ class LecturaSyncService {
       return 'conflict';
     }
     if (payload is! Map ||
-        (entityType != 'crm.client' && entityType != 'catalog.product')) {
+        (entityType != 'crm.client' &&
+            entityType != 'crm.supplier' &&
+            entityType != 'catalog.product')) {
       await _saveInbox(db, change, 'UNSUPPORTED_ENTITY');
       return 'unresolved';
     }
 
     try {
       await db.transaction((tx) async {
-        final entity = entityType == 'crm.client' ? 'client' : 'inventory_item';
+        final entity = entityType == 'crm.client'
+            ? 'client'
+            : entityType == 'crm.supplier'
+                ? 'supplier'
+                : 'inventory_item';
         final maps = await tx.query(
           'lectura_entity_map',
           where: 'entity=? AND remote_id=?',
@@ -421,6 +435,13 @@ class LecturaSyncService {
             )) ?? 0;
             if (references > 0) throw StateError('REMOTE_DELETE_REFERENCED');
             await tx.delete('clients', where: 'id=?', whereArgs: [localId]);
+          } else if (entity == 'supplier') {
+            final references = Sqflite.firstIntValue(await tx.rawQuery(
+              'SELECT COUNT(*) FROM purchases WHERE supplier_id=?',
+              [localId],
+            )) ?? 0;
+            if (references > 0) throw StateError('REMOTE_DELETE_REFERENCED');
+            await tx.delete('suppliers', where: 'id=?', whereArgs: [localId]);
           } else {
             final references = Sqflite.firstIntValue(await tx.rawQuery(
               'SELECT (SELECT COUNT(*) FROM sale_items WHERE item_id=?) + '
@@ -469,6 +490,39 @@ class LecturaSyncService {
             });
           } else {
             await tx.update('clients', values, where: 'id=?', whereArgs: [localId]);
+            await tx.update(
+              'lectura_entity_map',
+              {'last_sequence': sequence},
+              where: 'entity=? AND local_id=?',
+              whereArgs: [entity, localId],
+            );
+          }
+        } else if (entity == 'supplier') {
+          final name = data['name']?.toString().trim() ?? '';
+          if (name.isEmpty) throw StateError('INVALID_REMOTE_SUPPLIER');
+          final values = <String, Object?>{
+            'name': name,
+            'phone': data['phone'] ?? '',
+            'whatsapp': data['whatsapp'] ?? '',
+            'email': data['email'] ?? '',
+            'tax_id': data['tax_id'] ?? '',
+            'address': data['address'] ?? '',
+            'notes': data['notes'] ?? '',
+            'updated_at': data['updated_at'] ?? DateTime.now().toIso8601String(),
+          };
+          if (localId == null) {
+            final newId = await tx.insert('suppliers', {
+              ...values,
+              'created_at': data['created_at'] ?? values['updated_at'],
+            });
+            await tx.insert('lectura_entity_map', {
+              'entity': entity,
+              'local_id': newId,
+              'remote_id': remoteId,
+              'last_sequence': sequence,
+            });
+          } else {
+            await tx.update('suppliers', values, where: 'id=?', whereArgs: [localId]);
             await tx.update(
               'lectura_entity_map',
               {'last_sequence': sequence},
