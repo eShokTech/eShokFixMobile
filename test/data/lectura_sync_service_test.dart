@@ -213,4 +213,56 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+  test('pushes inventory snapshots with catalog product identity', () async {
+    final itemId = await store.saveInventoryItem(
+      name: 'Pantalla de prueba',
+      sku: 'SKU-LECTURA-TEST',
+      stock: 4,
+      minStock: 1,
+      cost: 600,
+      price: 950,
+      location: 'A-01',
+    );
+
+    final result = await service().syncNow(store);
+
+    expect(result.pushed, 1);
+    final operation = pushedOperations.single['operation'] as Map;
+    expect(operation['entity_type'], 'catalog.product');
+    expect(operation['action'], 'upsert');
+    final payload = operation['payload'] as Map;
+    expect(payload['sku'], 'SKU-LECTURA-TEST');
+    expect(payload['stock'], 4);
+    expect(payload['price'], 950);
+    final mapping = await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND local_id=?',
+      whereArgs: ['inventory_item', itemId],
+    );
+    expect(mapping, hasLength(1));
+  });
+
+  test('pushes supplier records with independent remote identity', () async {
+    final supplierId = await store.saveSupplier(
+      name: 'Proveedor de prueba',
+      phone: '8991234567',
+      taxId: 'TEST010101AA1',
+    );
+
+    final result = await service().syncNow(store);
+
+    expect(result.pushed, 1);
+    final operation = pushedOperations.single['operation'] as Map;
+    expect(operation['entity_type'], 'crm.supplier');
+    final payload = operation['payload'] as Map;
+    expect(payload['name'], 'Proveedor de prueba');
+    expect(payload['tax_id'], 'TEST010101AA1');
+    final mapping = await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND local_id=?',
+      whereArgs: ['supplier', supplierId],
+    );
+    expect(mapping, hasLength(1));
+  });
+
 }
