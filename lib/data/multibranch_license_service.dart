@@ -94,6 +94,7 @@ class MultibranchLicenseService {
   static const String _customerKeyKey = 'eshokfix.multibranch.customer_license_key.v1';
   static const String _primaryBranchNameKey = 'eshokfix.multibranch.primary_branch_name.v1';
   static const String _deviceLabelKey = 'eshokfix.multibranch.device_label.v1';
+  static const String _branchRoleKey = 'eshokfix.multibranch.branch_role.v1';
   static const String appManagerUrl = String.fromEnvironment(
     'ESHOK_APP_MANAGER_URL',
     defaultValue: 'http://127.0.0.1:8787',
@@ -382,6 +383,7 @@ class MultibranchLicenseService {
     );
     await _storage.write(key: _serverUrlKey, value: serverUrl);
     await _storage.write(key: _stateKey, value: jsonEncode(state.toJson()));
+    await _storage.write(key: _branchRoleKey, value: state.branchRole);
     return state;
   }
 
@@ -435,7 +437,9 @@ class MultibranchLicenseService {
     String? licenseKey,
   }) async {
     final current = await restore();
-    if (current != null && current.branchRole != 'primary') {
+    final savedRole = current?.branchRole ??
+        (await _storage.read(key: _branchRoleKey))?.toLowerCase();
+    if (savedRole == 'secondary') {
       throw const MultibranchLicenseException(
         'Este equipo pertenece a una sucursal secundaria. Para recuperar su acceso necesitas una nueva invitación desde el dispositivo principal.',
       );
@@ -606,9 +610,11 @@ class MultibranchLicenseService {
         await _storage.write(key: _stateKey, value: jsonEncode(revoked.toJson()));
         return revoked;
       }
+      if (force) rethrow;
       return state;
     } catch (_) {
       // Offline-first: do not block local workshop operations on network failures.
+      if (force) rethrow;
       return state;
     }
   }
