@@ -29,6 +29,12 @@ void main() {
     expect(find.byKey(const Key('license.license_key')), findsOneWidget);
     expect(find.byKey(const Key('license.branch_name')), findsOneWidget);
     expect(find.byKey(const Key('license.invitation_code')), findsOneWidget);
+    final activationField = tester.widget<TextField>(
+      find.byKey(const Key('license.license_key')),
+    );
+    expect(activationField.obscureText, isTrue);
+    expect(activationField.enableSuggestions, isFalse);
+
     final licenseList = find.byType(ListView);
     await tester.scrollUntilVisible(
       find.text('Activar equipo principal'),
@@ -55,11 +61,6 @@ void main() {
     );
     expect(find.byKey(const Key('license.server_url')), findsOneWidget);
 
-    final activationField = tester.widget<TextField>(
-      find.byKey(const Key('license.license_key')),
-    );
-    expect(activationField.obscureText, isTrue);
-    expect(activationField.enableSuggestions, isFalse);
   });
 
   testWidgets('primary activation stores and verifies the signed enterprise lease', (
