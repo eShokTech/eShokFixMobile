@@ -29,6 +29,10 @@ void main() {
     expect(find.byKey(const Key('license.license_key')), findsOneWidget);
     expect(find.byKey(const Key('license.branch_name')), findsOneWidget);
     expect(find.byKey(const Key('license.invitation_code')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('license.server_url')),
+      300,
+    );
     expect(find.byKey(const Key('license.server_url')), findsOneWidget);
     expect(find.text('Activar equipo principal'), findsOneWidget);
     expect(find.text('Validar online'), findsOneWidget);
@@ -107,12 +111,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Validar online'));
+    await tester.scrollUntilVisible(find.text('Validar online'), 300);
     await tester.tap(find.text('Validar online'));
     await tester.pumpAndSettle();
     expect(find.text('REVOCADA'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Comprobar offline'));
+    await tester.scrollUntilVisible(find.text('Comprobar offline'), 300);
     await tester.tap(find.text('Comprobar offline'));
     await tester.pumpAndSettle();
     expect(find.text('REVOCADA'), findsOneWidget);
