@@ -43,7 +43,17 @@ class _LicenseGateState extends State<LicenseGate> {
     try {
       final service = MultibranchLicenseService.shared;
       final current = await service.restore();
+      final savedKey = await service.savedCustomerLicenseKey();
       if (!mounted) return;
+      if ((current == null || !current.signatureValid) &&
+          savedKey != null &&
+          savedKey.trim().isNotEmpty) {
+        final formatted = EshkLicenseKeyInputFormatter.format(savedKey);
+        _serialController.value = TextEditingValue(
+          text: formatted,
+          selection: TextSelection.collapsed(offset: formatted.length),
+        );
+      }
       setState(() {
         _license = current != null && current.signatureValid ? current : null;
         _ready = true;
