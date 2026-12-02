@@ -67,7 +67,7 @@ class _EnterpriseTransport implements LicenseTransport {
         keyPair: keyPair,
       );
       return {
-        'activation_token': 'A' * 64,
+        'activation_token': List.filled(64, 'A').join(),
         'lease': {
           'algorithm': 'Ed25519',
           'key_id': await _keyId(),
