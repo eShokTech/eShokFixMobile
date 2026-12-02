@@ -89,7 +89,7 @@ class _LicenseGateState extends State<LicenseGate> {
     });
     try {
       final state = await MultibranchLicenseService.shared.joinBranch(
-        serverUrl: _serverController.text,
+        serverUrl: MultibranchLicenseService.appManagerUrl,
         invitationCode: _invitationController.text,
         deviceLabel: _deviceController.text,
       );
