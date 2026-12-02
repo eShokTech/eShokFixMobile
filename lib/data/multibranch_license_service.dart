@@ -91,11 +91,14 @@ class MultibranchLicenseService {
   static const String _fingerprintKey =
       'eshokfix.multibranch.installation_fingerprint.v1';
   static const String _serverUrlKey = 'eshokfix.multibranch.server_url.v1';
+  static const String appManagerUrl = String.fromEnvironment(
+    'ESHOK_APP_MANAGER_URL',
+    defaultValue: 'http://127.0.0.1:8787',
+  );
 
   final Ed25519 _ed25519 = Ed25519();
 
-  Future<String> savedServerUrl() async =>
-      (await _storage.read(key: _serverUrlKey)) ?? '';
+  Future<String> savedServerUrl() async => appManagerUrl;
 
   Future<String> _deviceFingerprint() async {
     final existing = await _storage.read(key: _fingerprintKey);
@@ -118,12 +121,12 @@ class MultibranchLicenseService {
         uri.host.isEmpty ||
         (uri.scheme != 'http' && uri.scheme != 'https')) {
       throw const MultibranchLicenseException(
-        'Escribe una URL válida, por ejemplo https://licencias.tudominio.com',
+        'Escribe una dirección HTTPS válida de eShok App Manager',
       );
     }
     if (uri.scheme == 'http' && !_isPrivateHost(uri.host)) {
       throw const MultibranchLicenseException(
-        'Fuera de la red local el servidor de licencias debe usar HTTPS. '
+        'Fuera de la red local eShok App Manager debe usar HTTPS. '
         'No envíes el serial ni credenciales mediante HTTP público.',
       );
     }
@@ -183,7 +186,7 @@ class MultibranchLicenseService {
         final code = detail is Map ? detail['code']?.toString() : null;
         throw MultibranchLicenseException(
           message ??
-              'El servidor de licencias respondió HTTP ${response.statusCode}.',
+              'eShok App Manager respondió HTTP ${response.statusCode}.',
           statusCode: response.statusCode,
           code: code,
         );
@@ -193,13 +196,13 @@ class MultibranchLicenseService {
       rethrow;
     } on SocketException {
       throw const MultibranchLicenseException(
-        'No se pudo conectar al servidor de licencias. Comprueba Internet o la red privada.',
+        'No se pudo conectar a eShok App Manager. Comprueba Internet o la red privada.',
       );
     } on HttpException catch (error) {
       throw MultibranchLicenseException('Error de conexión: ${error.message}');
     } on FormatException {
       throw const MultibranchLicenseException(
-        'El servidor de licencias devolvió una respuesta inválida.',
+        'eShok App Manager devolvió una respuesta inválida.',
       );
     } finally {
       client.close(force: true);
@@ -207,27 +210,24 @@ class MultibranchLicenseService {
   }
 
   Future<Map<String, dynamic>> _getPublicKey(String baseUrl) async {
-    final document = await _request(baseUrl, 'GET', '/license/public-key');
-    final encoded = document['public_key_der_b64']?.toString();
+    final document = await _request(baseUrl, 'GET', '/licensing/public-key');
+    final encoded = document['public_key']?.toString();
     final id = document['key_id']?.toString();
-    if (document['algorithm'] != 'Ed25519' ||
-        encoded == null ||
-        id == null) {
+    if (document['algorithm'] != 'Ed25519' || encoded == null || id == null) {
       throw const MultibranchLicenseException(
-        'El servidor no publicó una clave Ed25519 válida.',
+        'App Manager no publicó una clave Ed25519 válida.',
       );
     }
-    final der = base64.decode(encoded);
-    if (der.length < 32) {
+    final raw = base64.decode(encoded);
+    if (raw.length != 32) {
       throw const MultibranchLicenseException(
-        'La clave pública recibida está incompleta.',
+        'La clave pública de App Manager no tiene 32 bytes.',
       );
     }
-    final raw = der.sublist(der.length - 32);
     final calculatedId = sha256.convert(raw).toString().substring(0, 16);
     if (calculatedId != id) {
       throw const MultibranchLicenseException(
-        'La huella de la clave pública no coincide.',
+        'La huella de la clave de App Manager no coincide.',
       );
     }
     return {'publicKeyDerB64': encoded, 'keyId': id};
@@ -257,25 +257,24 @@ class MultibranchLicenseService {
         return false;
       }
       final payload = Map<String, dynamic>.from(lease['payload'] as Map);
-      if (payload['product'] != 'eshokfix-multibranch' ||
-          payload['device_fingerprint'] != expectedFingerprint) {
+      if (payload['product'] != 'eshokfix' ||
+          payload['device_fingerprint'] != expectedFingerprint ||
+          payload['document_type'] != 'eshok_enterprise_device_lease') {
         return false;
       }
-      final expiry =
-          DateTime.tryParse(payload['expires_at']?.toString() ?? '');
-      if (expiry == null) return false;
+      final expiry = DateTime.tryParse(payload['expires_at']?.toString() ?? '');
+      if (expiry == null || !expiry.isAfter(DateTime.now().toUtc())) return false;
 
-      final der = base64.decode(publicKeyDerB64);
-      if (der.length < 32) return false;
-      final rawKey = der.sublist(der.length - 32);
-      final calculatedId =
-          sha256.convert(rawKey).toString().substring(0, 16);
+      // App Manager publishes the 32-byte Ed25519 public key in raw Base64,
+      // not the DER envelope used by the retired licensing server.
+      final rawKey = base64.decode(publicKeyDerB64);
+      if (rawKey.length != 32) return false;
+      final calculatedId = sha256.convert(rawKey).toString().substring(0, 16);
       if (calculatedId != keyId) return false;
 
       final signatureText = lease['signature']?.toString();
       if (signatureText == null || signatureText.isEmpty) return false;
-      final signatureBytes =
-          base64Url.decode(base64Url.normalize(signatureText));
+      final signatureBytes = base64Url.decode(base64Url.normalize(signatureText));
       final publicKey = SimplePublicKey(rawKey, type: KeyPairType.ed25519);
       final signature = Signature(signatureBytes, publicKey: publicKey);
       final message = utf8.encode(jsonEncode(_sortedJsonValue(payload)));
@@ -300,6 +299,13 @@ class MultibranchLicenseService {
         keyId: keyId,
         expectedFingerprint: fingerprint,
       );
+      if (!signatureValid) {
+        // Do not retain tokens or server addresses issued by the retired
+        // licensing service, or any locally stored lease that fails verification.
+        await _storage.delete(key: _stateKey);
+        await _storage.delete(key: _serverUrlKey);
+        return null;
+      }
       return MultibranchLicenseState(
         serverUrl: value['serverUrl'].toString(),
         activationToken: value['activationToken'].toString(),
@@ -370,13 +376,13 @@ class MultibranchLicenseService {
     final result = await _request(
       baseUrl,
       'POST',
-      '/multibranch/activate-primary',
+      '/licenses/activate-primary',
       body: {
-        'serial_number': serialNumber.trim(),
-        'device_fingerprint': fingerprint,
+        'product_code': 'eshokfix',
+        'license_key': serialNumber.trim().toUpperCase(),
+        'installation_id': fingerprint,
         'device_label': deviceLabel.trim(),
         'branch_name': branchName.trim(),
-        'app_version': '0.0.1.009',
       },
     );
     final lease = Map<String, dynamic>.from(result['lease'] as Map);
@@ -402,25 +408,37 @@ class MultibranchLicenseService {
     required String invitationCode,
     required String deviceLabel,
   }) async {
-    final baseUrl = _normalizeBaseUrl(serverUrl);
+    var resolvedUrl = serverUrl;
+    var resolvedInvitation = invitationCode.trim();
+    const prefix = 'ESHOK-INVITE-1|';
+    if (resolvedInvitation.startsWith(prefix)) {
+      final parts = resolvedInvitation.split('|');
+      if (parts.length != 3 || parts[0] != 'ESHOK-INVITE-1') {
+        throw const MultibranchLicenseException(
+          'La invitación compartida está incompleta o dañada.',
+        );
+      }
+      resolvedUrl = parts[1];
+      resolvedInvitation = parts[2];
+    }
+    final baseUrl = _normalizeBaseUrl(resolvedUrl);
     final key = await _getPublicKey(baseUrl);
     final fingerprint = await _deviceFingerprint();
     final result = await _request(
       baseUrl,
       'POST',
-      '/multibranch/join',
+      '/licenses/join',
       body: {
-        'invitation_code': invitationCode.trim(),
-        'device_fingerprint': fingerprint,
+        'invitation_code': resolvedInvitation,
+        'installation_id': fingerprint,
         'device_label': deviceLabel.trim(),
-        'app_version': '0.0.1.009',
       },
     );
     final lease = Map<String, dynamic>.from(result['lease'] as Map);
     final token = result['activation_token']?.toString();
     if (token == null || token.length < 32) {
       throw const MultibranchLicenseException(
-        'El servidor no devolvió un token de activación válido.',
+        'App Manager no devolvió un token de activación válido.',
       );
     }
     return _saveAndRestore(
@@ -446,10 +464,10 @@ class MultibranchLicenseService {
         'Los datos locales siguen disponibles.',
       );
     }
-    return _request(
+    final invitation = await _request(
       state.serverUrl,
       'POST',
-      '/multibranch/invitations',
+      '/licenses/invitations',
       body: {
         'activation_token': state.activationToken,
         'branch_name': branchName.trim(),
@@ -457,6 +475,25 @@ class MultibranchLicenseService {
         ...?(branchId == null ? null : {'branch_id': branchId}),
       },
     );
+    final code = invitation['invitation_code']?.toString();
+    final connectionUrl = (
+      invitation['connection_url'] ?? state.serverUrl
+    ).toString();
+    if (code == null || code.isEmpty) {
+      throw const MultibranchLicenseException(
+        'App Manager no devolvió un código de invitación.',
+      );
+    }
+    final connectionUri = Uri.tryParse(connectionUrl);
+    if (connectionUri != null &&
+        connectionUri.hasAuthority &&
+        connectionUri.host.isNotEmpty &&
+        !_isPrivateHost(connectionUri.host)) {
+      invitation['share_payload'] = 'ESHOK-INVITE-1|$connectionUrl|$code';
+    } else {
+      invitation['share_payload'] = code;
+    }
+    return invitation;
   }
 
   Future<MultibranchLicenseState?> refreshIfDue({bool force = false}) async {
@@ -470,11 +507,10 @@ class MultibranchLicenseService {
       final result = await _request(
         state.serverUrl,
         'POST',
-        '/multibranch/verify',
+        '/licenses/verify',
         body: {
           'activation_token': state.activationToken,
-          'device_fingerprint': state.deviceFingerprint,
-          'app_version': '0.0.1.009',
+          'installation_id': state.deviceFingerprint,
         },
       );
       final lease = Map<String, dynamic>.from(result['lease'] as Map);

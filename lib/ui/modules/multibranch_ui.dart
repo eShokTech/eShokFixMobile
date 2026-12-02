@@ -204,7 +204,9 @@ class _MultibranchPageState extends State<MultibranchPage> {
       );
       if (!mounted) return;
       setState(() {
-        _invitationCode = invitation['invitation_code']?.toString();
+        _invitationCode = (
+          invitation['share_payload'] ?? invitation['invitation_code']
+        )?.toString();
         _invitationExpiresAt = DateTime.tryParse(
           invitation['expires_at']?.toString() ?? '',
         )?.toLocal();
