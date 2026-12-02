@@ -658,7 +658,7 @@ class LecturaSyncService {
     )) ?? 0;
     final unsupported = Sqflite.firstIntValue(await db.rawQuery(
       "SELECT COUNT(*) FROM sync_outbox WHERE sync_state='LOCAL_ONLY' "
-      "AND entity NOT IN ('client','inventory_item')",
+      "AND entity NOT IN ('client','inventory_item','supplier')",
     )) ?? 0;
     return {'unresolved': unresolved, 'unsupported': unsupported};
   }
