@@ -20,6 +20,9 @@ void main() {
   late StreamSubscription<HttpRequest> subscription;
   late List<Map<String, Object?>> pushedOperations;
   late bool returnConflict;
+  late bool failPush;
+  late Map<String, Object?>? remoteChange;
+  late int remoteCursor;
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -38,6 +41,9 @@ void main() {
     ));
     pushedOperations = [];
     returnConflict = false;
+    failPush = false;
+    remoteChange = null;
+    remoteCursor = 2;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     subscription = server.listen((request) async {
       final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
@@ -46,6 +52,14 @@ void main() {
           body.map((key, value) => MapEntry(key.toString(), value)),
         );
         request.response.headers.contentType = ContentType.json;
+        if (failPush) {
+          request.response.statusCode = HttpStatus.serviceUnavailable;
+          request.response.write(jsonEncode({
+            'detail': {'code': 'TEMPORARY_UNAVAILABLE'},
+          }));
+          await request.response.close();
+          return;
+        }
         request.response.write(jsonEncode({
           'sequence': 1,
           'duplicate': false,
@@ -58,33 +72,35 @@ void main() {
           'service': 'lectura-eshok',
           'changes': returnConflict
               ? <Object?>[]
-              : [
-                  {
-                    'sequence': 2,
-                    'branch_id': 'branch-remote',
-                    'device_id': 'device-remote',
-                    'operation_id': '00000000-0000-4000-8000-000000000002',
-                    'entity_type': 'crm.client',
-                    'entity_id': 'remote-client-uuid',
-                    'action': 'upsert',
-                    'base_sequence': 0,
-                    'payload': {
-                      'name': 'Cliente recibido',
-                      'phone': '8991234567',
-                      'whatsapp': '',
-                      'email': '',
-                      'address': '',
-                      'notes': 'Desde otra sucursal',
-                      'created_at': '2026-12-02T12:00:00.000Z',
-                      'updated_at': '2026-12-02T12:00:00.000Z',
-                    },
-                    'conflict': false,
-                    'conflict_with_sequence': null,
-                    'created_at': '2026-12-02T12:00:00.000Z',
-                  },
-                ],
-          'next_cursor': returnConflict ? 1 : 2,
-          'server_cursor': returnConflict ? 1 : 2,
+              : remoteChange != null
+                  ? [remoteChange]
+                  : [
+                      {
+                        'sequence': 2,
+                        'branch_id': 'branch-remote',
+                        'device_id': 'device-remote',
+                        'operation_id': '00000000-0000-4000-8000-000000000002',
+                        'entity_type': 'crm.client',
+                        'entity_id': 'remote-client-uuid',
+                        'action': 'upsert',
+                        'base_sequence': 0,
+                        'payload': {
+                          'name': 'Cliente recibido',
+                          'phone': '8991234567',
+                          'whatsapp': '',
+                          'email': '',
+                          'address': '',
+                          'notes': 'Desde otra sucursal',
+                          'created_at': '2026-12-02T12:00:00.000Z',
+                          'updated_at': '2026-12-02T12:00:00.000Z',
+                        },
+                        'conflict': false,
+                        'conflict_with_sequence': null,
+                        'created_at': '2026-12-02T12:00:00.000Z',
+                      },
+                    ],
+          'next_cursor': returnConflict ? 1 : remoteCursor,
+          'server_cursor': returnConflict ? 1 : remoteCursor,
           'has_more': false,
         }));
       }
@@ -263,6 +279,82 @@ void main() {
       whereArgs: ['supplier', supplierId],
     );
     expect(mapping, hasLength(1));
+  });
+
+  test('preserves a pending local edit when a remote update targets the same row', () async {
+    final localId = await store.saveClient(
+      name: 'Cliente compartido',
+      phone: '8990000010',
+    );
+    await service().syncNow(store);
+
+    final mappings = await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND local_id=?',
+      whereArgs: ['client', localId],
+      limit: 1,
+    );
+    expect(mappings, hasLength(1));
+    final remoteId = mappings.single['remote_id'] as String;
+
+    await store.saveClient(
+      id: localId,
+      name: 'Edición local pendiente',
+      phone: '8990000011',
+    );
+    failPush = true;
+    remoteCursor = 3;
+    remoteChange = {
+      'sequence': 3,
+      'branch_id': 'branch-remote',
+      'device_id': 'device-remote',
+      'operation_id': '00000000-0000-4000-8000-000000000003',
+      'entity_type': 'crm.client',
+      'entity_id': remoteId,
+      'action': 'upsert',
+      'base_sequence': 1,
+      'payload': {
+        'name': 'Edición remota',
+        'phone': '8990000012',
+        'whatsapp': '',
+        'email': '',
+        'address': '',
+        'notes': 'No debe sobrescribir el cambio local pendiente',
+        'created_at': '2026-12-02T12:00:00.000Z',
+        'updated_at': '2026-12-02T12:05:00.000Z',
+      },
+      'conflict': false,
+      'conflict_with_sequence': null,
+      'created_at': '2026-12-02T12:05:00.000Z',
+    };
+
+    final result = await service().syncNow(store);
+
+    expect(result.failed, 1);
+    expect(result.pulled, 1);
+    expect(result.unresolved, 1);
+    expect(result.cursor, 3);
+
+    final localRows = await store.db.query(
+      'clients',
+      where: 'id=?',
+      whereArgs: [localId],
+    );
+    expect(localRows.single['name'], 'Edición local pendiente');
+    final inbox = await store.db.query(
+      'lectura_inbox',
+      where: 'sequence=?',
+      whereArgs: [3],
+    );
+    expect(inbox.single['reason'], 'Bad state: LOCAL_PENDING_CHANGE');
+    final outbox = await store.db.query(
+      'sync_outbox',
+      where: 'entity=? AND entity_id=?',
+      whereArgs: ['client', localId],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    expect(outbox.single['sync_state'], 'LOCAL_ONLY');
   });
 
 }
