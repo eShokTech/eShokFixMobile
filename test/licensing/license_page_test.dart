@@ -39,25 +39,25 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Activar equipo principal'),
       300,
-      scrollable: licenseList,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Activar equipo principal'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Validar online'),
       300,
-      scrollable: licenseList,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Validar online'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Comprobar offline'),
       300,
-      scrollable: licenseList,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Comprobar offline'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.byKey(const Key('license.server_url')),
       300,
-      scrollable: licenseList,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.byKey(const Key('license.server_url')), findsOneWidget);
 
@@ -132,7 +132,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Validar online'),
       300,
-      scrollable: find.byType(ListView),
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.text('Validar online'));
     await tester.pumpAndSettle();
@@ -141,7 +141,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Comprobar offline'),
       300,
-      scrollable: find.byType(ListView),
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.text('Comprobar offline'));
     await tester.pumpAndSettle();
