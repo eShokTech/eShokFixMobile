@@ -171,7 +171,7 @@ class EnterpriseLicenseClient {
       'activation_token': token,
       'branch_name': _limit(branchName, 120),
       'expires_hours': expiresHours,
-      if (branchId != null) 'branch_id': branchId,
+      ...?branchId == null ? null : {'branch_id': branchId},
     });
   }
 
