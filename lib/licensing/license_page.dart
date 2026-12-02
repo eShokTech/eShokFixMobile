@@ -503,19 +503,22 @@ class _LicensePageState extends State<EShokLicensePage> {
                     style: TextStyle(fontSize: 10, height: 1.4, color: Color(0xFF82788E)),
                   ),
                   const SizedBox(height: 10),
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    value: _createNewBranch,
-                    onChanged: _busy ? null : (value) => setState(() {
-                      _createNewBranch = value;
-                      _generatedInvitationCode = null;
-                    }),
-                    title: const Text('Crear una sucursal nueva', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                    subtitle: Text(
-                      _createNewBranch
-                          ? 'El móvil invitado abrirá una sucursal secundaria.'
-                          : 'El móvil invitado se añadirá a ${_result?.branchName ?? 'esta sucursal'}.',
-                      style: const TextStyle(fontSize: 9, color: Color(0xFF82788E)),
+                  Material(
+                    color: Colors.transparent,
+                    child: SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: _createNewBranch,
+                      onChanged: _busy ? null : (value) => setState(() {
+                        _createNewBranch = value;
+                        _generatedInvitationCode = null;
+                      }),
+                      title: const Text('Crear una sucursal nueva', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                      subtitle: Text(
+                        _createNewBranch
+                            ? 'El móvil invitado abrirá una sucursal secundaria.'
+                            : 'El móvil invitado se añadirá a ${_result?.branchName ?? 'esta sucursal'}.',
+                        style: const TextStyle(fontSize: 9, color: Color(0xFF82788E)),
+                      ),
                     ),
                   ),
                   if (_createNewBranch) TextField(
