@@ -137,7 +137,9 @@ class LecturaSyncService {
           final changes = response['changes'];
           if (changes is! List) throw const LecturaSyncException('INVALID_RESPONSE');
           for (final item in changes) {
-            if (item is! Map) continue;
+            if (item is! Map) {
+            throw const LecturaSyncException('INVALID_CHANGE');
+          }
             final change = item.map((key, value) => MapEntry(key.toString(), value));
             final result = await _applyRemoteChange(store.db, change);
             pulled++;
@@ -145,6 +147,9 @@ class LecturaSyncService {
           }
           final next = (response['next_cursor'] as num?)?.toInt() ?? cursor;
           if (next < cursor) throw const LecturaSyncException('INVALID_CURSOR');
+          if (response['has_more'] == true && next == cursor) {
+            throw const LecturaSyncException('CURSOR_NOT_ADVANCING');
+          }
           cursor = next;
           await _writeCursor(store.db, cursor);
           if (response['has_more'] != true || next == 0) break;
@@ -166,8 +171,11 @@ class LecturaSyncService {
         cursor: cursor,
       );
     } finally {
-      await client?.close();
-      _running = false;
+      try {
+        await client?.close();
+      } finally {
+        _running = false;
+      }
     }
   }
 
@@ -235,7 +243,11 @@ class LecturaSyncService {
       'base_sequence': operationMetadata['base_sequence'],
       'payload': payload ?? <String, Object?>{},
     });
-    final sequence = (response['sequence'] as num).toInt();
+    final sequenceValue = response['sequence'];
+    if (sequenceValue is! num || sequenceValue < 1) {
+      throw const LecturaSyncException('INVALID_PUSH_RESPONSE');
+    }
+    final sequence = sequenceValue.toInt();
     if (response['conflict'] == true) {
       await db.transaction((tx) async {
         await tx.update('sync_outbox', {'sync_state': 'CONFLICT'},
@@ -388,23 +400,38 @@ class LecturaSyncService {
     Database db,
     Map<String, Object?> change,
   ) async {
-    final sequence = (change['sequence'] as num).toInt();
+    final sequenceValue = change['sequence'];
+    if (sequenceValue is! num) {
+      throw const LecturaSyncException('INVALID_CHANGE');
+    }
+    final sequence = sequenceValue.toInt();
     final entityType = change['entity_type']?.toString() ?? '';
     final remoteId = change['entity_id']?.toString() ?? '';
     final operationId = change['operation_id']?.toString() ?? '';
-    final action = change['action']?.toString() ?? 'upsert';
+    final action = change['action']?.toString() ?? '';
     final payload = change['payload'];
     final conflict = change['conflict'] == true;
+    if (sequence <= 0 || remoteId.isEmpty || operationId.isEmpty) {
+      throw const LecturaSyncException('INVALID_CHANGE');
+    }
+    if (entityType != 'crm.client' &&
+        entityType != 'crm.supplier' &&
+        entityType != 'catalog.product') {
+      await _saveInbox(db, change, 'UNSUPPORTED_ENTITY');
+      return 'unresolved';
+    }
+    if (action != 'upsert' && action != 'delete') {
+      await _saveInbox(db, change, 'UNSUPPORTED_ACTION');
+      return 'unresolved';
+    }
+    if ((action == 'upsert' && payload is! Map) ||
+        (action == 'delete' && payload != null && payload is! Map)) {
+      await _saveInbox(db, change, 'INVALID_PAYLOAD');
+      return 'unresolved';
+    }
     if (conflict) {
       await _saveInbox(db, change, 'SERVER_CONFLICT');
       return 'conflict';
-    }
-    if (payload is! Map ||
-        (entityType != 'crm.client' &&
-            entityType != 'crm.supplier' &&
-            entityType != 'catalog.product')) {
-      await _saveInbox(db, change, 'UNSUPPORTED_ENTITY');
-      return 'unresolved';
     }
 
     try {
@@ -423,6 +450,21 @@ class LecturaSyncService {
         final localId = maps.isEmpty
             ? null
             : (maps.first['local_id'] as num).toInt();
+
+        // Never let a remote snapshot erase a local edit that has not reached
+        // the server yet. Keep the operation in the inbox for manual review.
+        if (localId != null) {
+          final pendingLocalChanges = await tx.query(
+            'sync_outbox',
+            columns: ['id'],
+            where: "entity=? AND entity_id=? AND sync_state IN ('LOCAL_ONLY','CONFLICT')",
+            whereArgs: [entity, localId],
+            limit: 1,
+          );
+          if (pendingLocalChanges.isNotEmpty) {
+            throw StateError('LOCAL_PENDING_CHANGE');
+          }
+        }
 
         if (action == 'delete') {
           if (localId == null) return;
