@@ -29,14 +29,31 @@ void main() {
     expect(find.byKey(const Key('license.license_key')), findsOneWidget);
     expect(find.byKey(const Key('license.branch_name')), findsOneWidget);
     expect(find.byKey(const Key('license.invitation_code')), findsOneWidget);
+    final licenseList = find.byType(ListView);
+    await tester.scrollUntilVisible(
+      find.text('Activar equipo principal'),
+      300,
+      scrollable: licenseList,
+    );
+    expect(find.text('Activar equipo principal'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Validar online'),
+      300,
+      scrollable: licenseList,
+    );
+    expect(find.text('Validar online'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Comprobar offline'),
+      300,
+      scrollable: licenseList,
+    );
+    expect(find.text('Comprobar offline'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.byKey(const Key('license.server_url')),
       300,
+      scrollable: licenseList,
     );
     expect(find.byKey(const Key('license.server_url')), findsOneWidget);
-    expect(find.text('Activar equipo principal'), findsOneWidget);
-    expect(find.text('Validar online'), findsOneWidget);
-    expect(find.text('Comprobar offline'), findsOneWidget);
 
     final activationField = tester.widget<TextField>(
       find.byKey(const Key('license.license_key')),
@@ -111,12 +128,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('Validar online'), 300);
+    await tester.scrollUntilVisible(
+      find.text('Validar online'),
+      300,
+      scrollable: find.byType(ListView),
+    );
     await tester.tap(find.text('Validar online'));
     await tester.pumpAndSettle();
     expect(find.text('REVOCADA'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('Comprobar offline'), 300);
+    await tester.scrollUntilVisible(
+      find.text('Comprobar offline'),
+      300,
+      scrollable: find.byType(ListView),
+    );
     await tester.tap(find.text('Comprobar offline'));
     await tester.pumpAndSettle();
     expect(find.text('REVOCADA'), findsOneWidget);
