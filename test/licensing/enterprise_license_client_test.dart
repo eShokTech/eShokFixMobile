@@ -27,6 +27,7 @@ class _EnterpriseTransport implements LicenseTransport {
 
   final KeyPair keyPair;
   final List<String> paths = [];
+  bool rejectVerify = false;
 
   @override
   Future<Map<String, Object?>> post(
@@ -34,6 +35,9 @@ class _EnterpriseTransport implements LicenseTransport {
     Map<String, Object?> payload,
   ) async {
     paths.add(path);
+    if (path == '/api/v1/licenses/verify' && rejectVerify) {
+      throw const LicenseClientException('LICENSE_NOT_ACTIVE', 'Revocada.');
+    }
     if (path == '/api/v1/licenses/activate-primary' ||
         path == '/api/v1/licenses/join' ||
         path == '/api/v1/licenses/verify') {
@@ -165,6 +169,54 @@ void main() {
         '/api/v1/licenses/invitations',
       ],
     );
+  });
+
+  test('keeps an explicit App Manager denial blocked offline', () async {
+    final keyPair = await Ed25519().newKeyPair();
+    final store = _MemoryStore();
+    final transport = _EnterpriseTransport(keyPair);
+    final client = EnterpriseLicenseClient(
+      baseUrl: 'https://app-manager.example.test',
+      trustedPublicKey: await _publicKeyBase64(keyPair),
+      store: store,
+      transport: transport,
+    );
+    await client.activatePrimary(
+      licenseKey: 'ESHK-2345-6789-ABCD-EFGH',
+    );
+    transport.rejectVerify = true;
+
+    await expectLater(
+      client.validateOnline(),
+      throwsA(isA<LicenseClientException>()),
+    );
+    expect((await client.checkLocal()).status, LicenseStatus.revoked);
+  });
+
+  test('rejects an offline lease after device clock rollback', () async {
+    final keyPair = await Ed25519().newKeyPair();
+    final store = _MemoryStore();
+    final client = EnterpriseLicenseClient(
+      baseUrl: 'https://app-manager.example.test',
+      trustedPublicKey: await _publicKeyBase64(keyPair),
+      store: store,
+      transport: _EnterpriseTransport(keyPair),
+    );
+    await client.activatePrimary(
+      licenseKey: 'ESHK-2345-6789-ABCD-EFGH',
+    );
+
+    final raw = store.values['eshok.enterprise_license.state.v1']!;
+    final state = jsonDecode(raw) as Map<String, Object?>;
+    state['last_seen_utc'] = DateTime.now().toUtc()
+        .add(const Duration(days: 2))
+        .toIso8601String();
+    await store.write(
+      'eshok.enterprise_license.state.v1',
+      jsonEncode(state),
+    );
+
+    expect((await client.checkLocal()).status, LicenseStatus.clockRollback);
   });
 
   test('joins an existing company using a one-time invitation route', () async {
