@@ -299,6 +299,13 @@ class MultibranchLicenseService {
         keyId: keyId,
         expectedFingerprint: fingerprint,
       );
+      if (!signatureValid) {
+        // Do not retain tokens or server addresses issued by the retired
+        // licensing service, or any locally stored lease that fails verification.
+        await _storage.delete(key: _stateKey);
+        await _storage.delete(key: _serverUrlKey);
+        return null;
+      }
       return MultibranchLicenseState(
         serverUrl: value['serverUrl'].toString(),
         activationToken: value['activationToken'].toString(),
