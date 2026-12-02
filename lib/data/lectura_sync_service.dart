@@ -191,11 +191,14 @@ class LecturaSyncService {
       return 'skipped';
     }
 
-    final mapping = await _ensureMapping(db, entity, localId);
     final operationName = row['operation']?.toString().toUpperCase() ?? '';
     final action = operationName == 'DELETE' ? 'delete' : 'upsert';
+    final mapping = action == 'delete'
+        ? await _findMapping(db, entity, localId)
+        : await _ensureMapping(db, entity, localId);
 
     if (action == 'delete' && mapping == null) {
+      // This record never reached the server, so there is nothing to delete remotely.
       await db.update('sync_outbox', {'sync_state': 'SYNCED'},
           where: 'id=?', whereArgs: [outboxId]);
       return 'skipped';
@@ -269,6 +272,20 @@ class LecturaSyncService {
       );
     });
     return 'sent';
+  }
+
+  Future<Map<String, Object?>?> _findMapping(
+    Database db,
+    String entity,
+    int localId,
+  ) async {
+    final rows = await db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND local_id=?',
+      whereArgs: [entity, localId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
   }
 
   Future<Map<String, Object?>?> _ensureMapping(
