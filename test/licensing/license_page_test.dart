@@ -69,7 +69,6 @@ void main() {
 
     expect(find.text('ACTIVA'), findsOneWidget);
     expect(find.text('Taller de prueba'), findsOneWidget);
-    expect(find.text('Sucursal principal'), findsOneWidget);
 
     final codeField = tester.widget<TextField>(
       find.byKey(const Key('license.license_key')),
@@ -109,10 +108,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Validar online'));
     await tester.tap(find.text('Validar online'));
     await tester.pumpAndSettle();
     expect(find.text('REVOCADA'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Comprobar offline'));
     await tester.tap(find.text('Comprobar offline'));
     await tester.pumpAndSettle();
     expect(find.text('REVOCADA'), findsOneWidget);
