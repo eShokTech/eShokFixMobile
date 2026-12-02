@@ -120,7 +120,19 @@ class _LicensePageState extends State<EShokLicensePage> {
       widget.onLicenseChanged?.call(result);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _feedback = _messageForError(error));
+      if (error is LicenseClientException &&
+          (error.code == 'LICENSE_NOT_ACTIVE' ||
+              error.code == 'INVALID_ACTIVATION')) {
+        final denied = await _clientForCurrentServer().checkLocal();
+        if (!mounted) return;
+        setState(() {
+          _result = denied;
+          _feedback = _messageForResult(denied);
+        });
+        widget.onLicenseChanged?.call(denied);
+      } else {
+        setState(() => _feedback = _messageForError(error));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
