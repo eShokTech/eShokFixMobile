@@ -33,13 +33,10 @@ void main() {
         canonicalKey,
       );
     });
-  });
-}
-
 
     test('validates complete canonical key and rejects partial keys', () {
       expect(
-        EshkLicenseKeyInputFormatter.isComplete('ESHK-SD8B-DMGH-EMHS-274C'),
+        EshkLicenseKeyInputFormatter.isComplete(canonicalKey),
         isTrue,
       );
       expect(
@@ -47,3 +44,5 @@ void main() {
         isFalse,
       );
     });
+  });
+}
