@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:io';
 
 import 'package:sqflite/sqflite.dart';
 
@@ -92,6 +93,13 @@ class LecturaSyncService {
       if (license == null || !license.syncAuthorized) {
         throw StateError('La licencia del dispositivo no autoriza la sincronización Lectura.');
       }
+      final scope = license.organizationId.isNotEmpty
+          ? license.organizationId
+          : (license.payload['license_id']?.toString() ?? '');
+      if (scope.isEmpty) {
+        throw StateError('La autorización no contiene un identificador de empresa para Lectura.');
+      }
+      await _ensureScope(store.db, scope);
       client = _clientFactory(
         baseUrl: _gatewayUrl(license.serverUrl),
         activationToken: license.activationToken,
@@ -262,8 +270,6 @@ class LecturaSyncService {
     });
     return 'sent';
   }
-
-  Future<Map<String, Object?>>? _neverUsed() async => <String, Object?>{};
 
   Future<Map<String, Object?>?> _ensureMapping(
     Database db,
@@ -524,6 +530,28 @@ class LecturaSyncService {
       'reason': reason,
       'created_at': change['created_at']?.toString() ?? DateTime.now().toUtc().toIso8601String(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> _ensureScope(Database db, String scope) async {
+    final rows = await db.query(
+      'lectura_sync_state',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['organization_scope'],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      await db.insert('lectura_sync_state', {
+        'key': 'organization_scope',
+        'value': scope,
+      });
+      return;
+    }
+    if (rows.first['value'] != scope) {
+      throw StateError(
+        'La base local ya está vinculada a otra empresa. No se mezclarán datos entre licencias.',
+      );
+    }
   }
 
   Future<int> _readCursor(Database db) async {
