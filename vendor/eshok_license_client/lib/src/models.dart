@@ -19,6 +19,8 @@ class LicenseCheckResult {
     this.permissions = const [],
     this.offlineValidUntil,
     this.branchName,
+    this.branchId,
+    this.branchCode,
     this.branchRole,
     this.deviceLabel,
     this.message,
@@ -31,6 +33,8 @@ class LicenseCheckResult {
   final List<String> permissions;
   final DateTime? offlineValidUntil;
   final String? branchName;
+  final String? branchId;
+  final String? branchCode;
   final String? branchRole;
   final String? deviceLabel;
   final String? message;
