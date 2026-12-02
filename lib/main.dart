@@ -155,6 +155,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     try {
       await _auth.touchSessionDuringActiveTransfer();
       widget.store.setAuthenticatedUser(_user);
+      unawaited(_syncLecturaBestEffort());
     } catch (_) {
       if (!mounted) return;
       widget.store.setAuthenticatedUser(null);
@@ -168,6 +169,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       if (!mounted) return;
       widget.store.setAuthenticatedUser(user);
       setState(() => _user = user);
+      if (user != null) unawaited(_syncLecturaBestEffort());
     } catch (_) {
       if (!mounted) return;
       widget.store.setAuthenticatedUser(null);
