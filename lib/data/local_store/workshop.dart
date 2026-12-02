@@ -40,17 +40,39 @@ extension LocalStoreWorkshopOperations on LocalStore {
     if (name.trim().isEmpty) throw ArgumentError('El nombre del cliente es obligatorio.');
     final now = _now();
     final data = {'name': name.trim(), 'phone': phone.trim(), 'whatsapp': whatsapp.trim(), 'email': email.trim(), 'address': address.trim(), 'notes': notes.trim(), 'updated_at': now};
-    int clientId;
-    if (id == null) {
-      clientId = await db.insert('clients', {...data, 'created_at': now});
-      await _audit('client', clientId, 'CREATE', name);
-    } else {
-      await db.update('clients', data, where: 'id=?', whereArgs: [id]);
-      clientId = id;
-      await _audit('client', id, 'UPDATE', name);
-    }
-    await _outbox('client', clientId, id == null ? 'CREATE' : 'UPDATE', data);
-    return clientId;
+    return db.transaction((tx) async {
+      late final int clientId;
+      final creating = id == null;
+      if (creating) {
+        clientId = await tx.insert('clients', {...data, 'created_at': now});
+      } else {
+        final existing = await tx.query(
+          'clients',
+          columns: ['id'],
+          where: 'id=?',
+          whereArgs: [id],
+          limit: 1,
+        );
+        if (existing.isEmpty) throw StateError('Cliente no encontrado.');
+        clientId = id;
+        await tx.update('clients', data, where: 'id=?', whereArgs: [id]);
+      }
+      await tx.insert('audit_log', {
+        'entity': 'client',
+        'entity_id': clientId,
+        'action': creating ? 'CREATE' : 'UPDATE',
+        'detail': name,
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'client',
+        'entity_id': clientId,
+        'operation': creating ? 'CREATE' : 'UPDATE',
+        'payload': jsonEncode(data),
+        'created_at': now,
+      });
+      return clientId;
+    });
   }
   Future<void> deleteClient(int id) async {
     requirePermission('clients.delete');
