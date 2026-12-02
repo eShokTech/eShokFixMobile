@@ -139,7 +139,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
           const SizedBox(height: 7),
           Text(
             enabled
-                ? 'Autorización válida. La app sincroniza clientes e inventario con App Manager al iniciar sesión, volver a primer plano y al solicitarlo aquí.'
+                ? 'Autorización válida. La app sincroniza clientes, proveedores e inventario con App Manager al iniciar sesión, volver a primer plano y al solicitarlo aquí.'
                 : 'Activa o renueva la licencia empresarial para habilitar Lectura.',
             style: const TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.4),
           ),
@@ -183,7 +183,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Adaptadores activos en esta entrega: clientes e inventario. Órdenes, ventas, compras y caja permanecen locales hasta integrar sus relaciones y resolución segura de conflictos. Los conflictos recibidos no se aplican automáticamente.',
+            'Adaptadores activos en esta entrega: clientes, proveedores e inventario. Órdenes, ventas, compras y caja permanecen locales hasta integrar sus relaciones y resolución segura de conflictos. Los conflictos recibidos no se aplican automáticamente.',
             style: TextStyle(fontSize: 10, color: Color(0xFF8A8095), height: 1.4),
           ),
         ],
