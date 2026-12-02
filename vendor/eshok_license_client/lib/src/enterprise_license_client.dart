@@ -198,11 +198,32 @@ class EnterpriseLicenseClient {
         'La autorización local está incompleta.',
       );
     }
-    final response = await _post('/api/v1/licenses/verify', {
-      'activation_token': token,
-      'installation_id': installationId,
-    });
-    return _acceptLease(response, installationId, token);
+    try {
+      final response = await _post('/api/v1/licenses/verify', {
+        'activation_token': token,
+        'installation_id': installationId,
+      });
+      return _acceptLease(response, installationId, token);
+    } on LicenseClientException catch (error) {
+      final transient = const {
+            'NETWORK_UNAVAILABLE',
+            'NETWORK_TIMEOUT',
+            'NETWORK_ERROR',
+          }.contains(error.code) ||
+          (error.code.startsWith('HTTP_') &&
+              int.tryParse(error.code.substring(5)) != null &&
+              int.parse(error.code.substring(5)) >= 500);
+      if (!transient) {
+        state['server_status'] =
+            error.code == 'INVALID_ACTIVATION' ||
+                    error.code == 'LICENSE_NOT_ACTIVE'
+                ? 'revoked'
+                : 'invalid';
+        state['last_server_check_utc'] = DateTime.now().toUtc().toIso8601String();
+        await store.write(_stateKey, jsonEncode(state));
+      }
+      rethrow;
+    }
   }
 
   /// Verifies the cached Ed25519 lease without network access.
@@ -216,6 +237,13 @@ class EnterpriseLicenseClient {
       );
     }
     try {
+      final serverStatus = state['server_status'];
+      if (serverStatus == 'revoked') {
+        return _invalid('App Manager rechazó esta autorización. Contacta al administrador.');
+      }
+      if (serverStatus == 'invalid') {
+        return _invalid('App Manager rechazó esta autorización. Vuelve a validar en línea.');
+      }
       final installationId = await getOrCreateInstallationId();
       if (state['installation_id'] != installationId) {
         return _invalid('La autorización pertenece a otra instalación.');
@@ -298,6 +326,7 @@ class EnterpriseLicenseClient {
       'activation_token': token,
       'lease': lease,
       'last_server_check_utc': now.toIso8601String(),
+      'server_status': 'active',
     };
     await store.write(_stateKey, jsonEncode(state));
     return _resultFromLease(lease);
@@ -342,7 +371,7 @@ class EnterpriseLicenseClient {
       );
       if (signatureBytes.length != 64) return false;
       final key = SimplePublicKey(_trustedPublicKey, type: KeyPairType.ed25519);
-      return Ed25519().verify(
+      return await Ed25519().verify(
         utf8.encode(canonicalLicenseJson(document)),
         signature: Signature(signatureBytes, publicKey: key),
       );
