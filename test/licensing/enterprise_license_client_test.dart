@@ -137,6 +137,36 @@ void main() {
     expect(transport.paths, isNot(contains('/api/v1/licenses/org-001/validate')));
   });
 
+  test('primary device can create a one-time branch invitation', () async {
+    final keyPair = await Ed25519().newKeyPair();
+    final store = _MemoryStore();
+    final transport = _EnterpriseTransport(keyPair);
+    final client = EnterpriseLicenseClient(
+      baseUrl: 'https://app-manager.example.test',
+      trustedPublicKey: await _publicKeyBase64(keyPair),
+      store: store,
+      transport: transport,
+    );
+
+    await client.activatePrimary(
+      licenseKey: 'ESHK-2345-6789-ABCD-EFGH',
+      branchName: 'Sucursal principal',
+    );
+    final invitation = await client.createInvitation(
+      branchName: 'Sucursal norte',
+      expiresHours: 24,
+    );
+
+    expect(invitation['invitation_code'], 'INV-23456-23456-23456-23456');
+    expect(
+      transport.paths,
+      [
+        '/api/v1/licenses/activate-primary',
+        '/api/v1/licenses/invitations',
+      ],
+    );
+  });
+
   test('joins an existing company using a one-time invitation route', () async {
     final keyPair = await Ed25519().newKeyPair();
     final store = _MemoryStore();
