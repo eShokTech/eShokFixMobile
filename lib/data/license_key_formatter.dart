@@ -8,10 +8,10 @@ class EshkLicenseKeyInputFormatter extends TextInputFormatter {
   static const String _alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
   static final RegExp _completePattern = RegExp(
-    '^ESHK-[$_alphabet]{4}-[$_alphabet]{4}-[$_alphabet]{4}-[$_alphabet]{4}\$',
+    '^ESHK-[$_alphabet]{4}-[$_alphabet]{4}-[$_alphabet]{4}-[$_alphabet]{4}' + r'$',
   );
 
-  static String format(String input) {
+    static String format(String input) {
     final trimmed = input.trim().toUpperCase();
     final compact = trimmed.replaceAll(RegExp(r'[^A-Z0-9]'), '');
     final hasPrefix = trimmed.startsWith('ESHK-') ||
