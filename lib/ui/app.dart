@@ -657,7 +657,8 @@ class MorePage extends StatelessWidget {
       _statusLine(Icons.check_circle, 'Clientes, órdenes e inventario', 'Operativos'),
       _statusLine(Icons.check_circle, 'POS, caja, garantías y reportes', 'Operación local'),
       _statusLine(Icons.verified_user_outlined, 'Licencias empresariales', 'Administradas por App Manager'),
-      _statusLine(Icons.pending_outlined, 'Sincronización operativa multisucursal', 'En desarrollo'),
+      _statusLine(Icons.sync_rounded, 'Lectura eShok', 'Clientes, proveedores e inventario'),
+      _statusLine(Icons.pending_outlined, 'Órdenes, ventas, compras y caja', 'Adaptadores pendientes'),
       _statusLine(Icons.pending_outlined, 'WhatsApp Cloud API', 'Pendiente de configuración'),
     ])),
   ]));
