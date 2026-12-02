@@ -17,6 +17,7 @@ import '../data/database_backup_service.dart';
 import '../data/app_update_service.dart';
 import '../data/multibranch_transfer_service.dart';
 import '../data/multibranch_license_service.dart';
+import '../data/license_key_formatter.dart';
 import 'package:flutter/services.dart';
 import '../domain/workflow.dart';
 import '../domain/financial_rules.dart';
@@ -641,6 +642,8 @@ class MorePage extends StatelessWidget {
           _moduleTile(context, 'Garantías', 'Vigencia y expedientes', Icons.verified_user_outlined, 'garantias', open),
         if (AuthService.can(role, 'reports.view'))
           _moduleTile(context, 'Reportes', 'Resumen del negocio', Icons.query_stats_outlined, 'reportes', open),
+        if (AuthService.can(role, 'settings.read'))
+          _moduleTile(context, 'Mi licencia', 'Clave, vigencia y recuperación', Icons.vpn_key_outlined, 'licencias', open),
         if (AuthService.can(role, 'settings.view'))
           _moduleTile(context, 'Configuración', 'Taller, usuarios y sistema', Icons.tune_outlined, 'configuracion', open),
       ],
@@ -652,8 +655,8 @@ class MorePage extends StatelessWidget {
       _statusLine(Icons.check_circle, 'Datos locales SQLite', 'Activo'),
       _statusLine(Icons.check_circle, 'Clientes, órdenes e inventario', 'Operativos'),
       _statusLine(Icons.check_circle, 'POS, caja, garantías y reportes', 'Operación local'),
-      _statusLine(Icons.pending_outlined, 'Servidor propio de sincronización', 'Pendiente'),
-      _statusLine(Icons.pending_outlined, 'Servidor de licencias', 'Pendiente'),
+      _statusLine(Icons.verified_user_outlined, 'Licencias empresariales', 'Administradas por App Manager'),
+      _statusLine(Icons.pending_outlined, 'Sincronización operativa multisucursal', 'En desarrollo'),
       _statusLine(Icons.pending_outlined, 'WhatsApp Cloud API', 'Pendiente de configuración'),
     ])),
   ]));
