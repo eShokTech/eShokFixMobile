@@ -116,7 +116,7 @@ class TestEnterpriseFixture {
 
   static Future<TestEnterpriseFixture> create() async {
     final keyPair = await Ed25519().newKeyPair();
-    final public = await keyPair.extractPublicKey() as SimplePublicKey;
+    final public = await keyPair.extractPublicKey();
     return TestEnterpriseFixture._(
       keyPair,
       base64.encode(public.bytes),
