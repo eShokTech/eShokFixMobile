@@ -4,6 +4,10 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'multibranch_license_service.dart';
+
+typedef AppUpdateServerUrlLoader = Future<String> Function();
+
 class AppUpdateRelease {
   const AppUpdateRelease({
     required this.version,
@@ -19,19 +23,94 @@ class AppUpdateRelease {
 }
 
 class AppUpdateService {
+  AppUpdateService({AppUpdateServerUrlLoader? serverUrlLoader})
+      : _serverUrlLoader = serverUrlLoader ?? _loadSavedServerUrl;
+
   static const MethodChannel _channel = MethodChannel(
     'com.eshokfix.mobile/app_updates',
   );
-  static const String _releaseApi =
-      'http://127.0.0.1:8787/api/v1/apps/eshokfix/updates/latest';
+  static const String _latestPath = '/api/v1/apps/eshokfix/updates/latest';
+  static const String _downloadPath =
+      '/api/v1/apps/eshokfix/updates/latest/apk';
+
+  final AppUpdateServerUrlLoader _serverUrlLoader;
+
+  static Future<String> _loadSavedServerUrl() async {
+    final licensing = MultibranchLicenseService.shared;
+    final state = await licensing.restore();
+    if (state != null && state.serverUrl.trim().isNotEmpty) {
+      return state.serverUrl;
+    }
+    return licensing.savedServerUrl();
+  }
+
+  static Uri _baseUri(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        (uri.path.isNotEmpty && uri.path != '/') ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      throw const FormatException('La dirección de App Manager no es válida.');
+    }
+
+    final host = uri.host.toLowerCase();
+    final address = InternetAddress.tryParse(host);
+    final loopback = host == 'localhost' || (address?.isLoopback ?? false);
+    final privateIpv4 = address?.type == InternetAddressType.IPv4 &&
+        _isPrivateIpv4(host);
+    final localName = host.endsWith('.local');
+    if (uri.scheme != 'https' &&
+        !(uri.scheme == 'http' && (loopback || privateIpv4 || localName))) {
+      throw const FormatException(
+        'App Manager remoto debe usar HTTPS para consultar actualizaciones.',
+      );
+    }
+    return uri.replace(path: '', query: null, fragment: null);
+  }
+
+  static bool _isPrivateIpv4(String host) {
+    final parts = host.split('.');
+    if (parts.length != 4) return false;
+    final octets = parts.map(int.tryParse).toList();
+    if (octets.any((part) => part == null || part < 0 || part > 255)) {
+      return false;
+    }
+    final first = octets[0]!;
+    final second = octets[1]!;
+    return first == 10 ||
+        (first == 192 && second == 168) ||
+        (first == 172 && second >= 16 && second <= 31) ||
+        (first == 169 && second == 254);
+  }
+
+  /// Public for focused tests: update checks must use the configured PC server,
+  /// never Android's own 127.0.0.1 loopback by default.
+  static Uri latestEndpointFor(String serverUrl) =>
+      _baseUri(serverUrl).resolve(_latestPath);
+
+  /// Accept only the APK download path exposed by App Manager.
+  static Uri downloadEndpointFor(String serverUrl, String downloadPath) {
+    if (downloadPath != _downloadPath) {
+      throw const FormatException(
+        'App Manager devolvió una ruta de descarga no autorizada.',
+      );
+    }
+    return _baseUri(serverUrl).resolve(_downloadPath);
+  }
 
   Future<int> installedVersionCode() async =>
       await _channel.invokeMethod<int>('getInstalledVersionCode') ?? 0;
 
   Future<AppUpdateRelease> latestRelease() async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    final serverUrl = await _serverUrlLoader();
+    final endpoint = latestEndpointFor(serverUrl);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20);
     try {
-      final request = await client.getUrl(Uri.parse(_releaseApi));
+      final request = await client.getUrl(endpoint);
       request.headers
         ..set(HttpHeaders.acceptHeader, 'application/json')
         ..set(HttpHeaders.userAgentHeader, 'eShokFix-Mobile-Updater');
@@ -53,16 +132,18 @@ class AppUpdateService {
       final versionCode = payload['version_code'];
       if (version is! String ||
           downloadPath is! String ||
-          !downloadPath.startsWith('/api/v1/apps/eshokfix/updates/') ||
           size is! num ||
           size <= 1024 ||
           versionCode is! num ||
           versionCode <= 0) {
-        throw const FormatException('App Manager devolvió metadatos de actualización incompletos.');
+        throw const FormatException(
+          'App Manager devolvió metadatos de actualización incompletos.',
+        );
       }
+      final downloadUri = downloadEndpointFor(serverUrl, downloadPath);
       return AppUpdateRelease(
         version: version,
-        assetUrl: Uri.parse(_releaseApi).resolve(downloadPath).toString(),
+        assetUrl: downloadUri.toString(),
         assetSize: size.toInt(),
         versionCode: versionCode.toInt(),
       );
@@ -72,20 +153,34 @@ class AppUpdateService {
   }
 
   Future<File> download(AppUpdateRelease release) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+    final expectedUri = downloadEndpointFor(
+      await _serverUrlLoader(),
+      _downloadPath,
+    );
+    final uri = Uri.tryParse(release.assetUrl);
+    if (uri == null ||
+        uri.scheme != expectedUri.scheme ||
+        uri.host != expectedUri.host ||
+        uri.port != expectedUri.port ||
+        uri.userInfo.isNotEmpty ||
+        uri.path != expectedUri.path ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      throw const FormatException(
+        'La dirección de descarga no corresponde al App Manager configurado.',
+      );
+    }
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 30);
     try {
-      final uri = Uri.parse(release.assetUrl);
-      if (uri.scheme != 'http' ||
-          uri.host != '127.0.0.1' ||
-          uri.port != 8787 ||
-          !uri.path.startsWith('/api/v1/apps/eshokfix/updates/')) {
-        throw const FormatException('La dirección de descarga no pertenece a App Manager.');
-      }
       final request = await client.getUrl(uri);
       request.headers.set(HttpHeaders.userAgentHeader, 'eShokFix-Mobile-Updater');
       final response = await request.close();
       if (response.statusCode != HttpStatus.ok) {
-        throw HttpException('No se pudo descargar el APK desde App Manager (HTTP ${response.statusCode}).');
+        throw HttpException(
+          'No se pudo descargar el APK desde App Manager (HTTP ${response.statusCode}).',
+        );
       }
       final directory = await getTemporaryDirectory();
       final file = File('${directory.path}/eShokFix-update.apk');
