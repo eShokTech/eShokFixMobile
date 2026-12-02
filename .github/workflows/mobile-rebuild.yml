@@ -130,7 +130,7 @@ jobs:
           retention-days: 14
       - name: Build signed update APK
         if: steps.signing.outputs.ready == 'true'
-        run: flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.011" --dart-define=ESHOKFIX_VERSION="0.0.1.011"
+        run: flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.012" --dart-define=ESHOKFIX_VERSION="0.0.1.012"
 
       - name: Name update APK
         if: steps.signing.outputs.ready == 'true'
@@ -197,7 +197,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: eShokFix Mobile ${{ github.run_number }}
           body: |
-            Version: 0.0.1.011
+            Version: 0.0.1.012
             - Eliminación segura de usuarios, con protección de la cuenta administradora original.
             - Acceso biométrico exclusivo del administrador principal; los demás usuarios usan PIN.
             - Icono Android con fondo blanco y logotipo original centrado.
@@ -207,6 +207,7 @@ jobs:
             - Licenciamiento empresarial administrado únicamente por eShok App Manager; se elimina la dependencia del antiguo eShok Licensing Server.
             - Claves comerciales ESHK-XXXX-XXXX-XXXX-XXXX, emitidas y administradas desde App Manager.
             - Entrada rápida de licencia: prefijo automático, separación de grupos y compatibilidad al pegar claves con o sin ESHK.
+            - Centro Mi licencia: consulta de empresa, vigencia, sucursal, dispositivo y recuperación explícita del cupo principal.
             - Una licencia representa a la empresa, con límite de sucursales y dispositivos por sucursal.
             - Activación principal, invitaciones de un solo uso, incorporación secundaria y leases Ed25519 firmados por App Manager.
             - Las invitaciones pueden incluir automáticamente la URL HTTPS temporal del gateway App Manager para sucursales remotas.
