@@ -205,6 +205,17 @@ class LecturaSyncService {
 
     final operationName = row['operation']?.toString().toUpperCase() ?? '';
     final action = operationName == 'DELETE' ? 'delete' : 'upsert';
+    // Read the live row before allocating a remote identity. A CREATE followed
+    // by a local DELETE while offline must not generate a phantom remote record.
+    final payload = action == 'delete'
+        ? <String, Object?>{}
+        : await _snapshot(db, entity, localId);
+    if (action == 'upsert' && payload == null) {
+      await db.update('sync_outbox', {'sync_state': 'OBSOLETE'},
+          where: 'id=?', whereArgs: [outboxId]);
+      return 'skipped';
+    }
+
     final mapping = action == 'delete'
         ? await _findMapping(db, entity, localId)
         : await _ensureMapping(db, entity, localId);
@@ -226,14 +237,6 @@ class LecturaSyncService {
       outboxId,
       (mapping['last_sequence'] as num?)?.toInt() ?? 0,
     );
-    final payload = action == 'delete'
-        ? <String, Object?>{}
-        : await _snapshot(db, entity, localId);
-    if (action == 'upsert' && payload == null) {
-      await db.update('sync_outbox', {'sync_state': 'OBSOLETE'},
-          where: 'id=?', whereArgs: [outboxId]);
-      return 'skipped';
-    }
 
     final response = await client.pushOperation({
       'operation_id': operationMetadata['operation_id'],
@@ -476,6 +479,8 @@ class LecturaSyncService {
               [localId, localId, localId],
             )) ?? 0;
             if (references > 0) throw StateError('REMOTE_DELETE_REFERENCED');
+            // Devices without orders/sales are safe to remove with their client.
+            await tx.delete('devices', where: 'client_id=?', whereArgs: [localId]);
             await tx.delete('clients', where: 'id=?', whereArgs: [localId]);
           } else if (entity == 'supplier') {
             final references = Sqflite.firstIntValue(await tx.rawQuery(
