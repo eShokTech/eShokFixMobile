@@ -1,13 +1,13 @@
 import 'package:eshok_license_client/eshok_license_client.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../ui/theme.dart';
 import 'license_config.dart';
 import 'secure_license_store.dart';
 
-typedef LicenseClientFactory = LicenseClient Function({
+typedef LicenseClientFactory = EnterpriseLicenseClient Function({
   required String baseUrl,
   required LicenseKeyValueStore store,
 });
@@ -32,20 +32,30 @@ class EShokLicensePage extends StatefulWidget {
 
 class _LicensePageState extends State<EShokLicensePage> {
   late final TextEditingController _licenseKeyController;
+  late final TextEditingController _branchNameController;
+  late final TextEditingController _invitationCodeController;
+  late final TextEditingController _newBranchNameController;
   late final TextEditingController _serverUrlController;
   late final LicenseKeyValueStore _store;
 
-  LicenseClient? _client;
+  EnterpriseLicenseClient? _client;
   LicenseCheckResult? _result;
   String? _feedback;
+  String? _generatedInvitationCode;
+  String? _generatedInvitationExpiry;
+  String? _generatedInvitationBranchName;
   String _serverUrl = eShokLicenseServerUrl;
   bool _busy = false;
   bool _showLicenseKey = false;
+  bool _createNewBranch = false;
 
   @override
   void initState() {
     super.initState();
     _licenseKeyController = TextEditingController();
+    _branchNameController = TextEditingController(text: 'Sucursal principal');
+    _invitationCodeController = TextEditingController();
+    _newBranchNameController = TextEditingController(text: 'Sucursal secundaria');
     _serverUrlController = TextEditingController(text: eShokLicenseServerUrl);
     _store = widget.store ?? FlutterSecureLicenseStore();
     WidgetsBinding.instance.addPostFrameCallback((_) => _initialize());
@@ -55,6 +65,9 @@ class _LicensePageState extends State<EShokLicensePage> {
   void dispose() {
     _client?.close();
     _licenseKeyController.dispose();
+    _branchNameController.dispose();
+    _invitationCodeController.dispose();
+    _newBranchNameController.dispose();
     _serverUrlController.dispose();
     super.dispose();
   }
@@ -69,26 +82,24 @@ class _LicensePageState extends State<EShokLicensePage> {
     await _run((client) => client.checkLocal(), silent: true);
   }
 
-  LicenseClient _createClient(String baseUrl) {
+  EnterpriseLicenseClient _createClient(String baseUrl) {
     return widget.clientFactory?.call(
           baseUrl: baseUrl,
           store: _store,
         ) ??
-        LicenseClient(
+        EnterpriseLicenseClient(
           baseUrl: baseUrl,
-          productCode: eShokLicenseProductCode,
           trustedPublicKey: eShokLicenseTrustedPublicKey,
           store: _store,
-          requiredPermissions: const {'use'},
         );
   }
 
-  LicenseClient _clientForCurrentServer() {
+  EnterpriseLicenseClient _clientForCurrentServer() {
     return _client ??= _createClient(_serverUrl);
   }
 
   Future<void> _run(
-    Future<LicenseCheckResult> Function(LicenseClient client) action, {
+    Future<LicenseCheckResult> Function(EnterpriseLicenseClient client) action, {
     bool clearKeyOnSuccess = false,
     bool silent = false,
   }) async {
@@ -111,7 +122,19 @@ class _LicensePageState extends State<EShokLicensePage> {
       widget.onLicenseChanged?.call(result);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _feedback = _messageForError(error));
+      if (error is LicenseClientException &&
+          (error.code == 'LICENSE_NOT_ACTIVE' ||
+              error.code == 'INVALID_ACTIVATION')) {
+        final denied = await _clientForCurrentServer().checkLocal();
+        if (!mounted) return;
+        setState(() {
+          _result = denied;
+          _feedback = _messageForResult(denied);
+        });
+        widget.onLicenseChanged?.call(denied);
+      } else {
+        setState(() => _feedback = _messageForError(error));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -125,12 +148,66 @@ class _LicensePageState extends State<EShokLicensePage> {
     }
 
     await _run(
-      (client) => client.activateWithLicenseKey(
+      (client) => client.activatePrimary(
         licenseKey: licenseKey,
+        branchName: _branchNameController.text.trim().isEmpty
+            ? 'Sucursal principal'
+            : _branchNameController.text.trim(),
         deviceLabel: 'eShokFix Mobile',
       ),
       clearKeyOnSuccess: true,
     );
+  }
+
+  Future<void> _joinInvitation() {
+    final code = _invitationCodeController.text.trim();
+    if (code.isEmpty) {
+      setState(() => _feedback = 'Introduce el código de invitación de App Manager.');
+      return Future<void>.value();
+    }
+    return _run(
+      (client) => client.joinWithInvitation(
+        invitationCode: code,
+        deviceLabel: 'eShokFix Mobile',
+      ),
+      clearKeyOnSuccess: false,
+    ).then((_) {
+      if (_result?.canUse == true) _invitationCodeController.clear();
+    });
+  }
+
+  Future<void> _createInvitation() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _feedback = null;
+      _generatedInvitationCode = null;
+      _generatedInvitationBranchName = null;
+    });
+    try {
+      final result = await _clientForCurrentServer().createInvitation(
+        branchName: _createNewBranch
+            ? (_newBranchNameController.text.trim().isEmpty
+                ? 'Sucursal secundaria'
+                : _newBranchNameController.text.trim())
+            : (_result?.branchName ?? 'Sucursal principal'),
+        branchId: _createNewBranch ? null : _result?.branchId,
+        expiresHours: 24,
+      );
+      if (!mounted) return;
+      setState(() {
+        _generatedInvitationCode = result['invitation_code'] as String?;
+        _generatedInvitationExpiry = result['expires_at'] as String?;
+        _generatedInvitationBranchName = result['branch_name'] as String?;
+        _feedback = _generatedInvitationCode == null
+            ? 'App Manager no devolvió el código de invitación.'
+            : 'Invitación creada. Compártela con el otro móvil antes de que venza.';
+      });
+    } catch (error) {
+      if (mounted) setState(() => _feedback = _messageForError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _validateOnline() {
@@ -178,7 +255,7 @@ class _LicensePageState extends State<EShokLicensePage> {
       _feedback = null;
     });
 
-    LicenseClient? probe;
+    EnterpriseLicenseClient? probe;
     try {
       final candidate = _normalizeServerUrl(_serverUrlController.text);
       probe = _createClient(candidate);
@@ -242,7 +319,12 @@ class _LicensePageState extends State<EShokLicensePage> {
         'INVALID_LICENSE_KEY' =>
           'La clave no es válida para eShokFix o ya fue sustituida.',
         'INVALID_ACTIVATION_INPUT' =>
-          'La clave debe tener 16 caracteres en formato XXXX-XXXX-XXXX-XXXX.',
+          'La clave comercial debe tener el formato ESHK-XXXX-XXXX-XXXX-XXXX.',
+        'INVALID_INVITATION' => 'El código de invitación no es válido o ya fue utilizado.',
+        'INVITATION_EXPIRED' => 'La invitación venció. Solicita una nueva desde App Manager.',
+        'PRIMARY_DEVICE_ALREADY_BOUND' => 'La licencia ya tiene un equipo principal. Usa una invitación para este móvil.',
+        'BRANCH_LIMIT_REACHED' => 'La licencia alcanzó su límite de sucursales.',
+        'DEVICE_LIMIT_REACHED' => 'La sucursal alcanzó su límite de dispositivos.',
         'ACTIVATION_LIMIT_REACHED' =>
           'La licencia alcanzó el máximo de dispositivos autorizados.',
         'LICENSE_NOT_FOUND' => 'No se encontró la licencia indicada.',
@@ -370,7 +452,19 @@ class _LicensePageState extends State<EShokLicensePage> {
                 ),
                 if (_result?.subject != null) ...[
                   const Divider(height: 22),
-                  _infoRow('Titular', _result!.subject!),
+                  _infoRow('Empresa', _result!.subject!),
+                ],
+                if (_result?.branchName != null) ...[
+                  const SizedBox(height: 7),
+                  _infoRow('Sucursal', _result!.branchName!),
+                ],
+                if (_result?.deviceLabel != null) ...[
+                  const SizedBox(height: 7),
+                  _infoRow('Dispositivo', _result!.deviceLabel!),
+                ],
+                if (_result?.branchRole != null) ...[
+                  const SizedBox(height: 7),
+                  _infoRow('Tipo de sucursal', _result!.branchRole == 'primary' ? 'Principal' : 'Secundaria'),
                 ],
                 if (_result?.offlineValidUntil != null) ...[
                   const SizedBox(height: 7),
@@ -393,6 +487,85 @@ class _LicensePageState extends State<EShokLicensePage> {
               ],
             ),
           ),
+          if (_result?.canUse == true && _result?.branchRole == 'primary') ...[
+            const SizedBox(height: 12),
+            _panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Invitar otro equipo o sucursal',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: eShokInk),
+                  ),
+                  const SizedBox(height: 5),
+                  const Text(
+                    'App Manager controla los lugares disponibles. Genera un código de un solo uso para que otro móvil se incorpore a esta empresa.',
+                    style: TextStyle(fontSize: 10, height: 1.4, color: Color(0xFF82788E)),
+                  ),
+                  const SizedBox(height: 10),
+                  Material(
+                    color: Colors.transparent,
+                    child: SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: _createNewBranch,
+                      onChanged: _busy ? null : (value) => setState(() {
+                        _createNewBranch = value;
+                        _generatedInvitationCode = null;
+                      }),
+                      title: const Text('Crear una sucursal nueva', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                      subtitle: Text(
+                        _createNewBranch
+                            ? 'El móvil invitado abrirá una sucursal secundaria.'
+                            : 'El móvil invitado se añadirá a ${_result?.branchName ?? 'esta sucursal'}.',
+                        style: const TextStyle(fontSize: 9, color: Color(0xFF82788E)),
+                      ),
+                    ),
+                  ),
+                  if (_createNewBranch) TextField(
+                    key: const Key('license.new_branch_name'),
+                    controller: _newBranchNameController,
+                    enabled: !_busy,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre de la nueva sucursal',
+                      prefixIcon: Icon(Icons.storefront_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _busy ? null : _createInvitation,
+                      icon: const Icon(Icons.person_add_alt_1_outlined),
+                      label: const Text('Generar invitación de 24 horas'),
+                    ),
+                  ),
+                  if (_generatedInvitationCode != null) ...[
+                    const Divider(height: 22),
+                    Text('Destino: ${_generatedInvitationBranchName ?? _result?.branchName ?? 'Sucursal'}', style: const TextStyle(fontSize: 10, color: Color(0xFF82788E), fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    const Text('Código de un solo uso', style: TextStyle(fontSize: 10, color: Color(0xFF82788E), fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 5),
+                    SelectableText(
+                      _generatedInvitationCode!,
+                      style: const TextStyle(fontSize: 17, letterSpacing: 1.1, fontWeight: FontWeight.w900, color: eShokPurple),
+                    ),
+                    if (_generatedInvitationExpiry != null) ...[
+                      const SizedBox(height: 4),
+                      Text('Vence: ${_formatDeadline(DateTime.tryParse(_generatedInvitationExpiry!))}', style: const TextStyle(fontSize: 9, color: Color(0xFF82788E))),
+                    ],
+                    const SizedBox(height: 7),
+                    OutlinedButton.icon(
+                      onPressed: () => Clipboard.setData(ClipboardData(text: _generatedInvitationCode!)),
+                      icon: const Icon(Icons.copy, size: 16),
+                      label: const Text('Copiar código'),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('El otro móvil debe configurar el mismo gateway HTTPS: $_serverUrl', style: const TextStyle(fontSize: 9, color: Color(0xFF82788E))),
+                  ],
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           _panel(
             child: Column(
@@ -427,7 +600,7 @@ class _LicensePageState extends State<EShokLicensePage> {
                   obscureText: !_showLicenseKey,
                   decoration: InputDecoration(
                     labelText: 'Clave de licencia',
-                    hintText: 'XXXX-XXXX-XXXX-XXXX',
+                    hintText: 'ESHK-XXXX-XXXX-XXXX-XXXX',
                     prefixIcon: const Icon(Icons.key_outlined),
                     suffixIcon: IconButton(
                       tooltip: _showLicenseKey
@@ -444,13 +617,57 @@ class _LicensePageState extends State<EShokLicensePage> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('license.branch_name'),
+                  controller: _branchNameController,
+                  enabled: !_busy,
+                  decoration: const InputDecoration(
+                    labelText: 'Nombre de la sucursal principal',
+                    prefixIcon: Icon(Icons.storefront_outlined),
+                  ),
+                ),
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
                     onPressed: _busy ? null : _activate,
                     icon: const Icon(Icons.verified_outlined),
-                    label: const Text('Activar licencia'),
+                    label: const Text('Activar equipo principal'),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Divider(),
+                const SizedBox(height: 8),
+                const Text(
+                  'Incorporar este móvil por invitación',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: eShokInk),
+                ),
+                const SizedBox(height: 5),
+                const Text(
+                  'Si este teléfono pertenece a otra sucursal o es un equipo adicional, solicita un código de invitación al equipo principal.',
+                  style: TextStyle(fontSize: 10, height: 1.4, color: Color(0xFF82788E)),
+                ),
+                const SizedBox(height: 9),
+                TextField(
+                  key: const Key('license.invitation_code'),
+                  controller: _invitationCodeController,
+                  enabled: !_busy,
+                  autocorrect: false,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Código de invitación',
+                    hintText: 'INV-XXXXX-XXXXX-XXXXX-XXXXX',
+                    prefixIcon: Icon(Icons.group_add_outlined),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _joinInvitation,
+                    icon: const Icon(Icons.login, size: 17),
+                    label: const Text('Unir este móvil a la empresa'),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -476,14 +693,14 @@ class _LicensePageState extends State<EShokLicensePage> {
               ],
             ),
           ),
-          if (kDebugMode) ...[
+          ...[
             const SizedBox(height: 12),
             _panel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Conexión de pruebas',
+                    'Conexión remota con App Manager',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w900,
@@ -492,7 +709,7 @@ class _LicensePageState extends State<EShokLicensePage> {
                   ),
                   const SizedBox(height: 5),
                   const Text(
-                    'Para probar otra Wi-Fi o datos móviles, pega aquí la URL HTTPS temporal del gateway de licencias. Antes de guardarla, la app verificará que el servidor posee la clave Ed25519 oficial.',
+                    'Pega la URL HTTPS que muestra App Manager al iniciar su gateway remoto. Funciona desde otra Wi-Fi o datos móviles. Antes de guardarla, eShokFix verifica la identidad criptográfica del servidor.',
                     style: TextStyle(
                       fontSize: 10,
                       height: 1.4,
@@ -522,7 +739,7 @@ class _LicensePageState extends State<EShokLicensePage> {
                     ),
                   ),
                   const Text(
-                    'Solo aparece en compilaciones debug. El enlace Quick Tunnel es temporal y solo para pruebas.',
+                    'El enlace Quick Tunnel es temporal: App Manager debe mantener abierto el gateway y el túnel mientras los móviles se conectan. Para uso permanente se configurará un túnel con dominio estable.',
                     style: TextStyle(fontSize: 9, color: Color(0xFF9B91A5)),
                   ),
                 ],

@@ -32,7 +32,7 @@ class LicenseGate extends StatefulWidget {
 class _LicenseGateState extends State<LicenseGate>
     with WidgetsBindingObserver {
   late final LicenseKeyValueStore _store;
-  LicenseClient? _client;
+  EnterpriseLicenseClient? _client;
   bool _checking = false;
   bool _unlocked = false;
   Widget? _unlockedChild;
@@ -59,21 +59,19 @@ class _LicenseGateState extends State<LicenseGate>
     }
   }
 
-  LicenseClient _createClient(String baseUrl) {
+  EnterpriseLicenseClient _createClient(String baseUrl) {
     return widget.clientFactory?.call(
           baseUrl: baseUrl,
           store: _store,
         ) ??
-        LicenseClient(
+        EnterpriseLicenseClient(
           baseUrl: baseUrl,
-          productCode: eShokLicenseProductCode,
           trustedPublicKey: eShokLicenseTrustedPublicKey,
           store: _store,
-          requiredPermissions: const {'use'},
         );
   }
 
-  Future<LicenseClient> _clientForSavedServer() async {
+  Future<EnterpriseLicenseClient> _clientForSavedServer() async {
     final savedUrl = await _store.read(eShokLicenseServerUrlStorageKey);
     final baseUrl = savedUrl == null || savedUrl.trim().isEmpty
         ? eShokLicenseServerUrl
@@ -97,14 +95,34 @@ class _LicenseGateState extends State<LicenseGate>
       final client = await _clientForSavedServer();
       final local = await client.checkLocal();
 
-      if (!local.canUse) {
+      if (local.status == LicenseStatus.unactivated) {
         result = local;
       } else {
         try {
           result = await client.validateOnline();
+        } on LicenseClientException catch (error) {
+          final transientNetworkFailure =
+              const {'NETWORK_UNAVAILABLE', 'NETWORK_TIMEOUT', 'NETWORK_ERROR'}
+                  .contains(error.code) ||
+              (error.code.startsWith('HTTP_') &&
+                  int.tryParse(error.code.substring(5)) != null &&
+                  int.parse(error.code.substring(5)) >= 500);
+          if (transientNetworkFailure) {
+            // Offline grace applies only when the authority cannot be reached.
+            result = await client.checkLocal();
+          } else {
+            // An explicit denial from App Manager is authoritative. Never
+            // turn a revocation/seat rejection into offline access.
+            result = LicenseCheckResult(
+              status: error.code == 'INVALID_ACTIVATION' ||
+                      error.code == 'LICENSE_NOT_ACTIVE'
+                  ? LicenseStatus.revoked
+                  : LicenseStatus.invalid,
+              productCode: eShokLicenseProductCode,
+              message: error.message,
+            );
+          }
         } catch (_) {
-          // Network loss is not treated as revocation. The SDK verifies the
-          // stored document and signed offline receipt, including its deadline.
           result = await client.checkLocal();
         }
       }
