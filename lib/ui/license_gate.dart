@@ -218,8 +218,7 @@ class _LicenseGateState extends State<LicenseGate> {
     } on PlatformException catch (error) {
       if (mounted) {
         setState(() => _updateStatus =
-            'Android no pudo iniciar la instalación: ' +
-            (error.message ?? error.code));
+            'Android no pudo iniciar la instalación: ${error.message ?? error.code}');
       }
     } catch (error) {
       if (mounted) {
@@ -291,7 +290,7 @@ class _LicenseGateState extends State<LicenseGate> {
                 _updateBusy
                     ? 'Procesando…'
                     : available
-                        ? 'Descargar e instalar ${release.version}
+                        ? 'Descargar e instalar ${release.version}'
                         : 'Buscar actualización',
               ),
             ),
