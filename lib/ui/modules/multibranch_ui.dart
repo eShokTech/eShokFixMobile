@@ -27,6 +27,10 @@ class _MultibranchPageState extends State<MultibranchPage> {
   MultibranchLicenseState? _licenseState;
   String? _invitationCode;
   DateTime? _invitationExpiresAt;
+  bool _lecturaBusy = false;
+  LecturaSyncResult? _lecturaResult;
+  String? _lecturaError;
+  DateTime? _lecturaCompletedAt;
 
   bool get _isAdmin => widget.currentUser.role.toUpperCase() == 'ADMIN';
 
@@ -68,10 +72,136 @@ class _MultibranchPageState extends State<MultibranchPage> {
       _error = _transfer.sessionError;
       _licenseState = licenseState;
     });
+    if (licenseState?.syncAuthorized == true) {
+      unawaited(_runLecturaSync(silent: true));
+    }
     if (_transfer.hasIncomingSession && _received == null) {
       unawaited(_watchIncomingTransfer());
     }
   }
+
+  Future<void> _runLecturaSync({bool silent = false}) async {
+    if (_lecturaBusy) return;
+    if (_licenseState == null || !_licenseState!.syncAuthorized) {
+      if (!silent && mounted) {
+        setState(() => _lecturaError = 'La autorización empresarial no está vigente.');
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _lecturaBusy = true;
+        _lecturaError = null;
+      });
+    }
+    try {
+      final result = await LecturaSyncService.shared.syncNow(widget.store);
+      if (!mounted) return;
+      setState(() {
+        _lecturaResult = result;
+        _lecturaCompletedAt = DateTime.now();
+        _lecturaError = result.failed > 0
+            ? 'Algunas operaciones no se enviaron. Se conservaron para reintentar.'
+            : null;
+      });
+    } catch (error) {
+      if (mounted && !silent) setState(() => _lecturaError = error.toString());
+    } finally {
+      if (mounted) setState(() => _lecturaBusy = false);
+    }
+  }
+
+  Widget _lecturaSyncCard() {
+    final enabled = _licenseState?.syncAuthorized == true;
+    final result = _lecturaResult;
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.sync_rounded, color: eShokPurple),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text('Lectura eShok · sincronización', style: TextStyle(fontWeight: FontWeight.w900)),
+            ),
+            if (_lecturaBusy)
+              const SizedBox(
+                width: 17,
+                height: 17,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              Icon(
+                enabled ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+                color: enabled ? const Color(0xFF279B70) : const Color(0xFFB8792D),
+              ),
+          ]),
+          const SizedBox(height: 7),
+          Text(
+            enabled
+                ? 'Autorización válida. La app sincroniza clientes e inventario con App Manager al iniciar sesión, volver a primer plano y al solicitarlo aquí.'
+                : 'Activa o renueva la licencia empresarial para habilitar Lectura.',
+            style: const TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.4),
+          ),
+          if (result != null) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 14,
+              runSpacing: 8,
+              children: [
+                _syncMetric('Enviados', result.pushed),
+                _syncMetric('Recibidos', result.pulled),
+                _syncMetric('Conflictos', result.conflicts),
+                _syncMetric('Pendientes sin adaptador', result.unsupportedPending),
+                _syncMetric('Revisión pendiente', result.unresolved),
+                _syncMetric('Errores', result.failed),
+              ],
+            ),
+            if (_lecturaCompletedAt != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Última ejecución: ${_date(_lecturaCompletedAt!.toIso8601String())} · Cursor ${result.cursor}',
+                style: const TextStyle(fontSize: 10, color: Color(0xFF8A8095)),
+              ),
+            ],
+          ],
+          if (_lecturaError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _lecturaError!,
+              style: const TextStyle(fontSize: 10, color: Color(0xFF9B4855)),
+            ),
+          ],
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: enabled && !_lecturaBusy ? _runLecturaSync : null,
+              icon: const Icon(Icons.sync_rounded),
+              label: Text(_lecturaBusy ? 'Sincronizando…' : 'Sincronizar ahora'),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Adaptadores activos en esta entrega: clientes e inventario. Órdenes, ventas, compras y caja permanecen locales hasta integrar sus relaciones y resolución segura de conflictos. Los conflictos recibidos no se aplican automáticamente.',
+            style: TextStyle(fontSize: 10, color: Color(0xFF8A8095), height: 1.4),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _syncMetric(String label, int value) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF4EFFB),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Text(
+      '$label: $value',
+      style: const TextStyle(fontSize: 10, color: eShokInk, fontWeight: FontWeight.w700),
+    ),
+  );
 
   Future<void> _cancelSession() async {
     await _transfer.disposeConnection();
@@ -481,6 +611,8 @@ class _MultibranchPageState extends State<MultibranchPage> {
         ),
         const SizedBox(height: 10),
         _licenseCard(),
+        const SizedBox(height: 12),
+        _lecturaSyncCard(),
         const SizedBox(height: 12),
         const GlassCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
