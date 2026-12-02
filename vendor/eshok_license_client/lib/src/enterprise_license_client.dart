@@ -203,7 +203,7 @@ class EnterpriseLicenseClient {
         'activation_token': token,
         'installation_id': installationId,
       });
-      return _acceptLease(response, installationId, token);
+      return await _acceptLease(response, installationId, token);
     } on LicenseClientException catch (error) {
       final transient = const {
             'NETWORK_UNAVAILABLE',
