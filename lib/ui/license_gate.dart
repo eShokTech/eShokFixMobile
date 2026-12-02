@@ -1,10 +1,9 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/license_key_formatter.dart';
-
 import '../data/multibranch_license_service.dart';
 import 'brand_logo.dart';
 import 'theme.dart';
