@@ -91,6 +91,9 @@ class MultibranchLicenseService {
   static const String _fingerprintKey =
       'eshokfix.multibranch.installation_fingerprint.v1';
   static const String _serverUrlKey = 'eshokfix.multibranch.server_url.v1';
+  static const String _customerKeyKey = 'eshokfix.multibranch.customer_license_key.v1';
+  static const String _primaryBranchNameKey = 'eshokfix.multibranch.primary_branch_name.v1';
+  static const String _deviceLabelKey = 'eshokfix.multibranch.device_label.v1';
   static const String appManagerUrl = String.fromEnvironment(
     'ESHOK_APP_MANAGER_URL',
     defaultValue: 'http://127.0.0.1:8787',
@@ -98,7 +101,21 @@ class MultibranchLicenseService {
 
   final Ed25519 _ed25519 = Ed25519();
 
-  Future<String> savedServerUrl() async => appManagerUrl;
+  Future<String> savedServerUrl() async {
+    final saved = (await _storage.read(key: _serverUrlKey))?.trim();
+    if (saved != null && saved.isNotEmpty && !_isTemporaryQuickTunnelUrl(saved)) {
+      return saved;
+    }
+    return appManagerUrl;
+  }
+
+  Future<String?> savedCustomerLicenseKey() =>
+      _storage.read(key: _customerKeyKey);
+
+  bool _isTemporaryQuickTunnelUrl(String value) {
+    final host = Uri.tryParse(value)?.host.toLowerCase() ?? '';
+    return host.endsWith('.trycloudflare.com');
+  }
 
   Future<String> _deviceFingerprint() async {
     final existing = await _storage.read(key: _fingerprintKey);
@@ -303,7 +320,11 @@ class MultibranchLicenseService {
         // Do not retain tokens or server addresses issued by the retired
         // licensing service, or any locally stored lease that fails verification.
         await _storage.delete(key: _stateKey);
-        await _storage.delete(key: _serverUrlKey);
+        final savedUrl = await _storage.read(key: _serverUrlKey);
+        if (savedUrl != null && _isTemporaryQuickTunnelUrl(savedUrl)) {
+          await _storage.delete(key: _serverUrlKey);
+        }
+        // Keep the installation fingerprint and saved customer key for recovery.
         return null;
       }
       return MultibranchLicenseState(
@@ -369,20 +390,23 @@ class MultibranchLicenseService {
     required String serialNumber,
     required String deviceLabel,
     required String branchName,
+    bool recoverExisting = false,
   }) async {
     final baseUrl = _normalizeBaseUrl(serverUrl);
     final key = await _getPublicKey(baseUrl);
     final fingerprint = await _deviceFingerprint();
+    final normalizedSerial = serialNumber.trim().toUpperCase();
     final result = await _request(
       baseUrl,
       'POST',
       '/licenses/activate-primary',
       body: {
         'product_code': 'eshokfix',
-        'license_key': serialNumber.trim().toUpperCase(),
+        'license_key': normalizedSerial,
         'installation_id': fingerprint,
         'device_label': deviceLabel.trim(),
         'branch_name': branchName.trim(),
+        'recover_existing': recoverExisting,
       },
     );
     final lease = Map<String, dynamic>.from(result['lease'] as Map);
@@ -392,7 +416,7 @@ class MultibranchLicenseService {
         'El servidor no devolvió un token de activación válido.',
       );
     }
-    return _saveAndRestore(
+    final state = await _saveAndRestore(
       serverUrl: baseUrl,
       activationToken: token,
       fingerprint: fingerprint,
@@ -400,6 +424,44 @@ class MultibranchLicenseService {
       lease: lease,
       checkIntervalDays:
           (result['check_interval_days'] as num?)?.toInt() ?? 8,
+    );
+    await _storage.write(key: _customerKeyKey, value: normalizedSerial);
+    await _storage.write(key: _primaryBranchNameKey, value: branchName.trim());
+    await _storage.write(key: _deviceLabelKey, value: deviceLabel.trim());
+    return state;
+  }
+
+  Future<MultibranchLicenseState> recoverPrimary({
+    String? licenseKey,
+  }) async {
+    final current = await restore();
+    if (current != null && current.branchRole != 'primary') {
+      throw const MultibranchLicenseException(
+        'Este equipo pertenece a una sucursal secundaria. Para recuperar su acceso necesitas una nueva invitación desde el dispositivo principal.',
+      );
+    }
+    final storedKey = await savedCustomerLicenseKey();
+    final key = (licenseKey ?? '').trim().isNotEmpty
+        ? licenseKey!.trim()
+        : (storedKey ?? '').trim();
+    if (key.isEmpty) {
+      throw const MultibranchLicenseException(
+        'Escribe la clave comercial ESHK de esta empresa para recuperar el dispositivo principal.',
+      );
+    }
+    final branchName = current?.branchName ??
+        (await _storage.read(key: _primaryBranchNameKey)) ??
+        'Sucursal principal';
+    final deviceLabel = (await _storage.read(key: _deviceLabelKey)) ??
+        current?.payload['device_label']?.toString() ??
+        'Dispositivo principal';
+    final serverUrl = current?.serverUrl ?? await savedServerUrl();
+    return activatePrimary(
+      serverUrl: serverUrl,
+      serialNumber: key,
+      deviceLabel: deviceLabel,
+      branchName: branchName,
+      recoverExisting: true,
     );
   }
 
