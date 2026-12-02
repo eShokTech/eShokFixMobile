@@ -35,7 +35,6 @@ void main() {
     expect(activationField.obscureText, isTrue);
     expect(activationField.enableSuggestions, isFalse);
 
-    final licenseList = find.byType(ListView);
     await tester.scrollUntilVisible(
       find.text('Activar equipo principal'),
       300,
