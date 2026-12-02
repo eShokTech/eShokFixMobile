@@ -30,6 +30,7 @@ class _LicenseGateState extends State<LicenseGate> {
   bool _ready = false;
   bool _busy = false;
   bool _joining = false;
+  bool _recoverExistingPrimary = false;
   String? _error;
   MultibranchLicenseState? _license;
 
@@ -43,7 +44,17 @@ class _LicenseGateState extends State<LicenseGate> {
     try {
       final service = MultibranchLicenseService.shared;
       final current = await service.restore();
+      final savedKey = await service.savedCustomerLicenseKey();
       if (!mounted) return;
+      if ((current == null || !current.signatureValid) &&
+          savedKey != null &&
+          savedKey.trim().isNotEmpty) {
+        final formatted = EshkLicenseKeyInputFormatter.format(savedKey);
+        _serialController.value = TextEditingValue(
+          text: formatted,
+          selection: TextSelection.collapsed(offset: formatted.length),
+        );
+      }
       setState(() {
         _license = current != null && current.signatureValid ? current : null;
         _ready = true;
@@ -81,13 +92,17 @@ class _LicenseGateState extends State<LicenseGate> {
     });
     try {
       final state = await MultibranchLicenseService.shared.activatePrimary(
-        serverUrl: MultibranchLicenseService.appManagerUrl,
+        serverUrl: await MultibranchLicenseService.shared.savedServerUrl(),
         serialNumber: serialNumber,
         deviceLabel: _deviceController.text,
         branchName: _branchController.text,
+        recoverExisting: _recoverExistingPrimary,
       );
       if (!mounted) return;
-      setState(() => _license = state);
+      setState(() {
+        _license = state;
+        _recoverExistingPrimary = false;
+      });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -204,6 +219,29 @@ class _LicenseGateState extends State<LicenseGate> {
           ),
         ),
         const SizedBox(height: 12),
+        if (!_joining) ...[
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _recoverExistingPrimary,
+            onChanged: _busy
+                ? null
+                : (value) => setState(() {
+                    _recoverExistingPrimary = value ?? false;
+                    _error = null;
+                  }),
+            title: const Text(
+              'Estoy reinstalando el dispositivo principal',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+            ),
+            subtitle: const Text(
+              'Recupera el cupo principal existente. Si cambió el identificador, la autorización anterior dejará de funcionar.',
+              style: TextStyle(fontSize: 10, color: Color(0xFF82788E), height: 1.35),
+            ),
+          ),
+          const SizedBox(height: 4),
+        ],
         _field(
           'Nombre de este dispositivo',
           _deviceController,
@@ -229,7 +267,7 @@ class _LicenseGateState extends State<LicenseGate> {
           FilledButton.icon(
             onPressed: _busy ? null : _activatePrimary,
             icon: const Icon(Icons.verified_user_outlined),
-            label: const Text('Activar dispositivo principal'),
+            label: Text(_recoverExistingPrimary ? 'Recuperar licencia principal' : 'Activar dispositivo principal'),
           ),
         ] else ...[
           _field(

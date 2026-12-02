@@ -33,5 +33,16 @@ void main() {
         canonicalKey,
       );
     });
+
+    test('validates complete canonical key and rejects partial keys', () {
+      expect(
+        EshkLicenseKeyInputFormatter.isComplete(canonicalKey),
+        isTrue,
+      );
+      expect(
+        EshkLicenseKeyInputFormatter.isComplete('ESHK-SD8B-DMGH'),
+        isFalse,
+      );
+    });
   });
 }
