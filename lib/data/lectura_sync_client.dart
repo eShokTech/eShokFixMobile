@@ -11,10 +11,9 @@ class LecturaSyncClient {
     required String baseUrl,
     required this.activationToken,
     required this.installationId,
-    Duration timeout = const Duration(seconds: 12),
+    this._timeout = const Duration(seconds: 12),
     HttpClient? httpClient,
   }) : _baseUri = _validateBaseUrl(baseUrl),
-       _timeout = timeout,
        _httpClient = httpClient ?? HttpClient() {
     if (activationToken.trim().isEmpty || installationId.trim().isEmpty) {
       throw ArgumentError('Lectura eShok requires an active device token.');
