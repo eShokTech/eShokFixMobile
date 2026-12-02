@@ -155,11 +155,11 @@ class _LicenseGateState extends State<LicenseGate> {
       if (!mounted) return;
       setState(() {
         _updateRelease = null;
-        _updateStatus = 'Conexión HTTPS guardada: ' + saved;
+        _updateStatus = 'Conexión HTTPS guardada: $saved';
       });
     } catch (error) {
       if (mounted) {
-        setState(() => _updateStatus = 'No se pudo guardar la conexión: ' + error.toString());
+        setState(() => _updateStatus = 'No se pudo guardar la conexión: $error');
       }
     }
   }
@@ -179,13 +179,13 @@ class _LicenseGateState extends State<LicenseGate> {
       setState(() {
         _updateRelease = release.versionCode > installedVersion ? release : null;
         _updateStatus = release.versionCode > installedVersion
-            ? 'Nueva versión ' + release.version + ' disponible.'
-            : 'eShokFix ya está actualizado (' + release.version + ').';
+            ? 'Nueva versión ${release.version} disponible.'
+            : 'eShokFix ya está actualizado (${release.version}).';
       });
     } catch (error) {
       if (mounted) {
         setState(() => _updateStatus =
-            'No se pudo buscar la actualización: ' + error.toString());
+            'No se pudo buscar la actualización: $error');
       }
     } finally {
       if (mounted) setState(() => _updateBusy = false);
@@ -197,7 +197,7 @@ class _LicenseGateState extends State<LicenseGate> {
     if (release == null || _updateBusy) return;
     setState(() {
       _updateBusy = true;
-      _updateStatus = 'Descargando ' + release.version + ' desde App Manager…';
+      _updateStatus = 'Descargando ${release.version} desde App Manager…';
     });
     try {
       final apk = await _updateService.download(release);
@@ -224,7 +224,7 @@ class _LicenseGateState extends State<LicenseGate> {
     } catch (error) {
       if (mounted) {
         setState(() => _updateStatus =
-            'No se pudo preparar la actualización: ' + error.toString());
+            'No se pudo preparar la actualización: $error');
       }
     } finally {
       if (mounted) setState(() => _updateBusy = false);
@@ -291,7 +291,7 @@ class _LicenseGateState extends State<LicenseGate> {
                 _updateBusy
                     ? 'Procesando…'
                     : available
-                        ? 'Descargar e instalar ' + release.version
+                        ? 'Descargar e instalar ${release.version}
                         : 'Buscar actualización',
               ),
             ),
