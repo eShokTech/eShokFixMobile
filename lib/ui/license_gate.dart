@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../data/license_key_formatter.dart';
 
 import '../data/multibranch_license_service.dart';
 import 'brand_logo.dart';
@@ -19,7 +22,8 @@ class LicenseGate extends StatefulWidget {
 }
 
 class _LicenseGateState extends State<LicenseGate> {
-  final _serialController = TextEditingController();
+  final _serialController = TextEditingController(text: 'ESHK-')
+    ..selection = const TextSelection.collapsed(offset: 5);
   final _branchController = TextEditingController(text: 'Sucursal principal');
   final _deviceController = TextEditingController(text: 'Dispositivo principal');
   final _invitationController = TextEditingController();
@@ -61,6 +65,17 @@ class _LicenseGateState extends State<LicenseGate> {
 
   Future<void> _activatePrimary() async {
     if (_busy) return;
+    final serialNumber = EshkLicenseKeyInputFormatter.format(_serialController.text);
+    if (!EshkLicenseKeyInputFormatter.isComplete(serialNumber)) {
+      setState(() {
+        _error = 'Completa los 16 caracteres de la clave ESHK para continuar.';
+      });
+      return;
+    }
+    _serialController.value = TextEditingValue(
+      text: serialNumber,
+      selection: TextSelection.collapsed(offset: serialNumber.length),
+    );
     setState(() {
       _busy = true;
       _error = null;
@@ -68,7 +83,7 @@ class _LicenseGateState extends State<LicenseGate> {
     try {
       final state = await MultibranchLicenseService.shared.activatePrimary(
         serverUrl: MultibranchLicenseService.appManagerUrl,
-        serialNumber: _serialController.text,
+        serialNumber: serialNumber,
         deviceLabel: _deviceController.text,
         branchName: _branchController.text,
       );
@@ -118,10 +133,15 @@ class _LicenseGateState extends State<LicenseGate> {
     int maxLines = 1,
     TextInputType? keyboardType,
     String? hint,
+    String? helperText,
+    List<TextInputFormatter>? inputFormatters,
+    TextCapitalization textCapitalization = TextCapitalization.none,
   }) {
     return TextField(
       controller: controller,
       obscureText: obscure,
+      inputFormatters: inputFormatters,
+      textCapitalization: textCapitalization,
       minLines: maxLines == 1 ? 1 : 2,
       maxLines: maxLines,
       keyboardType: keyboardType,
@@ -130,6 +150,7 @@ class _LicenseGateState extends State<LicenseGate> {
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
+        helperText: helperText,
         alignLabelWithHint: maxLines > 1,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
       ),
@@ -192,9 +213,12 @@ class _LicenseGateState extends State<LicenseGate> {
         const SizedBox(height: 12),
         if (!_joining) ...[
           _field(
-            'Número de licencia empresarial',
+            'Clave de licencia empresarial',
             _serialController,
             hint: 'ESHK-XXXX-XXXX-XXXX-XXXX',
+            helperText: 'El prefijo ESHK y los guiones se agregan automáticamente. También puedes pegarla sin prefijo.',
+            inputFormatters: const [EshkLicenseKeyInputFormatter()],
+            textCapitalization: TextCapitalization.characters,
           ),
           const SizedBox(height: 12),
           _field(
