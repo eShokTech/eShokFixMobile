@@ -357,4 +357,99 @@ void main() {
     expect(outbox.single['sync_state'], 'LOCAL_ONLY');
   });
 
+  test('does not create a remote tombstone for a record created and deleted offline', () async {
+    final clientId = await store.saveClient(
+      name: 'Cliente eliminado antes de sincronizar',
+      phone: '8990000090',
+    );
+    await store.deleteClient(clientId);
+
+    final result = await service().syncNow(store);
+
+    expect(result.failed, 0);
+    expect(pushedOperations, isEmpty);
+    final outbox = await store.db.query(
+      'sync_outbox',
+      where: 'entity=? AND entity_id=?',
+      whereArgs: ['client', clientId],
+      orderBy: 'id ASC',
+    );
+    expect(outbox.map((row) => row['sync_state']).toList(), [
+      'OBSOLETE',
+      'SYNCED',
+    ]);
+    final mappings = await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND local_id=?',
+      whereArgs: ['client', clientId],
+    );
+    expect(mappings, isEmpty);
+  });
+
+  test('deletes unreferenced remote clients together with orphaned devices', () async {
+    final clientId = await store.saveClient(
+      name: 'Cliente remoto por eliminar',
+      phone: '8990000091',
+    );
+    await service().syncNow(store);
+
+    final mappings = await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND local_id=?',
+      whereArgs: ['client', clientId],
+      limit: 1,
+    );
+    expect(mappings, hasLength(1));
+    final remoteId = mappings.single['remote_id'] as String;
+    await store.db.insert('devices', {
+      'client_id': clientId,
+      'brand': 'Samsung',
+      'model': 'Galaxy de prueba',
+      'color': '',
+      'imei': '',
+      'serial': '',
+      'accessories': '',
+      'condition_note': '',
+      'notes': '',
+      'created_at': DateTime.now().toIso8601String(),
+    });
+
+    remoteCursor = 3;
+    remoteChange = {
+      'sequence': 3,
+      'branch_id': 'branch-remote',
+      'device_id': 'device-remote',
+      'operation_id': '00000000-0000-4000-8000-000000000003',
+      'entity_type': 'crm.client',
+      'entity_id': remoteId,
+      'action': 'delete',
+      'base_sequence': 1,
+      'payload': null,
+      'conflict': false,
+      'conflict_with_sequence': null,
+      'created_at': '2026-12-02T12:10:00.000Z',
+    };
+
+    final result = await service().syncNow(store);
+
+    expect(result.failed, 0);
+    expect(result.unresolved, 0);
+    expect(
+      await store.db.query('clients', where: 'id=?', whereArgs: [clientId]),
+      isEmpty,
+    );
+    expect(
+      await store.db.query('devices', where: 'client_id=?', whereArgs: [clientId]),
+      isEmpty,
+    );
+    expect(
+      await store.db.query(
+        'lectura_entity_map',
+        where: 'entity=? AND local_id=?',
+        whereArgs: ['client', clientId],
+      ),
+      isEmpty,
+    );
+  });
+
 }
