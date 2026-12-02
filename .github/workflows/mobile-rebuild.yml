@@ -157,7 +157,7 @@ jobs:
           retention-days: 14
       - name: Build signed update APK
         if: steps.signing.outputs.ready == 'true'
-        run: flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.013" --dart-define=ESHOKFIX_VERSION="0.0.1.013"
+        run: flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.014" --dart-define=ESHOKFIX_VERSION="0.0.1.014"
 
       - name: Name update APK
         if: steps.signing.outputs.ready == 'true'
@@ -197,7 +197,7 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
-          EXPECTED_VERSION_NAME: 0.0.1.013
+          EXPECTED_VERSION_NAME: 0.0.1.014
           MINIMUM_INSTALLED_VERSION_CODE: 486
         run: |
           set -euo pipefail
@@ -234,7 +234,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: eShokFix Mobile ${{ github.run_number }}
           body: |
-            Version: 0.0.1.013
+            Version: 0.0.1.014
             - Eliminación segura de usuarios, con protección de la cuenta administradora original.
             - Acceso biométrico exclusivo del administrador principal; los demás usuarios usan PIN.
             - Icono Android con fondo blanco y logotipo original centrado.
@@ -249,7 +249,8 @@ jobs:
             - Activación principal, invitaciones de un solo uso, incorporación secundaria y leases Ed25519 firmados por App Manager.
             - Las invitaciones pueden incluir automáticamente la URL HTTPS temporal del gateway App Manager para sucursales remotas.
             - Renovación de autorización cada 8 días, con lease de 9 días para permitir la renovación antes de vencer; el acceso a datos locales se conserva sin Internet.
-            - Lectura eShok: sincronización de operaciones para clientes, proveedores y productos/inventario; ventas, compras, órdenes de servicio y caja quedan para las siguientes fases.
+            - Conexión HTTPS remota permanente con eShok App Manager, sin USB/ADB, y actualización desde Activación empresarial antes de activar la licencia.
+- Lectura eShok: sincronización de operaciones para clientes, proveedores y productos/inventario; ventas, compras, órdenes de servicio y caja quedan para las siguientes fases.
             - La bandeja local conserva operaciones pendientes y conflictos sin sobrescribir silenciosamente los cambios de otro dispositivo.
             - Primera interconexión multisucursal P2P para transferir copia inicial de base SQLite y evidencias entre teléfonos.
             - Sesión P2P persistente al cambiar a WhatsApp o bloquear la pantalla, con notificación y recuperación del estado de ambos teléfonos.
