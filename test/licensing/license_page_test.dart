@@ -111,11 +111,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Validar online'));
     await tester.pumpAndSettle();
-    expect(find.text('REVOCADA'), findsOneWidget);
-
-    await tester.tap(find.text('Comprobar offline'));
+    await tester.drag(find.byType(ListView), const Offset(0, 1200));
     await tester.pumpAndSettle();
     expect(find.text('REVOCADA'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Comprobar offline'));
+    await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, 1200));
     await tester.pumpAndSettle();
     expect(find.text('REVOCADA'), findsOneWidget);
