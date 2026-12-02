@@ -503,8 +503,11 @@ class LecturaSyncService {
           return;
         }
 
+        // Upserts were validated as JSON objects above; deletes have
+        // already returned from this transaction branch.
+        final payloadMap = payload as Map;
         final data = Map<String, Object?>.from(
-          payload.map((key, value) => MapEntry(key.toString(), value)),
+          payloadMap.map((key, value) => MapEntry(key.toString(), value)),
         );
         if (entity == 'client') {
           final name = data['name']?.toString().trim() ?? '';
