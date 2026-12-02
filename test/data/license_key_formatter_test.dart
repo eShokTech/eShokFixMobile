@@ -35,3 +35,15 @@ void main() {
     });
   });
 }
+
+
+    test('validates complete canonical key and rejects partial keys', () {
+      expect(
+        EshkLicenseKeyInputFormatter.isComplete('ESHK-SD8B-DMGH-EMHS-274C'),
+        isTrue,
+      );
+      expect(
+        EshkLicenseKeyInputFormatter.isComplete('ESHK-SD8B-DMGH'),
+        isFalse,
+      );
+    });
