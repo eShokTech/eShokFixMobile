@@ -324,10 +324,8 @@ class MultibranchLicenseService {
         // Do not retain tokens or server addresses issued by the retired
         // licensing service, or any locally stored lease that fails verification.
         await _storage.delete(key: _stateKey);
-        final savedUrl = await _storage.read(key: _serverUrlKey);
-        if (savedUrl != null && _isTemporaryQuickTunnelUrl(savedUrl)) {
-          await _storage.delete(key: _serverUrlKey);
-        }
+        // The configured remote App Manager URL is independent from a lease.
+        // Preserve it so the user can recover activation or update the app.
         // Keep the installation fingerprint and saved customer key for recovery.
         return null;
       }
