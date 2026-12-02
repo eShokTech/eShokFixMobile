@@ -401,7 +401,20 @@ class MultibranchLicenseService {
     required String invitationCode,
     required String deviceLabel,
   }) async {
-    final baseUrl = _normalizeBaseUrl(serverUrl);
+    var resolvedUrl = serverUrl;
+    var resolvedInvitation = invitationCode.trim();
+    const prefix = 'ESHOK-INVITE-1|';
+    if (resolvedInvitation.startsWith(prefix)) {
+      final parts = resolvedInvitation.split('|');
+      if (parts.length != 3 || parts[0] != 'ESHOK-INVITE-1') {
+        throw const MultibranchLicenseException(
+          'La invitación compartida está incompleta o dañada.',
+        );
+      }
+      resolvedUrl = parts[1];
+      resolvedInvitation = parts[2];
+    }
+    final baseUrl = _normalizeBaseUrl(resolvedUrl);
     final key = await _getPublicKey(baseUrl);
     final fingerprint = await _deviceFingerprint();
     final result = await _request(
@@ -409,7 +422,7 @@ class MultibranchLicenseService {
       'POST',
       '/licenses/join',
       body: {
-        'invitation_code': invitationCode.trim(),
+        'invitation_code': resolvedInvitation,
         'installation_id': fingerprint,
         'device_label': deviceLabel.trim(),
       },
@@ -418,7 +431,7 @@ class MultibranchLicenseService {
     final token = result['activation_token']?.toString();
     if (token == null || token.length < 32) {
       throw const MultibranchLicenseException(
-        'El servidor no devolvió un token de activación válido.',
+        'App Manager no devolvió un token de activación válido.',
       );
     }
     return _saveAndRestore(
@@ -444,7 +457,7 @@ class MultibranchLicenseService {
         'Los datos locales siguen disponibles.',
       );
     }
-    return _request(
+    final invitation = await _request(
       state.serverUrl,
       'POST',
       '/licenses/invitations',
@@ -455,6 +468,25 @@ class MultibranchLicenseService {
         ...?(branchId == null ? null : {'branch_id': branchId}),
       },
     );
+    final code = invitation['invitation_code']?.toString();
+    final connectionUrl = (
+      invitation['connection_url'] ?? state.serverUrl
+    ).toString();
+    if (code == null || code.isEmpty) {
+      throw const MultibranchLicenseException(
+        'App Manager no devolvió un código de invitación.',
+      );
+    }
+    final connectionUri = Uri.tryParse(connectionUrl);
+    if (connectionUri != null &&
+        connectionUri.hasAuthority &&
+        connectionUri.host.isNotEmpty &&
+        !_isPrivateHost(connectionUri.host)) {
+      invitation['share_payload'] = 'ESHOK-INVITE-1|$connectionUrl|$code';
+    } else {
+      invitation['share_payload'] = code;
+    }
+    return invitation;
   }
 
   Future<MultibranchLicenseState?> refreshIfDue({bool force = false}) async {
