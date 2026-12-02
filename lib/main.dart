@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'data/local_store.dart';
 import 'data/auth_service.dart';
 import 'data/multibranch_transfer_service.dart';
+import 'data/lectura_sync_service.dart';
 import 'ui/app.dart';
 import 'ui/auth_ui.dart';
 import 'ui/theme.dart';
@@ -101,6 +102,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         _loading = false;
       });
       }
+      if (user != null) unawaited(_syncLecturaBestEffort());
     } catch (error) {
       if (mounted) setState(() { _error = error; _loading = false; });
     }
@@ -182,6 +184,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void _authenticated(AuthUser user) {
     widget.store.setAuthenticatedUser(user);
     setState(() => _user = user);
+    unawaited(_syncLecturaBestEffort());
+  }
+
+  Future<void> _syncLecturaBestEffort() async {
+    try {
+      await LecturaSyncService.shared.syncNow(widget.store);
+    } catch (_) {
+      // Local operation remains available while App Manager is offline.
+    }
   }
 
   Future<void> _logout() async {
