@@ -186,7 +186,7 @@ class MultibranchLicenseService {
         final code = detail is Map ? detail['code']?.toString() : null;
         throw MultibranchLicenseException(
           message ??
-              'El servidor de licencias respondió HTTP ${response.statusCode}.',
+              'eShok App Manager respondió HTTP ${response.statusCode}.',
           statusCode: response.statusCode,
           code: code,
         );
@@ -196,13 +196,13 @@ class MultibranchLicenseService {
       rethrow;
     } on SocketException {
       throw const MultibranchLicenseException(
-        'No se pudo conectar al servidor de licencias. Comprueba Internet o la red privada.',
+        'No se pudo conectar a eShok App Manager. Comprueba Internet o la red privada.',
       );
     } on HttpException catch (error) {
       throw MultibranchLicenseException('Error de conexión: ${error.message}');
     } on FormatException {
       throw const MultibranchLicenseException(
-        'El servidor de licencias devolvió una respuesta inválida.',
+        'eShok App Manager devolvió una respuesta inválida.',
       );
     } finally {
       client.close(force: true);
