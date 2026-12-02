@@ -102,7 +102,7 @@ void main() {
   MultibranchLicenseState licenseState() => MultibranchLicenseState(
     serverUrl: 'http://127.0.0.1:8787',
     activationToken: 'test-activation-token',
-    deviceFingerprint: 'a' * 64,
+    deviceFingerprint: List.filled(64, 'a').join(),
     publicKeyDerB64: 'test-public-key',
     keyId: 'test-key-id',
     lease: {
@@ -183,7 +183,7 @@ void main() {
     final otherLicense = MultibranchLicenseState(
       serverUrl: 'http://127.0.0.1:8787',
       activationToken: 'another-activation-token',
-      deviceFingerprint: 'b' * 64,
+      deviceFingerprint: List.filled(64, 'b').join(),
       publicKeyDerB64: 'test-public-key',
       keyId: 'test-key-id',
       lease: {
