@@ -731,7 +731,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }),
     _settingsRow(context, Icons.people_outline, 'Usuarios y roles', 'Catálogo local de perfiles', () => widget.open('usuarios')),
     _settingsRow(context, Icons.notifications_active_outlined, 'Eventos de WhatsApp', 'Solo recepción, listo y entrega', () => widget.open('whatsapp')),
-    _settingsRow(context, Icons.vpn_key_outlined, 'Licenciamiento', 'Conexión con servidor pendiente', () => widget.open('licencias')),
+    _settingsRow(context, Icons.vpn_key_outlined, 'Mi licencia', 'Clave, vigencia, dispositivo y recuperación', () => widget.open('licencias')),
     _settingsRow(context, Icons.policy_outlined, 'Política de comunicación', 'Reglas de mensajes automáticos', () => widget.open('politica')),
     _settingsRow(context, Icons.hub_outlined, 'Interconexión multisucursal', 'Conectar otro teléfono y transferir una copia del taller', () => widget.open('multisucursal')),
   ]));
@@ -1111,7 +1111,390 @@ Widget _settingsRow(
 class WhatsAppEventsPage extends StatefulWidget { const WhatsAppEventsPage({super.key, required this.store}); final LocalStore store; @override State<WhatsAppEventsPage> createState() => _WhatsAppEventsPageState(); }
 class _WhatsAppEventsPageState extends State<WhatsAppEventsPage> { late Future<List<Map<String, Object?>>> _future; @override void initState() { super.initState(); _future = widget.store.whatsappEvents(); } @override Widget build(BuildContext context) => PageFrame(child: Column(children: [const SectionHeading('Eventos de WhatsApp', subtitle: 'Registro local de los tres avisos autorizados'), const SizedBox(height: 10), const GlassCard(child: Text('Estos registros todavía no envían mensajes. La integración con WhatsApp Business Platform requiere configurar un número, credenciales, consentimiento y plantillas; la conversación normal del técnico permanece fuera de eShokFix.', style: TextStyle(fontSize: 10, color: Color(0xFF7D7389), height: 1.4))), const SizedBox(height: 10), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) { if (!snap.hasData) return const Center(child: CircularProgressIndicator()); final rows = snap.data!; if (rows.isEmpty) return const EmptyState(title: 'Sin eventos', message: 'Al recibir, marcar listo o entregar un expediente aparecerán aquí.'); return ListView.builder(itemCount: rows.length, itemBuilder: (_, i) { final e = rows[i]; return Padding(padding: const EdgeInsets.only(top: 8), child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [const Icon(Icons.chat_bubble_outline, color: eShokPurple), const SizedBox(width: 8), Expanded(child: Text(_str(e['event_type']), style: const TextStyle(fontWeight: FontWeight.w800))), const Text('PENDIENTE', style: TextStyle(fontSize: 8, color: Color(0xFFB47A2C), fontWeight: FontWeight.w900))]), const SizedBox(height: 5), Text('${_str(e['folio'])} · ${_str(e['client_name'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))), const SizedBox(height: 7), Text(_str(e['message']), style: const TextStyle(fontSize: 11))]))); }); }))])); }
 
-class LicensePage extends StatelessWidget { const LicensePage({super.key}); @override Widget build(BuildContext context) => PageFrame(child: ListView(children: const [SectionHeading('Licenciamiento', subtitle: 'Servidor eShokFix License Server'), SizedBox(height: 12), GlassCard(gradient: LinearGradient(colors: [Color(0xFFF3ECFB), Colors.white]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.vpn_key_outlined, color: eShokPurple, size: 35), SizedBox(height: 9), Text('Modo de prueba local', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)), SizedBox(height: 5), Text('La validación de licencia todavía no está conectada. Esta compilación no activa ni simula una licencia comercial.', style: TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.4)), SizedBox(height: 11), StatusChip(status: 'ESPERA_AUTORIZACION') ])), SizedBox(height: 12), GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Arquitectura prevista', style: TextStyle(fontWeight: FontWeight.w800)), SizedBox(height: 7), Text('La app consultará una dirección HTTPS fija. El servidor de licencias correrá como servicio independiente en la PC del local y emitirá autorizaciones firmadas. El teléfono conservará una autorización local con vencimiento y política de gracia. El descubrimiento remoto y el túnel seguro se configurarán después de comprobar el acceso de red del local.', style: TextStyle(fontSize: 10, color: Color(0xFF7E7489), height: 1.45))]))])); }
+class LicensePage extends StatefulWidget {
+  const LicensePage({super.key});
+
+  @override
+  State<LicensePage> createState() => _LicensePageState();
+}
+
+class _LicensePageState extends State<LicensePage> {
+  final MultibranchLicenseService _service = MultibranchLicenseService.shared;
+  final TextEditingController _keyController = TextEditingController();
+  MultibranchLicenseState? _license;
+  bool _loading = true;
+  bool _busy = false;
+  bool _showKey = false;
+  String? _savedKey;
+  String? _message;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _keyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final values = await Future.wait<Object?>([
+        _service.restore(),
+        _service.savedCustomerLicenseKey(),
+      ]);
+      final license = values[0] as MultibranchLicenseState?;
+      final savedKey = values[1] as String?;
+      if (!mounted) return;
+      setState(() {
+        _license = license;
+        _savedKey = savedKey;
+        if (_keyController.text.isEmpty && savedKey != null) {
+          _keyController.text = EshkLicenseKeyInputFormatter.format(savedKey);
+        }
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _message = 'Consultando App Manager y renovando la autorización…';
+    });
+    try {
+      final refreshed = await _service.refreshIfDue(force: true);
+      final saved = await _service.savedCustomerLicenseKey();
+      if (!mounted) return;
+      setState(() {
+        _license = refreshed;
+        _savedKey = saved;
+        _message = refreshed == null
+            ? 'No hay una autorización local que renovar.'
+            : refreshed.remoteRevoked
+                ? 'App Manager informó que este dispositivo fue revocado.'
+                : 'Licencia consultada correctamente. La firma local fue verificada.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _message = null;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _recover() async {
+    if (_busy) return;
+    final current = _license;
+    final savedKey = (_savedKey ?? '').trim();
+    final enteredKey = _keyController.text.trim();
+    final key = enteredKey.isNotEmpty ? enteredKey : savedKey;
+    if (key.isEmpty) {
+      setState(() => _error = 'Ingresa la clave comercial ESHK para recuperar esta licencia.');
+      return;
+    }
+    if (current?.branchRole == 'secondary') {
+      setState(() => _error =
+          'Esta es una sucursal secundaria. Solicita una invitación nueva desde el dispositivo principal.');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Recuperar licencia en este dispositivo'),
+        content: const Text(
+          'App Manager volverá a autorizar este cupo principal usando la clave de la empresa. '
+          'Si el identificador local cambió, el único dispositivo principal registrado será sustituido y su autorización anterior dejará de funcionar. '
+          'No se agregará una plaza extra.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Recuperar licencia'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+      _message = 'Recuperando el cupo principal en App Manager…';
+    });
+    try {
+      final recovered = await _service.recoverPrimary(licenseKey: key);
+      final saved = await _service.savedCustomerLicenseKey();
+      if (!mounted) return;
+      setState(() {
+        _license = recovered;
+        _savedKey = saved;
+        _keyController.text = saved == null
+            ? EshkLicenseKeyInputFormatter.format(key)
+            : EshkLicenseKeyInputFormatter.format(saved);
+        _message = 'Licencia recuperada. Se conservó el mismo cupo principal.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _message = null;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _copyKey() async {
+    final raw = (_savedKey ?? '').trim();
+    if (raw.isEmpty) return;
+    final formatted = EshkLicenseKeyInputFormatter.format(raw);
+    await Clipboard.setData(ClipboardData(text: formatted));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Clave de licencia copiada.')),
+    );
+  }
+
+  String _maskedKey(String key) {
+    final formatted = EshkLicenseKeyInputFormatter.format(key);
+    final groups = formatted.split('-');
+    if (groups.length != 5) return 'Clave guardada';
+    return '${groups[0]}-••••-••••-••••-${groups.last}';
+  }
+
+  Widget _detail(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(
+        width: 132,
+        child: Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      ),
+      Expanded(child: Text(value, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
+    ]),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final license = _license;
+    final payload = license?.payload ?? const <String, dynamic>{};
+    final key = (_savedKey ?? '').trim();
+    final valid = license?.syncAuthorized ?? false;
+    final status = license == null
+        ? 'Sin autorización local'
+        : license.remoteRevoked
+            ? 'Dispositivo revocado'
+            : valid
+                ? 'Activa y verificada'
+                : 'Autorización vencida o pendiente de renovar';
+    final statusColor = license?.remoteRevoked == true
+        ? const Color(0xFFB65E69)
+        : valid
+            ? const Color(0xFF29966F)
+            : const Color(0xFFB88945);
+    final licenseExpiry = payload['license_expires_at']?.toString();
+    final expiry = licenseExpiry == null || licenseExpiry.isEmpty
+        ? 'Sin vencimiento comercial'
+        : _date(licenseExpiry);
+    final leaseExpiry = license?.expiresAt == null
+        ? 'Sin autorización'
+        : _date(license!.expiresAt!.toIso8601String());
+    final role = license?.branchRole == 'primary' ? 'Principal' : 'Secundaria';
+
+    return PageFrame(
+      child: ListView(
+        children: [
+          const SectionHeading(
+            'Mi licencia',
+            subtitle: 'Autorización empresarial emitida por eShok App Manager.',
+          ),
+          const SizedBox(height: 12),
+          GlassCard(
+            gradient: const LinearGradient(
+              colors: [Color(0xFFF3ECFB), Colors.white],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  const Icon(Icons.verified_user_outlined, color: eShokPurple, size: 27),
+                  const SizedBox(width: 9),
+                  const Expanded(
+                    child: Text('Estado de la autorización', style: TextStyle(fontWeight: FontWeight.w900)),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: .11),
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: Text(
+                      status,
+                      style: TextStyle(color: statusColor, fontSize: 9, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 13),
+                Text(
+                  (payload['organization_name'] ?? 'Empresa eShokFix').toString(),
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: eShokInk),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${license?.branchName ?? 'Sin sucursal'} · ${role == 'Principal' ? 'Sucursal principal' : 'Sucursal secundaria'}',
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
+                ),
+                const SizedBox(height: 13),
+                if (license != null) ...[
+                  _detail('Producto', 'eShokFix'),
+                  _detail('Sucursal', '${license.branchName} (${license.branchCode})'),
+                  _detail('Tipo de dispositivo', role),
+                  _detail('Dispositivo', payload['device_label']?.toString() ?? 'Dispositivo'),
+                  _detail('ID de licencia', license.organizationId),
+                  _detail('ID del dispositivo', license.deviceId),
+                  _detail('Límite de sucursales', '${license.branchLimit}'),
+                  _detail('Equipos por sucursal', '${license.devicesPerBranch}'),
+                  _detail('Vigencia comercial', expiry),
+                  _detail('Autorización local hasta', leaseExpiry),
+                  _detail('Última validación', _date(license.lastVerifiedAt.toIso8601String())),
+                  _detail('Verificación remota', 'Cada ${license.checkIntervalDays} días'),
+                ] else ...[
+                  const Text(
+                    'Aún no se encontró una autorización empresarial guardada en este dispositivo.',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF81778D), height: 1.4),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (key.isNotEmpty)
+            GlassCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Clave comercial', style: TextStyle(fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 7),
+                  Row(children: [
+                    Expanded(
+                      child: SelectableText(
+                        _showKey ? EshkLicenseKeyInputFormatter.format(key) : _maskedKey(key),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .3),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: _showKey ? 'Ocultar clave' : 'Mostrar clave',
+                      onPressed: () => setState(() => _showKey = !_showKey),
+                      icon: Icon(_showKey ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                    ),
+                    IconButton(
+                      tooltip: 'Copiar clave',
+                      onPressed: _copyKey,
+                      icon: const Icon(Icons.copy_outlined),
+                    ),
+                  ]),
+                  const Text(
+                    'Se muestra siempre en formato ESHK-XXXX-XXXX-XXXX-XXXX. También se aceptan claves antiguas sin el prefijo.',
+                    style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.35),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 10),
+          GlassCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Recuperación y mantenimiento', style: TextStyle(fontWeight: FontWeight.w900)),
+                const SizedBox(height: 5),
+                const Text(
+                  'Guarda la clave comercial para poder volver a registrar este cupo principal si falla el almacenamiento de la autorización.',
+                  style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _keyController,
+                  textCapitalization: TextCapitalization.characters,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  inputFormatters: const [EshkLicenseKeyInputFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'Clave comercial ESHK',
+                    hintText: 'ESHK-XXXX-XXXX-XXXX-XXXX',
+                    helperText: 'Pega una clave nueva o antigua; el formato se corrige automáticamente.',
+                    prefixIcon: Icon(Icons.key_outlined),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _recover,
+                      icon: _busy
+                          ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.settings_backup_restore),
+                      label: const Text('Recuperar en este dispositivo'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _busy || license == null ? null : _refresh,
+                      icon: _busy
+                          ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.sync),
+                      label: const Text('Comprobar licencia'),
+                    ),
+                  ],
+                ),
+                if (license?.branchRole == 'secondary') ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Este dispositivo es una sucursal secundaria. Si se pierde su autorización local, el dispositivo principal debe emitir una nueva invitación de sucursal.',
+                    style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (_message != null) ...[
+            const SizedBox(height: 9),
+            Text(_message!, style: const TextStyle(fontSize: 11, color: Color(0xFF29966F))),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 9),
+            Text(_error!, style: const TextStyle(fontSize: 11, color: Color(0xFFB65E69))),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
 
 class CommunicationPolicyPage extends StatelessWidget {
