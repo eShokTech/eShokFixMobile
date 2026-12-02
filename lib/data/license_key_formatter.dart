@@ -8,7 +8,7 @@ class EshkLicenseKeyInputFormatter extends TextInputFormatter {
   static const String _alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
   static final RegExp _completePattern = RegExp(
-    '^ESHK-[$_alphabet]{4}-[$_alphabet]{4}-[$_alphabet]{4}-[$_alphabet]{4}' + r'$',
+    '^ESHK-[$_alphabet]{4}-[$_alphabet]{4}-[$_alphabet]{4}-[$_alphabet]{4}\$',
   );
 
   static String format(String input) {
