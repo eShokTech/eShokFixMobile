@@ -239,7 +239,11 @@ class EnterpriseLicenseClient {
     try {
       final serverStatus = state['server_status'];
       if (serverStatus == 'revoked') {
-        return _invalid('App Manager rechazó esta autorización. Contacta al administrador.');
+        return const LicenseCheckResult(
+          status: LicenseStatus.revoked,
+          productCode: 'eshokfix',
+          message: 'App Manager rechazó esta autorización. Contacta al administrador.',
+        );
       }
       if (serverStatus == 'invalid') {
         return _invalid('App Manager rechazó esta autorización. Vuelve a validar en línea.');
