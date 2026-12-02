@@ -144,6 +144,15 @@ void main() {
       installationId: installationId,
     ),
   );
+  Future<LecturaSyncResult> sync(LecturaSyncService target) {
+    // Flutter's widget-test binding replaces HttpClient with a 400-only
+    // implementation. Override it inside this test zone so the local
+    // loopback server exercises the real JSON/HTTP protocol.
+    return HttpOverrides.runZoned(
+      () => target.syncNow(store),
+      createHttpClient: (_) => HttpClient(),
+    );
+  }
 
   test('pushes local clients with stable IDs and applies remote clients', () async {
     await store.saveClient(
@@ -152,7 +161,7 @@ void main() {
       notes: 'Creado sin conexión',
     );
 
-    final result = await service().syncNow(store);
+    final result = await sync(service());
 
     expect(result.pushed, 1);
     expect(result.pulled, 1);
@@ -181,7 +190,7 @@ void main() {
     returnConflict = true;
     await store.saveClient(name: 'Cliente con conflicto', phone: '8990000002');
 
-    final result = await service().syncNow(store);
+    final result = await sync(service());
 
     expect(result.conflicts, 1);
     expect(result.unresolved, 1);
@@ -194,7 +203,7 @@ void main() {
 
   test('does not mix cursors or entity maps between licensed organizations', () async {
     await store.saveClient(name: 'Cliente de empresa A');
-    await service().syncNow(store);
+    await sync(service());
 
     final otherLicense = MultibranchLicenseState(
       serverUrl: 'http://127.0.0.1:8787',
@@ -225,7 +234,7 @@ void main() {
       ),
     );
     await expectLater(
-      otherService.syncNow(store),
+      sync(otherService),
       throwsA(isA<StateError>()),
     );
   });
@@ -240,7 +249,7 @@ void main() {
       location: 'A-01',
     );
 
-    final result = await service().syncNow(store);
+    final result = await sync(service());
 
     expect(result.pushed, 1);
     final operation = pushedOperations.single['operation'] as Map;
@@ -265,7 +274,7 @@ void main() {
       taxId: 'TEST010101AA1',
     );
 
-    final result = await service().syncNow(store);
+    final result = await sync(service());
 
     expect(result.pushed, 1);
     final operation = pushedOperations.single['operation'] as Map;
@@ -286,7 +295,7 @@ void main() {
       name: 'Cliente compartido',
       phone: '8990000010',
     );
-    await service().syncNow(store);
+    await sync(service());
 
     final mappings = await store.db.query(
       'lectura_entity_map',
@@ -328,7 +337,7 @@ void main() {
       'created_at': '2026-12-02T12:05:00.000Z',
     };
 
-    final result = await service().syncNow(store);
+    final result = await sync(service());
 
     expect(result.failed, 1);
     expect(result.pulled, 1);
@@ -364,7 +373,7 @@ void main() {
     );
     await store.deleteClient(clientId);
 
-    final result = await service().syncNow(store);
+    final result = await sync(service());
 
     expect(result.failed, 0);
     expect(pushedOperations, isEmpty);
@@ -391,7 +400,7 @@ void main() {
       name: 'Cliente remoto por eliminar',
       phone: '8990000091',
     );
-    await service().syncNow(store);
+    await sync(service());
 
     final mappings = await store.db.query(
       'lectura_entity_map',
@@ -430,7 +439,7 @@ void main() {
       'created_at': '2026-12-02T12:10:00.000Z',
     };
 
-    final result = await service().syncNow(store);
+    final result = await sync(service());
 
     expect(result.failed, 0);
     expect(result.unresolved, 0);
