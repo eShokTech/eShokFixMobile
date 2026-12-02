@@ -1,5 +1,6 @@
 import 'package:eshok_license_client/eshok_license_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../ui/theme.dart';
@@ -33,12 +34,15 @@ class _LicensePageState extends State<EShokLicensePage> {
   late final TextEditingController _licenseKeyController;
   late final TextEditingController _branchNameController;
   late final TextEditingController _invitationCodeController;
+  late final TextEditingController _newBranchNameController;
   late final TextEditingController _serverUrlController;
   late final LicenseKeyValueStore _store;
 
   EnterpriseLicenseClient? _client;
   LicenseCheckResult? _result;
   String? _feedback;
+  String? _generatedInvitationCode;
+  String? _generatedInvitationExpiry;
   String _serverUrl = eShokLicenseServerUrl;
   bool _busy = false;
   bool _showLicenseKey = false;
@@ -49,6 +53,7 @@ class _LicensePageState extends State<EShokLicensePage> {
     _licenseKeyController = TextEditingController();
     _branchNameController = TextEditingController(text: 'Sucursal principal');
     _invitationCodeController = TextEditingController();
+    _newBranchNameController = TextEditingController(text: 'Sucursal secundaria');
     _serverUrlController = TextEditingController(text: eShokLicenseServerUrl);
     _store = widget.store ?? FlutterSecureLicenseStore();
     WidgetsBinding.instance.addPostFrameCallback((_) => _initialize());
@@ -60,6 +65,7 @@ class _LicensePageState extends State<EShokLicensePage> {
     _licenseKeyController.dispose();
     _branchNameController.dispose();
     _invitationCodeController.dispose();
+    _newBranchNameController.dispose();
     _serverUrlController.dispose();
     super.dispose();
   }
@@ -154,6 +160,35 @@ class _LicensePageState extends State<EShokLicensePage> {
     ).then((_) {
       if (_result?.canUse == true) _invitationCodeController.clear();
     });
+  }
+
+  Future<void> _createInvitation() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _feedback = null;
+      _generatedInvitationCode = null;
+    });
+    try {
+      final result = await _clientForCurrentServer().createInvitation(
+        branchName: _newBranchNameController.text.trim().isEmpty
+            ? 'Sucursal secundaria'
+            : _newBranchNameController.text.trim(),
+        expiresHours: 24,
+      );
+      if (!mounted) return;
+      setState(() {
+        _generatedInvitationCode = result['invitation_code'] as String?;
+        _generatedInvitationExpiry = result['expires_at'] as String?;
+        _feedback = _generatedInvitationCode == null
+            ? 'App Manager no devolvió el código de invitación.'
+            : 'Invitación creada. Compártela con el otro móvil antes de que venza.';
+      });
+    } catch (error) {
+      if (mounted) setState(() => _feedback = _messageForError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _validateOnline() {
@@ -433,6 +468,65 @@ class _LicensePageState extends State<EShokLicensePage> {
               ],
             ),
           ),
+          if (_result?.canUse == true && _result?.branchRole == 'primary') ...[
+            const SizedBox(height: 12),
+            _panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Invitar otro equipo o sucursal',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: eShokInk),
+                  ),
+                  const SizedBox(height: 5),
+                  const Text(
+                    'App Manager controla los lugares disponibles. Genera un código de un solo uso para que otro móvil se incorpore a esta empresa.',
+                    style: TextStyle(fontSize: 10, height: 1.4, color: Color(0xFF82788E)),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const Key('license.new_branch_name'),
+                    controller: _newBranchNameController,
+                    enabled: !_busy,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre de la nueva sucursal',
+                      prefixIcon: Icon(Icons.storefront_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _busy ? null : _createInvitation,
+                      icon: const Icon(Icons.person_add_alt_1_outlined),
+                      label: const Text('Generar invitación de 24 horas'),
+                    ),
+                  ),
+                  if (_generatedInvitationCode != null) ...[
+                    const Divider(height: 22),
+                    const Text('Código de un solo uso', style: TextStyle(fontSize: 10, color: Color(0xFF82788E), fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 5),
+                    SelectableText(
+                      _generatedInvitationCode!,
+                      style: const TextStyle(fontSize: 17, letterSpacing: 1.1, fontWeight: FontWeight.w900, color: eShokPurple),
+                    ),
+                    if (_generatedInvitationExpiry != null) ...[
+                      const SizedBox(height: 4),
+                      Text('Vence: ${_formatDeadline(DateTime.tryParse(_generatedInvitationExpiry!))}', style: const TextStyle(fontSize: 9, color: Color(0xFF82788E))),
+                    ],
+                    const SizedBox(height: 7),
+                    OutlinedButton.icon(
+                      onPressed: () => Clipboard.setData(ClipboardData(text: _generatedInvitationCode!)),
+                      icon: const Icon(Icons.copy, size: 16),
+                      label: const Text('Copiar código'),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('El otro móvil debe configurar el mismo gateway HTTPS: $_serverUrl', style: const TextStyle(fontSize: 9, color: Color(0xFF82788E))),
+                  ],
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           _panel(
             child: Column(
