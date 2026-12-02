@@ -1,5 +1,4 @@
 import 'package:eshok_license_client/eshok_license_client.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -405,6 +404,10 @@ class _LicensePageState extends State<EShokLicensePage> {
                   const SizedBox(height: 7),
                   _infoRow('Sucursal', _result!.branchName!),
                 ],
+                if (_result?.deviceLabel != null) ...[
+                  const SizedBox(height: 7),
+                  _infoRow('Dispositivo', _result!.deviceLabel!),
+                ],
                 if (_result?.branchRole != null) ...[
                   const SizedBox(height: 7),
                   _infoRow('Tipo de equipo', _result!.branchRole == 'primary' ? 'Principal' : 'Sucursal secundaria'),
@@ -557,14 +560,14 @@ class _LicensePageState extends State<EShokLicensePage> {
               ],
             ),
           ),
-          if (kDebugMode) ...[
+          ...[
             const SizedBox(height: 12),
             _panel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Conexión de pruebas',
+                    'Conexión remota con App Manager',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w900,
@@ -573,7 +576,7 @@ class _LicensePageState extends State<EShokLicensePage> {
                   ),
                   const SizedBox(height: 5),
                   const Text(
-                    'Para probar otra Wi-Fi o datos móviles, pega aquí la URL HTTPS temporal del gateway de licencias. Antes de guardarla, la app verificará que el servidor posee la clave Ed25519 oficial.',
+                    'Pega la URL HTTPS que muestra App Manager al iniciar su gateway remoto. Funciona desde otra Wi-Fi o datos móviles. Antes de guardarla, eShokFix verifica la identidad criptográfica del servidor.',
                     style: TextStyle(
                       fontSize: 10,
                       height: 1.4,
@@ -603,7 +606,7 @@ class _LicensePageState extends State<EShokLicensePage> {
                     ),
                   ),
                   const Text(
-                    'Solo aparece en compilaciones debug. El enlace Quick Tunnel es temporal y solo para pruebas.',
+                    'El enlace Quick Tunnel es temporal: App Manager debe mantener abierto el gateway y el túnel mientras los móviles se conectan. Para uso permanente se configurará un túnel con dominio estable.',
                     style: TextStyle(fontSize: 9, color: Color(0xFF9B91A5)),
                   ),
                 ],
