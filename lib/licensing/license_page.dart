@@ -43,6 +43,7 @@ class _LicensePageState extends State<EShokLicensePage> {
   String? _feedback;
   String? _generatedInvitationCode;
   String? _generatedInvitationExpiry;
+  String? _generatedInvitationBranchName;
   String _serverUrl = eShokLicenseServerUrl;
   bool _busy = false;
   bool _showLicenseKey = false;
@@ -181,6 +182,7 @@ class _LicensePageState extends State<EShokLicensePage> {
       _busy = true;
       _feedback = null;
       _generatedInvitationCode = null;
+      _generatedInvitationBranchName = null;
     });
     try {
       final result = await _clientForCurrentServer().createInvitation(
@@ -196,6 +198,7 @@ class _LicensePageState extends State<EShokLicensePage> {
       setState(() {
         _generatedInvitationCode = result['invitation_code'] as String?;
         _generatedInvitationExpiry = result['expires_at'] as String?;
+        _generatedInvitationBranchName = result['branch_name'] as String?;
         _feedback = _generatedInvitationCode == null
             ? 'App Manager no devolvió el código de invitación.'
             : 'Invitación creada. Compártela con el otro móvil antes de que venza.';
@@ -461,7 +464,7 @@ class _LicensePageState extends State<EShokLicensePage> {
                 ],
                 if (_result?.branchRole != null) ...[
                   const SizedBox(height: 7),
-                  _infoRow('Tipo de equipo', _result!.branchRole == 'primary' ? 'Principal' : 'Sucursal secundaria'),
+                  _infoRow('Tipo de sucursal', _result!.branchRole == 'primary' ? 'Principal' : 'Secundaria'),
                 ],
                 if (_result?.offlineValidUntil != null) ...[
                   const SizedBox(height: 7),
@@ -535,6 +538,8 @@ class _LicensePageState extends State<EShokLicensePage> {
                   ),
                   if (_generatedInvitationCode != null) ...[
                     const Divider(height: 22),
+                    Text('Destino: ${_generatedInvitationBranchName ?? _result?.branchName ?? 'Sucursal'}', style: const TextStyle(fontSize: 10, color: Color(0xFF82788E), fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
                     const Text('Código de un solo uso', style: TextStyle(fontSize: 10, color: Color(0xFF82788E), fontWeight: FontWeight.w700)),
                     const SizedBox(height: 5),
                     SelectableText(
