@@ -46,6 +46,7 @@ class _LicensePageState extends State<EShokLicensePage> {
   String _serverUrl = eShokLicenseServerUrl;
   bool _busy = false;
   bool _showLicenseKey = false;
+  bool _createNewBranch = false;
 
   @override
   void initState() {
@@ -183,9 +184,12 @@ class _LicensePageState extends State<EShokLicensePage> {
     });
     try {
       final result = await _clientForCurrentServer().createInvitation(
-        branchName: _newBranchNameController.text.trim().isEmpty
-            ? 'Sucursal secundaria'
-            : _newBranchNameController.text.trim(),
+        branchName: _createNewBranch
+            ? (_newBranchNameController.text.trim().isEmpty
+                ? 'Sucursal secundaria'
+                : _newBranchNameController.text.trim())
+            : (_result?.branchName ?? 'Sucursal principal'),
+        branchId: _createNewBranch ? null : _result?.branchId,
         expiresHours: 24,
       );
       if (!mounted) return;
@@ -496,7 +500,22 @@ class _LicensePageState extends State<EShokLicensePage> {
                     style: TextStyle(fontSize: 10, height: 1.4, color: Color(0xFF82788E)),
                   ),
                   const SizedBox(height: 10),
-                  TextField(
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _createNewBranch,
+                    onChanged: _busy ? null : (value) => setState(() {
+                      _createNewBranch = value;
+                      _generatedInvitationCode = null;
+                    }),
+                    title: const Text('Crear una sucursal nueva', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    subtitle: Text(
+                      _createNewBranch
+                          ? 'El móvil invitado abrirá una sucursal secundaria.'
+                          : 'El móvil invitado se añadirá a ${_result?.branchName ?? 'esta sucursal'}.',
+                      style: const TextStyle(fontSize: 9, color: Color(0xFF82788E)),
+                    ),
+                  ),
+                  if (_createNewBranch) TextField(
                     key: const Key('license.new_branch_name'),
                     controller: _newBranchNameController,
                     enabled: !_busy,
