@@ -455,11 +455,26 @@ class MultibranchLicenseService {
     required String serialNumber,
     required String deviceLabel,
     required String branchName,
+    required String approvalPin,
     bool recoverExisting = false,
   }) async {
+    if (recoverExisting) {
+      throw const MultibranchLicenseException(
+        'El cambio del dispositivo principal requiere autorización administrativa y pago confirmado.',
+        code: 'PRIMARY_DEVICE_RELEASE_REQUIRED',
+      );
+    }
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(approvalPin.trim())) {
+      throw const MultibranchLicenseException(
+        'Configura un PIN de aprobación de seis dígitos.',
+        code: 'APPROVAL_PIN_REQUIRED',
+      );
+    }
     final baseUrl = _normalizeBaseUrl(serverUrl);
-    final key = await _getPublicKey(baseUrl);
-    final fingerprint = await _deviceFingerprint();
+    final serverKey = await _getPublicKey(baseUrl);
+    final installationId = await _installationId();
+    final identity = await AndroidDeviceIdentity.getOrCreate();
+    final proof = await _deviceProof(baseUrl, installationId, 'primary_activation');
     final normalizedSerial = serialNumber.trim().toUpperCase();
     final result = await _request(
       baseUrl,
@@ -468,10 +483,12 @@ class MultibranchLicenseService {
       body: {
         'product_code': 'eshokfix',
         'license_key': normalizedSerial,
-        'installation_id': fingerprint,
+        'installation_id': installationId,
         'device_label': deviceLabel.trim(),
         'branch_name': branchName.trim(),
-        'recover_existing': recoverExisting,
+        'recover_existing': false,
+        'approval_pin': approvalPin.trim(),
+        ...proof,
       },
     );
     final lease = Map<String, dynamic>.from(result['lease'] as Map);
@@ -484,8 +501,9 @@ class MultibranchLicenseService {
     final state = await _saveAndRestore(
       serverUrl: baseUrl,
       activationToken: token,
-      fingerprint: fingerprint,
-      publicKey: key,
+      fingerprint: identity.fingerprint,
+      installationId: installationId,
+      publicKey: serverKey,
       lease: lease,
       checkIntervalDays:
           (result['check_interval_days'] as num?)?.toInt() ?? 8,
@@ -493,9 +511,9 @@ class MultibranchLicenseService {
     await _storage.write(key: _customerKeyKey, value: normalizedSerial);
     await _storage.write(key: _primaryBranchNameKey, value: branchName.trim());
     await _storage.write(key: _deviceLabelKey, value: deviceLabel.trim());
+    await _storage.write(key: _branchRoleKey, value: 'primary');
     return state;
   }
-
   Future<MultibranchLicenseState> recoverPrimary({
     String? licenseKey,
   }) async {
