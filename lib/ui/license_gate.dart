@@ -26,7 +26,7 @@ class _LicenseGateState extends State<LicenseGate> {
     ..selection = const TextSelection.collapsed(offset: 5);
   final _branchController = TextEditingController(text: 'Sucursal principal');
   final _deviceController = TextEditingController(text: 'Dispositivo principal');
-  final _invitationController = TextEditingController();
+  final _approvalPinController = TextEditingController();
   final _serverController = TextEditingController();
   final AppUpdateService _updateService = AppUpdateService();
   AppUpdateRelease? _updateRelease;
@@ -37,9 +37,12 @@ class _LicenseGateState extends State<LicenseGate> {
   bool _ready = false;
   bool _busy = false;
   bool _joining = false;
-  bool _recoverExistingPrimary = false;
   String? _error;
+  String _progressMessage = 'Validando licencia y firma digital…';
   MultibranchLicenseState? _license;
+  StreamSubscription<Map<String, dynamic>>? _primaryRequestSubscription;
+  Timer? _primaryRequestRetryTimer;
+  final Set<String> _notifiedRequestIds = {};
 
   @override
   void initState() {
@@ -71,6 +74,7 @@ class _LicenseGateState extends State<LicenseGate> {
       if (current != null && current.signatureValid) {
         // Renewal is best-effort. An offline outage must never block local work.
         unawaited(service.refreshIfDue());
+        if (current.branchRole == 'primary') _startPrimaryRequestWatcher();
       }
     } catch (error) {
       if (mounted) {
@@ -107,13 +111,11 @@ class _LicenseGateState extends State<LicenseGate> {
         serialNumber: serialNumber,
         deviceLabel: _deviceController.text,
         branchName: _branchController.text,
-        recoverExisting: _recoverExistingPrimary,
+        approvalPin: _approvalPinController.text,
       );
       if (!mounted) return;
-      setState(() {
-        _license = state;
-        _recoverExistingPrimary = false;
-      });
+      setState(() => _license = state);
+      if (state.branchRole == 'primary') _startPrimaryRequestWatcher();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -123,9 +125,15 @@ class _LicenseGateState extends State<LicenseGate> {
 
   Future<void> _joinBranch() async {
     if (_busy) return;
+    final serialNumber = EshkLicenseKeyInputFormatter.format(_serialController.text);
+    if (!EshkLicenseKeyInputFormatter.isComplete(serialNumber)) {
+      setState(() => _error = 'Completa la clave ESHK de la empresa para solicitar acceso.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
+      _progressMessage = 'Enviando solicitud de acceso…';
     });
     try {
       final licensing = MultibranchLicenseService.shared;
@@ -133,10 +141,14 @@ class _LicenseGateState extends State<LicenseGate> {
       final serverUrl = typedUrl.isEmpty
           ? await licensing.savedServerUrl()
           : await licensing.saveServerUrl(typedUrl);
-      final state = await licensing.joinBranch(
+      final state = await licensing.requestSecondaryAccess(
         serverUrl: serverUrl,
-        invitationCode: _invitationController.text,
+        licenseKey: serialNumber,
         deviceLabel: _deviceController.text,
+        branchName: _branchController.text,
+        onProgress: (message) {
+          if (mounted) setState(() => _progressMessage = message);
+        },
       );
       if (!mounted) return;
       setState(() => _license = state);
@@ -319,10 +331,12 @@ class _LicenseGateState extends State<LicenseGate> {
 
   @override
   void dispose() {
+    _primaryRequestRetryTimer?.cancel();
+    _primaryRequestSubscription?.cancel();
     _serialController.dispose();
     _branchController.dispose();
     _deviceController.dispose();
-    _invitationController.dispose();
+    _approvalPinController.dispose();
     _serverController.dispose();
     super.dispose();
   }
@@ -365,9 +379,9 @@ class _LicenseGateState extends State<LicenseGate> {
         _field(
           'Conexión HTTPS de App Manager',
           _serverController,
-          hint: 'https://app-manager.tudominio.com',
+          hint: 'https://tu-pc.tailnet.ts.net o http://192.168.1.20:8788',
           keyboardType: TextInputType.url,
-          helperText: 'Dirección remota fija de tu PC. No uses 127.0.0.1 ni una URL temporal.',
+          helperText: 'Usa la URL HTTPS estable del gateway remoto o la IP de tu PC en el puerto 8788 dentro de tu red local.',
         ),
         const SizedBox(height: 7),
         OutlinedButton.icon(
@@ -527,8 +541,7 @@ class _LicenseGateState extends State<LicenseGate> {
                 const SizedBox(height: 6),
                 const Text(
                   'Una licencia para la empresa y sus sucursales. '
-                  'Activa aquí el dispositivo principal o incorpora este teléfono '
-                  'con una invitación de un solo uso.',
+                  'Activa aquí el dispositivo principal o solicita acceso como sucursal secundaria.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
@@ -579,10 +592,8 @@ class _LicenseGateState extends State<LicenseGate> {
                 ],
                 const SizedBox(height: 12),
                 const Text(
-                  'La licencia se valida en línea al activarse. Después, '
-                  'eShokFix conserva el acceso a los datos locales si no hay Internet. '
-                  'La renovación y la sincronización remota funcionan por HTTPS '
-                  'cuando el App Manager central vuelve a estar disponible.',
+                  'La licencia se valida en línea al activarse y queda vinculada a la identidad segura de este teléfono. '
+                  'eShokFix conserva los datos locales si no hay Internet; la renovación y Lectura usan el gateway seguro de App Manager.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Color(0xFF968DA0),
