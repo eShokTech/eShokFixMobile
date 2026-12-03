@@ -752,13 +752,19 @@ class MultibranchLicenseService {
     if (!force && !due) return state;
 
     try {
+      final proof = await _deviceProof(
+        state.serverUrl,
+        state.installationId,
+        'device_validation',
+      );
       final result = await _request(
         state.serverUrl,
         'POST',
         '/licenses/verify',
         body: {
           'activation_token': state.activationToken,
-          'installation_id': state.deviceFingerprint,
+          'installation_id': state.installationId,
+          ...proof,
         },
       );
       final lease = Map<String, dynamic>.from(result['lease'] as Map);
@@ -766,9 +772,10 @@ class MultibranchLicenseService {
         serverUrl: state.serverUrl,
         activationToken: state.activationToken,
         fingerprint: state.deviceFingerprint,
+        installationId: state.installationId,
         publicKey: {
-          'publicKeyDerB64': state.publicKeyDerB64,
-          'keyId': state.keyId,
+          'publicKeyDerB64': result['public_key'] ?? state.publicKeyDerB64,
+          'keyId': result['key_id'] ?? state.keyId,
         },
         lease: lease,
         checkIntervalDays:
@@ -776,11 +783,12 @@ class MultibranchLicenseService {
                 state.checkIntervalDays,
       );
     } on MultibranchLicenseException catch (error) {
-      if (error.statusCode == 403) {
+      if (error.statusCode == 401 || error.statusCode == 403) {
         final revoked = MultibranchLicenseState(
           serverUrl: state.serverUrl,
           activationToken: state.activationToken,
           deviceFingerprint: state.deviceFingerprint,
+          installationId: state.installationId,
           publicKeyDerB64: state.publicKeyDerB64,
           keyId: state.keyId,
           lease: state.lease,
@@ -795,7 +803,7 @@ class MultibranchLicenseService {
       if (force) rethrow;
       return state;
     } catch (_) {
-      // Offline-first: do not block local workshop operations on network failures.
+      // Offline-first: local work remains available when App Manager is offline.
       if (force) rethrow;
       return state;
     }
