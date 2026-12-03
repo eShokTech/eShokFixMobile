@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
@@ -6,6 +8,11 @@ import 'package:cryptography/cryptography.dart';
 import 'canonical_json.dart';
 import 'models.dart';
 import 'transport.dart';
+
+typedef EnterpriseDeviceIdentityProvider =
+    Future<Map<String, Object?>> Function();
+typedef EnterpriseDeviceDocumentSigner =
+    Future<String> Function(Map<String, Object?> document);
 
 class LicenseClient {
   LicenseClient({
@@ -17,7 +24,10 @@ class LicenseClient {
     DateTime Function()? clock,
     Duration clockSkewTolerance = const Duration(minutes: 5),
     Set<String> requiredPermissions = const {'use'},
+    this.deviceIdentityProvider,
+    this.deviceDocumentSigner,
   }) : productCode = productCode.trim().toLowerCase(),
+       baseUrl = baseUrl,
        _transport = transport ?? IoLicenseTransport(baseUrl),
        _ownsTransport = transport == null,
        _clock = clock ?? DateTime.now,
@@ -52,9 +62,14 @@ class LicenseClient {
 
   static const _stateKey = 'eshok.license.state.v1';
   static const _installationIdKey = 'eshok.license.installation_id.v1';
+  static const _pendingEnterpriseRequestKey =
+      'eshok.license.enterprise.pending.v1';
 
   final String productCode;
+  final String baseUrl;
   final LicenseKeyValueStore store;
+  final EnterpriseDeviceIdentityProvider? deviceIdentityProvider;
+  final EnterpriseDeviceDocumentSigner? deviceDocumentSigner;
   final LicenseTransport _transport;
   final bool _ownsTransport;
   final DateTime Function() _clock;
