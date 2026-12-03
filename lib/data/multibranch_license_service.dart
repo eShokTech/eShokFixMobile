@@ -100,6 +100,10 @@ class MultibranchLicenseService {
   static const String _primaryBranchNameKey = 'eshokfix.multibranch.primary_branch_name.v1';
   static const String _deviceLabelKey = 'eshokfix.multibranch.device_label.v1';
   static const String _branchRoleKey = 'eshokfix.multibranch.branch_role.v1';
+  static const String _pendingRequestIdKey = 'eshokfix.multibranch.pending_request_id.v1';
+  static const String _pendingRequestSecretKey = 'eshokfix.multibranch.pending_request_secret.v1';
+  static const String _pendingRequestLicenseKey = 'eshokfix.multibranch.pending_request_license.v1';
+  static const String _pendingRequestInstallationKey = 'eshokfix.multibranch.pending_request_installation.v1';
   static const String appManagerUrl = String.fromEnvironment(
     'ESHOK_APP_MANAGER_URL',
     defaultValue: '',
@@ -526,6 +530,13 @@ class MultibranchLicenseService {
     );
   }
 
+  Future<void> _clearPendingAccessRequest() async {
+    await _storage.delete(key: _pendingRequestIdKey);
+    await _storage.delete(key: _pendingRequestSecretKey);
+    await _storage.delete(key: _pendingRequestLicenseKey);
+    await _storage.delete(key: _pendingRequestInstallationKey);
+  }
+
   Future<MultibranchLicenseState> requestSecondaryAccess({
     required String serverUrl,
     required String licenseKey,
@@ -539,27 +550,47 @@ class MultibranchLicenseService {
     final serverKey = await _getPublicKey(baseUrl);
     final installationId = await _installationId();
     final identity = await AndroidDeviceIdentity.getOrCreate();
-    final proof = await _deviceProof(baseUrl, installationId, 'access_request');
-    final request = await _request(
-      baseUrl,
-      'POST',
-      '/licenses/access-requests',
-      body: {
-        'product_code': 'eshokfix',
-        'license_key': licenseKey.trim().toUpperCase(),
-        'installation_id': installationId,
-        'device_label': deviceLabel.trim(),
-        'branch_name': branchName.trim(),
-        ...proof,
-      },
-    );
-    final requestId = request['request_id']?.toString();
-    final requestSecret = request['request_secret']?.toString();
-    if (requestId == null || requestSecret == null || requestSecret.length < 32) {
-      throw const MultibranchLicenseException(
-        'App Manager no devolvió los datos de seguimiento de la solicitud.',
-        code: 'INVALID_ACCESS_REQUEST_RESPONSE',
+    final normalizedLicenseKey = licenseKey.trim().toUpperCase();
+    var requestId = (await _storage.read(key: _pendingRequestIdKey))?.trim();
+    var requestSecret = (await _storage.read(key: _pendingRequestSecretKey))?.trim();
+    final pendingLicense = (await _storage.read(key: _pendingRequestLicenseKey))?.trim();
+    final pendingInstallation = (await _storage.read(key: _pendingRequestInstallationKey))?.trim();
+    final canResume = requestId != null &&
+        requestId.isNotEmpty &&
+        requestSecret != null &&
+        requestSecret.length >= 32 &&
+        pendingLicense == normalizedLicenseKey &&
+        pendingInstallation == installationId;
+
+    if (!canResume) {
+      await _clearPendingAccessRequest();
+      final proof = await _deviceProof(baseUrl, installationId, 'access_request');
+      final request = await _request(
+        baseUrl,
+        'POST',
+        '/licenses/access-requests',
+        body: {
+          'product_code': 'eshokfix',
+          'license_key': normalizedLicenseKey,
+          'installation_id': installationId,
+          'device_label': deviceLabel.trim(),
+          'branch_name': branchName.trim(),
+          ...proof,
+        },
       );
+      requestId = request['request_id']?.toString();
+      requestSecret = request['request_secret']?.toString();
+      if (requestId == null || requestId.isEmpty ||
+          requestSecret == null || requestSecret.length < 32) {
+        throw const MultibranchLicenseException(
+          'App Manager no devolvió los datos de seguimiento de la solicitud.',
+          code: 'INVALID_ACCESS_REQUEST_RESPONSE',
+        );
+      }
+      await _storage.write(key: _pendingRequestIdKey, value: requestId);
+      await _storage.write(key: _pendingRequestSecretKey, value: requestSecret);
+      await _storage.write(key: _pendingRequestLicenseKey, value: normalizedLicenseKey);
+      await _storage.write(key: _pendingRequestInstallationKey, value: installationId);
     }
     onProgress?.call(
       'Solicitud enviada. El dispositivo principal debe aprobar este teléfono.',
@@ -579,6 +610,7 @@ class MultibranchLicenseService {
         continue;
       }
       if (currentStatus == 'rejected' || currentStatus == 'expired') {
+        await _clearPendingAccessRequest();
         throw MultibranchLicenseException(
           currentStatus == 'rejected'
               ? 'El administrador rechazó la solicitud de este dispositivo.'
@@ -613,7 +645,8 @@ class MultibranchLicenseService {
         checkIntervalDays:
             (status['check_interval_days'] as num?)?.toInt() ?? 8,
       );
-      await _storage.write(key: _customerKeyKey, value: licenseKey.trim());
+      await _clearPendingAccessRequest();
+      await _storage.write(key: _customerKeyKey, value: normalizedLicenseKey);
       await _storage.write(key: _deviceLabelKey, value: deviceLabel.trim());
       await _storage.write(key: _branchRoleKey, value: state.branchRole);
       return state;
