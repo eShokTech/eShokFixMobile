@@ -8,6 +8,13 @@ on:
     paths:
       - '**'
       - '.github/workflows/mobile-rebuild.yml'
+  pull_request:
+    branches:
+      - main
+      - 'feature/lectura-eshok-mobile-sync'
+    paths:
+      - '**'
+      - '.github/workflows/mobile-rebuild.yml'
   workflow_dispatch:
 
 permissions:
