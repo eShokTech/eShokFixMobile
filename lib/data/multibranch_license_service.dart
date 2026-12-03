@@ -153,11 +153,6 @@ class MultibranchLicenseService {
     return id;
   }
 
-  bool _isUuidV4(String value) => RegExp(
-        r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-        caseSensitive: false,
-      ).hasMatch(value);
-
   Future<Map<String, Object?>> _deviceProof(
     String baseUrl,
     String installationId,
