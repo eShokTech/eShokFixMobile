@@ -103,7 +103,7 @@ class LecturaSyncService {
       client = _clientFactory(
         baseUrl: _gatewayUrl(license.serverUrl),
         activationToken: license.activationToken,
-        installationId: license.deviceFingerprint,
+        installationId: license.installationId,
       );
 
       final pending = await store.db.query(
