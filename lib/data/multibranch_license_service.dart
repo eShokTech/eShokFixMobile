@@ -624,43 +624,124 @@ class MultibranchLicenseService {
     String? branchId,
     int expiresHours = 24,
   }) async {
+    throw const MultibranchLicenseException(
+      'Las sucursales solicitan acceso con la misma clave ESHK de la empresa. El dispositivo principal recibe y aprueba la solicitud desde eShokFix.',
+      code: 'ACCESS_REQUEST_APPROVAL_REQUIRED',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> pendingAccessRequests() async {
     final state = await restore();
-    if (state == null || !state.syncAuthorized) {
+    if (state == null || !state.syncAuthorized || state.branchRole != 'primary') {
       throw const MultibranchLicenseException(
-        'Necesitas una autorización vigente para crear invitaciones. '
-        'Los datos locales siguen disponibles.',
+        'Solo el dispositivo principal con autorización vigente puede revisar solicitudes.',
+        code: 'PRIMARY_DEVICE_REQUIRED',
       );
     }
-    final invitation = await _request(
+    final response = await _request(
       state.serverUrl,
       'POST',
-      '/licenses/invitations',
-      body: {
-        'activation_token': state.activationToken,
-        'branch_name': branchName.trim(),
-        'expires_hours': expiresHours,
-        ...?(branchId == null ? null : {'branch_id': branchId}),
-      },
+      '/licenses/access-requests/pending',
+      body: {'activation_token': state.activationToken},
     );
-    final code = invitation['invitation_code']?.toString();
-    final connectionUrl = (
-      invitation['connection_url'] ?? state.serverUrl
-    ).toString();
-    if (code == null || code.isEmpty) {
+    final requests = response['requests'];
+    if (requests is! List) {
       throw const MultibranchLicenseException(
-        'App Manager no devolvió un código de invitación.',
+        'App Manager devolvió una bandeja de solicitudes inválida.',
       );
     }
-    final connectionUri = Uri.tryParse(connectionUrl);
-    if (connectionUri != null &&
-        connectionUri.hasAuthority &&
-        connectionUri.host.isNotEmpty &&
-        !_isPrivateHost(connectionUri.host)) {
-      invitation['share_payload'] = 'ESHOK-INVITE-1|$connectionUrl|$code';
-    } else {
-      invitation['share_payload'] = code;
+    return requests
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
+  Future<void> approveAccessRequest(
+    String requestId,
+    String approvalPin, {
+    String? targetBranchId,
+  }) async {
+    final state = await restore();
+    if (state == null || !state.syncAuthorized || state.branchRole != 'primary') {
+      throw const MultibranchLicenseException(
+        'Solo el dispositivo principal puede aprobar equipos.',
+        code: 'PRIMARY_DEVICE_REQUIRED',
+      );
     }
-    return invitation;
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(approvalPin.trim())) {
+      throw const MultibranchLicenseException(
+        'El PIN de aprobación debe tener seis dígitos.',
+        code: 'INVALID_APPROVAL_PIN',
+      );
+    }
+    await _request(
+      state.serverUrl,
+      'POST',
+      '/licenses/access-requests/${Uri.encodeComponent(requestId)}/approve',
+      body: {
+        'activation_token': state.activationToken,
+        'approval_pin': approvalPin.trim(),
+        if (targetBranchId != null) 'target_branch_id': targetBranchId,
+      },
+    );
+  }
+
+  Future<void> rejectAccessRequest(
+    String requestId,
+    String approvalPin,
+  ) async {
+    final state = await restore();
+    if (state == null || !state.syncAuthorized || state.branchRole != 'primary') {
+      throw const MultibranchLicenseException(
+        'Solo el dispositivo principal puede rechazar equipos.',
+        code: 'PRIMARY_DEVICE_REQUIRED',
+      );
+    }
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(approvalPin.trim())) {
+      throw const MultibranchLicenseException(
+        'El PIN de aprobación debe tener seis dígitos.',
+        code: 'INVALID_APPROVAL_PIN',
+      );
+    }
+    await _request(
+      state.serverUrl,
+      'POST',
+      '/licenses/access-requests/${Uri.encodeComponent(requestId)}/reject',
+      body: {
+        'activation_token': state.activationToken,
+        'approval_pin': approvalPin.trim(),
+      },
+    );
+  }
+
+  Stream<Map<String, dynamic>> watchPrimaryRequests() async* {
+    final state = await restore();
+    if (state == null || !state.syncAuthorized || state.branchRole != 'primary') {
+      throw const MultibranchLicenseException(
+        'Solo el dispositivo principal puede recibir solicitudes.',
+        code: 'PRIMARY_DEVICE_REQUIRED',
+      );
+    }
+    final base = Uri.parse(state.serverUrl);
+    final uri = base.replace(
+      scheme: base.scheme == 'https' ? 'wss' : 'ws',
+      path: '/api/v1/live/primary',
+      query: null,
+      fragment: null,
+    );
+    final socket = await WebSocket.connect(uri.toString());
+    try {
+      socket.add(jsonEncode({'activation_token': state.activationToken}));
+      await for (final message in socket) {
+        if (message is! String) continue;
+        final decoded = jsonDecode(message);
+        if (decoded is Map) {
+          yield decoded.map((key, value) => MapEntry(key.toString(), value));
+        }
+      }
+    } finally {
+      await socket.close();
+    }
   }
 
   Future<MultibranchLicenseState?> refreshIfDue({bool force = false}) async {
