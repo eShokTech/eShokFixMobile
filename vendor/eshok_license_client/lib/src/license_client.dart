@@ -1300,6 +1300,7 @@ class _VerifiedArtifacts {
     required this.offlineValidUntil,
     required this.permissions,
     required this.subject,
+    this.enterpriseLease,
   });
 
   final Map<String, Object?> licenseDocument;
