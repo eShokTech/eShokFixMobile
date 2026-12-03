@@ -186,7 +186,13 @@ class MainActivity : FlutterFragmentActivity() {
                             throw IllegalArgumentException("El APK pertenece a otra aplicación.")
                         }
                         val installedInfo = packageManager.getPackageInfo(packageName, signingFlags)
-                        require(archiveInfo.signerFingerprints() == installedInfo.signerFingerprints()) {
+                        val archiveSigners = archiveInfo.signerFingerprints()
+                        val installedSigners = installedInfo.signerFingerprints()
+                        require(
+                            archiveSigners.isNotEmpty() &&
+                                installedSigners.isNotEmpty() &&
+                                archiveSigners == installedSigners
+                        ) {
                             "El certificado de firma del APK no coincide con eShokFix instalado."
                         }
                         val downloadedVersion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
