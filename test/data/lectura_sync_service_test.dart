@@ -117,6 +117,7 @@ void main() {
     serverUrl: 'http://127.0.0.1:8787',
     activationToken: 'test-activation-token',
     deviceFingerprint: List.filled(64, 'a').join(),
+    installationId: '00000000-0000-4000-8000-000000000001',
     publicKeyDerB64: 'test-public-key',
     keyId: 'test-key-id',
     lease: {
@@ -198,6 +199,7 @@ void main() {
       serverUrl: 'http://127.0.0.1:8787',
       activationToken: 'another-activation-token',
       deviceFingerprint: List.filled(64, 'b').join(),
+      installationId: '00000000-0000-4000-8000-000000000002',
       publicKeyDerB64: 'test-public-key',
       keyId: 'test-key-id',
       lease: {
