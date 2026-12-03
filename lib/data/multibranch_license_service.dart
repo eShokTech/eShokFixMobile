@@ -681,8 +681,8 @@ class MultibranchLicenseService {
       await _storage.write(key: _pendingRequestInstallationKey, value: installationId);
       await _storage.write(key: _pendingRequestServerKey, value: baseUrl);
     }
-    final resolvedRequestId = requestId!;
-    final resolvedRequestSecret = requestSecret!;
+    final resolvedRequestId = requestId;
+    final resolvedRequestSecret = requestSecret;
     onProgress?.call(
       'Solicitud enviada. El dispositivo principal debe aprobar este teléfono.',
     );
@@ -881,7 +881,7 @@ class MultibranchLicenseService {
       body: {
         'activation_token': state.activationToken,
         'approval_pin': approvalPin.trim(),
-        if (targetBranchId != null) 'target_branch_id': targetBranchId,
+        'target_branch_id': targetBranchId,
       },
     );
   }
