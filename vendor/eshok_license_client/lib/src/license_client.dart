@@ -403,8 +403,17 @@ class LicenseClient {
     }
 
     final state = _decodeState(raw);
-    final cached = await _verifyCachedState(state);
     final installationId = await getOrCreateInstallationId();
+    if (state['license_mode'] == 'enterprise') {
+      if (state['installation_id'] != installationId) {
+        throw const LicenseClientException(
+          'INSTALLATION_MISMATCH',
+          'La autorización empresarial pertenece a otra instalación.',
+        );
+      }
+      return _validateEnterpriseOnline(state, installationId);
+    }
+    final cached = await _verifyCachedState(state);
     if (state['installation_id'] != installationId) {
       throw const LicenseClientException(
         'INSTALLATION_MISMATCH',
@@ -500,6 +509,9 @@ class LicenseClient {
   Future<_VerifiedArtifacts> _verifyCachedState(
     Map<String, Object?> state,
   ) async {
+    if (state['license_mode'] == 'enterprise') {
+      return _verifyEnterpriseCachedState(state);
+    }
     if (state['schema_version'] != 1) {
       throw const LicenseClientException(
         'UNSUPPORTED_LOCAL_STATE',
@@ -710,7 +722,9 @@ class LicenseClient {
     String encodedSignature,
   ) async {
     try {
-      final signatureBytes = base64.decode(encodedSignature);
+      var normalized = encodedSignature.replaceAll('-', '+').replaceAll('_', '/');
+      normalized += '=' * ((4 - normalized.length % 4) % 4);
+      final signatureBytes = base64.decode(normalized);
       if (signatureBytes.length != 64) return false;
       final publicKey = SimplePublicKey(
         _trustedPublicKeyBytes,
@@ -773,6 +787,13 @@ class LicenseClient {
       subject: artifacts.subject,
       permissions: artifacts.permissions,
       offlineValidUntil: artifacts.offlineValidUntil,
+      enterpriseRole: artifacts.enterpriseLease?['branch_role'] as String?,
+      branchId: artifacts.enterpriseLease?['branch_id'] as String?,
+      branchName: artifacts.enterpriseLease?['branch_name'] as String?,
+      deviceFingerprint: artifacts.enterpriseLease?['device_fingerprint'] as String?,
+      deviceLabel: artifacts.enterpriseLease?['device_label'] as String?,
+      devicesPerBranch: artifacts.enterpriseLease?['devices_per_branch'] as int?,
+      branchLimit: artifacts.enterpriseLease?['branch_limit'] as int?,
       message: message,
     );
   }
