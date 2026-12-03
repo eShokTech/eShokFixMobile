@@ -198,7 +198,12 @@ class MultibranchLicenseService {
         'No envíes el serial ni credenciales mediante HTTP público.',
       );
     }
-    return uri.replace(path: '', query: null, fragment: null).toString();
+    // App Manager's restricted mobile gateway is on 8788. Port 8787 is
+    // reserved for the desktop/admin API and must never be sent by mobile.
+    final gatewayUri = uri.scheme == 'http' && uri.port == 8787
+        ? uri.replace(port: 8788)
+        : uri;
+    return gatewayUri.replace(path: '', query: null, fragment: null).toString();
   }
 
   bool _isPrivateHost(String host) {
