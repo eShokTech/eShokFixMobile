@@ -721,6 +721,77 @@ class MultibranchLicenseService {
     );
   }
 
+  Future<MultibranchLicenseState> configurePrimaryApprovalPin(
+    String approvalPin,
+  ) async {
+    final state = await restore();
+    if (state == null || !state.syncAuthorized || state.branchRole != 'primary') {
+      throw const MultibranchLicenseException(
+        'Solo el dispositivo principal con autorización vigente puede configurar el PIN.',
+        code: 'PRIMARY_DEVICE_REQUIRED',
+      );
+    }
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(approvalPin.trim())) {
+      throw const MultibranchLicenseException(
+        'El PIN de aprobación debe contener seis dígitos.',
+        code: 'INVALID_APPROVAL_PIN',
+      );
+    }
+    final licenseKey = (await savedCustomerLicenseKey())?.trim();
+    if (licenseKey == null || licenseKey.isEmpty) {
+      throw const MultibranchLicenseException(
+        'No se encontró la clave empresarial guardada para este dispositivo principal.',
+        code: 'LICENSE_KEY_REQUIRED',
+      );
+    }
+    final identity = await AndroidDeviceIdentity.getOrCreate();
+    final proof = await _deviceProof(
+      state.serverUrl,
+      state.installationId,
+      'primary_activation',
+    );
+    final response = await _request(
+      state.serverUrl,
+      'POST',
+      '/licenses/activate-primary',
+      body: {
+        'product_code': 'eshokfix',
+        'license_key': licenseKey,
+        'installation_id': state.installationId,
+        'device_label': (await _storage.read(key: _deviceLabelKey)) ??
+            state.payload['device_label']?.toString() ??
+            'Dispositivo principal',
+        'branch_name': state.branchName,
+        'recover_existing': false,
+        'approval_pin': approvalPin.trim(),
+        ...proof,
+      },
+    );
+    final token = response['activation_token']?.toString();
+    final rawLease = response['lease'];
+    if (token == null || token.length < 32 || rawLease is! Map) {
+      throw const MultibranchLicenseException(
+        'App Manager no devolvió una autorización principal válida al configurar el PIN.',
+        code: 'INVALID_PRIMARY_REAUTH_RESPONSE',
+      );
+    }
+    final publicKey = {
+      'publicKeyDerB64': response['public_key'] ?? state.publicKeyDerB64,
+      'keyId': response['key_id'] ?? state.keyId,
+    };
+    return _saveAndRestore(
+      serverUrl: state.serverUrl,
+      activationToken: token,
+      fingerprint: identity.fingerprint,
+      installationId: state.installationId,
+      publicKey: publicKey,
+      lease: Map<String, dynamic>.from(rawLease),
+      checkIntervalDays:
+          (response['check_interval_days'] as num?)?.toInt() ??
+              state.checkIntervalDays,
+    );
+  }
+
   Future<Map<String, dynamic>> createInvitation({
     required String branchName,
     String? branchId,
