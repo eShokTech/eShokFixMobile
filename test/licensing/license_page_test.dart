@@ -4,6 +4,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'enterprise_test_support.dart';
 
+Future<void> _scrollTo(
+  WidgetTester tester,
+  Finder target, {
+  required double delta,
+}) async {
+  final scrollable = find.byType(Scrollable).first;
+  await tester.scrollUntilVisible(
+    target,
+    delta,
+    scrollable: scrollable,
+    maxScrolls: 40,
+  );
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('license page renders enterprise activation and remote controls', (
     tester,
@@ -35,10 +51,9 @@ void main() {
     expect(activationField.obscureText, isTrue);
     expect(activationField.enableSuggestions, isFalse);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -1200));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('license.server_url')), findsOneWidget);
-
+    final serverUrl = find.byKey(const Key('license.server_url'));
+    await _scrollTo(tester, serverUrl, delta: 350);
+    expect(serverUrl, findsOneWidget);
   });
 
   testWidgets('primary activation stores and verifies the signed enterprise lease', (
@@ -63,7 +78,9 @@ void main() {
       find.byKey(const Key('license.license_key')),
       'ESHK-2345-6789-ABCD-EFGH',
     );
-    await tester.tap(find.text('Activar equipo principal'));
+    final activateButton = find.text('Activar equipo principal');
+    await _scrollTo(tester, activateButton, delta: 250);
+    await tester.tap(activateButton);
     await tester.pumpAndSettle();
 
     expect(find.text('ACTIVA'), findsOneWidget);
@@ -107,20 +124,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.drag(find.byType(ListView), const Offset(0, -1000));
+    final validateOnline = find.text('Validar online');
+    await _scrollTo(tester, validateOnline, delta: 350);
+    await tester.tap(validateOnline);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Validar online'));
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, 1200));
-    await tester.pumpAndSettle();
-    expect(find.text('REVOCADA'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -1000));
+    final revokedStatus = find.text('REVOCADA');
+    await _scrollTo(tester, revokedStatus, delta: -350);
+    expect(revokedStatus, findsOneWidget);
+
+    final checkOffline = find.text('Comprobar offline');
+    await _scrollTo(tester, checkOffline, delta: 350);
+    await tester.tap(checkOffline);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Comprobar offline'));
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, 1200));
-    await tester.pumpAndSettle();
-    expect(find.text('REVOCADA'), findsOneWidget);
+
+    await _scrollTo(tester, revokedStatus, delta: -350);
+    expect(revokedStatus, findsOneWidget);
   });
 }
