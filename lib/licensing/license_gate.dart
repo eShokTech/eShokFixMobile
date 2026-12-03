@@ -250,6 +250,7 @@ class _LicenseGateState extends State<LicenseGate>
     }
 
     if (!mounted) return;
+    _syncPrimaryRequestWatcher(_client!, result);
     setState(() {
       _unlocked = result.canUse;
       _checking = false;
@@ -258,6 +259,7 @@ class _LicenseGateState extends State<LicenseGate>
 
   void _onLicenseChanged(LicenseCheckResult result) {
     if (!mounted) return;
+    if (_client != null) _syncPrimaryRequestWatcher(_client!, result);
     setState(() {
       _unlocked = result.canUse;
     });
