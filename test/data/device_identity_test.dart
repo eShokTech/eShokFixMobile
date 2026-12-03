@@ -1,0 +1,74 @@
+import 'dart:convert';
+
+import 'package:eshokfix_mobile/data/device_identity.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('com.eshokfix.mobile/device_identity');
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
+  });
+
+  test('canonicalizes nested JSON keys while preserving array order', () {
+    expect(
+      AndroidDeviceIdentity.canonicalJson({
+        'z': 1,
+        'b': {'y': true, 'a': 'á'},
+        'a': [3, 2, 1],
+      }),
+      '{"a":[3,2,1],"b":{"a":"á","y":true},"z":1}',
+    );
+  });
+
+  test('rejects non-finite numbers in signed documents', () {
+    expect(
+      () => AndroidDeviceIdentity.canonicalJson({'value': double.nan}),
+      throwsFormatException,
+    );
+  });
+
+  test('reads a Keystore identity and filters device metadata', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'getOrCreateIdentity');
+      return {
+        'device_public_key': 'cHVibGljLWtleQ==',
+        'device_fingerprint': List.filled(64, 'a').join(),
+        'manufacturer': 'Google',
+        'model': 'Pixel test',
+        'os_version': '16',
+        'unexpected_secret': 'not copied',
+      };
+    });
+
+    final identity = await AndroidDeviceIdentity.getOrCreate();
+
+    expect(identity.publicKey, 'cHVibGljLWtleQ==');
+    expect(identity.fingerprint, List.filled(64, 'a').join());
+    expect(identity.metadata['manufacturer'], 'Google');
+    expect(identity.metadata['model'], 'Pixel test');
+    expect(identity.metadata.containsKey('unexpected_secret'), isFalse);
+  });
+
+  test('signs the exact canonical challenge bytes using Android Keystore', () async {
+    const document = {'z': 2, 'a': 'challenge'};
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'sign');
+      final arguments = Map<String, dynamic>.from(call.arguments as Map);
+      expect(
+        utf8.decode(base64Decode(arguments['data'] as String)),
+        '{"a":"challenge","z":2}',
+      );
+      return 'ZGV2aWNlLXNpZ25hdHVyZQ==';
+    });
+
+    final signature = await AndroidDeviceIdentity.signDocument(document);
+
+    expect(signature, 'ZGV2aWNlLXNpZ25hdHVyZQ==');
+  });
+}
