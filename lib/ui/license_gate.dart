@@ -434,78 +434,55 @@ class _LicenseGateState extends State<LicenseGate> {
           ),
         ),
         const SizedBox(height: 12),
-        if (!_joining) ...[
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _recoverExistingPrimary,
-            onChanged: _busy
-                ? null
-                : (value) => setState(() {
-                    _recoverExistingPrimary = value ?? false;
-                    _error = null;
-                  }),
-            title: const Text(
-              'Estoy reinstalando el dispositivo principal',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-            ),
-            subtitle: const Text(
-              'Recupera el cupo principal existente. Si cambió el identificador, la autorización anterior dejará de funcionar.',
-              style: TextStyle(fontSize: 10, color: Color(0xFF82788E), height: 1.35),
-            ),
-          ),
-          const SizedBox(height: 4),
-        ],
         _field(
           'Nombre de este dispositivo',
           _deviceController,
           hint: 'Ej. Computech principal',
         ),
         const SizedBox(height: 12),
+        _field(
+          'Clave de licencia empresarial',
+          _serialController,
+          hint: 'ESHK-XXXX-XXXX-XXXX-XXXX',
+          helperText: 'La misma clave ESHK se utiliza para vincular el principal y solicitar un equipo secundario.',
+          inputFormatters: const [EshkLicenseKeyInputFormatter()],
+          textCapitalization: TextCapitalization.characters,
+        ),
+        const SizedBox(height: 12),
+        _field(
+          'Nombre de la sucursal',
+          _branchController,
+          hint: _joining ? 'Ej. Sucursal centro' : 'Sucursal principal',
+        ),
         if (!_joining) ...[
-          _field(
-            'Clave de licencia empresarial',
-            _serialController,
-            hint: 'ESHK-XXXX-XXXX-XXXX-XXXX',
-            helperText: 'El prefijo ESHK y los guiones se agregan automáticamente. También puedes pegarla sin prefijo.',
-            inputFormatters: const [EshkLicenseKeyInputFormatter()],
-            textCapitalization: TextCapitalization.characters,
-          ),
           const SizedBox(height: 12),
           _field(
-            'Nombre de la sucursal principal',
-            _branchController,
-            hint: 'Sucursal principal',
+            'PIN para aprobar nuevos dispositivos',
+            _approvalPinController,
+            hint: 'Seis dígitos',
+            obscure: true,
+            keyboardType: TextInputType.number,
           ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _busy ? null : _activatePrimary,
-            icon: const Icon(Icons.verified_user_outlined),
-            label: Text(_recoverExistingPrimary ? 'Recuperar licencia principal' : 'Activar dispositivo principal'),
-          ),
-        ] else ...[
-          _field(
-            'Código de invitación de un solo uso',
-            _invitationController,
-            maxLines: 3,
-            hint: 'Pega aquí el código recibido desde el dispositivo principal',
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _busy ? null : _joinBranch,
-            icon: const Icon(Icons.link),
-            label: const Text('Unirme a la sucursal'),
+          const SizedBox(height: 5),
+          const Text(
+            'Guarda este PIN. El dispositivo principal lo necesitará para autorizar otros teléfonos.',
+            style: TextStyle(fontSize: 10, color: Color(0xFF82788E), height: 1.35),
           ),
         ],
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _busy ? null : (_joining ? _joinBranch : _activatePrimary),
+          icon: Icon(_joining ? Icons.pending_actions_outlined : Icons.verified_user_outlined),
+          label: Text(_joining ? 'Solicitar acceso a la empresa' : 'Activar dispositivo principal'),
+        ),
         if (_busy) ...[
           const SizedBox(height: 14),
           const LinearProgressIndicator(),
           const SizedBox(height: 6),
-          const Text(
-            'Validando licencia y firma digital…',
+          Text(
+            _progressMessage,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: Color(0xFF82788E)),
+            style: const TextStyle(fontSize: 11, color: Color(0xFF82788E)),
           ),
         ],
       ],
