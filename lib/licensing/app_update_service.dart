@@ -87,7 +87,8 @@ class AppUpdateService {
       if (await file.length() != release.assetSize || await file.length() <= 1024) {
         await file.delete(); throw const FileSystemException('APK incompleto.');
       }
-      final handle = await file.open(), header = await handle.read(4);
+      final handle = await file.open();
+      final header = await handle.read(4);
       await handle.close();
       if (header.length != 4 || header[0] != 0x50 || header[1] != 0x4b) {
         await file.delete(); throw const FormatException('El archivo no es un APK válido.');
