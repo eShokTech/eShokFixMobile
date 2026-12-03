@@ -210,10 +210,266 @@ class LicenseClient {
     void Function(String message)? onProgress,
   }) async {
     final normalizedKey = licenseKey
-        .replaceAll(RegExp(r'[-\\s]'), '')
+        .replaceAll(RegExp(r'[-\s]'), '')
         .trim()
         .toUpperCase();
-    if (!RegExp(r'^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}  Future<LicenseCheckResult> activate({
+    if (normalizedKey.length != 16 ||
+        !RegExp(r'^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]+$')
+            .hasMatch(normalizedKey)) {
+      throw const LicenseClientException(
+        'INVALID_LICENSE_KEY',
+        'La clave de licencia no tiene el formato esperado.',
+      );
+    }
+    final identityProvider = deviceIdentityProvider;
+    final signer = deviceDocumentSigner;
+    if (identityProvider == null || signer == null) {
+      throw const LicenseClientException(
+        'DEVICE_IDENTITY_UNAVAILABLE',
+        'Android Keystore no está disponible para identificar este dispositivo.',
+      );
+    }
+    if (pollInterval.isNegative) {
+      throw ArgumentError.value(pollInterval, 'pollInterval');
+    }
+
+    await verifyServer();
+    final installationId = await getOrCreateInstallationId();
+    final identity = await identityProvider();
+    final publicKey = _stringValue(identity['device_public_key']);
+    final fingerprint = _stringValue(identity['device_fingerprint']);
+    if (publicKey == null || fingerprint == null) {
+      throw const LicenseClientException(
+        'DEVICE_IDENTITY_UNAVAILABLE',
+        'No se pudo leer la clave pública y huella del dispositivo.',
+      );
+    }
+    final rawLabel = (deviceLabel ?? '').trim();
+    final label = rawLabel.isEmpty
+        ? 'eShokFix Mobile'
+        : (rawLabel.length > 120 ? rawLabel.substring(0, 120) : rawLabel);
+    final metadata = _stringMap(identity['metadata']) ?? <String, Object?>{};
+
+    final primaryChallenge = await _issueDeviceChallenge(
+      installationId: installationId,
+      publicKey: publicKey,
+      purpose: 'primary_activation',
+    );
+    final primarySignature = await signer(primaryChallenge['signing_document']!);
+    try {
+      final response = await _transport.post(
+        '/api/v1/licenses/activate-primary',
+        {
+          'product_code': productCode,
+          'license_key': normalizedKey,
+          'installation_id': installationId,
+          'device_label': label,
+          'branch_name': branchName.trim().isEmpty
+              ? 'Sucursal principal'
+              : branchName.trim(),
+          'device_public_key': publicKey,
+          'device_challenge_id': primaryChallenge['challenge_id'],
+          'device_signature': primarySignature,
+          'device_metadata': metadata,
+          if (approvalPin != null && approvalPin.isNotEmpty)
+            'approval_pin': approvalPin,
+        },
+      );
+      return _completeEnterpriseActivation(
+        response,
+        expectedInstallationId: installationId,
+        expectedFingerprint: fingerprint,
+      );
+    } on LicenseClientException catch (error) {
+      if (error.code != 'PRIMARY_DEVICE_ALREADY_BOUND') rethrow;
+    }
+
+    final secondaryChallenge = await _issueDeviceChallenge(
+      installationId: installationId,
+      publicKey: publicKey,
+      purpose: 'access_request',
+    );
+    final secondarySignature = await signer(
+      secondaryChallenge['signing_document']!,
+    );
+    final request = await _transport.post(
+      '/api/v1/licenses/access-requests',
+      {
+        'product_code': productCode,
+        'license_key': normalizedKey,
+        'installation_id': installationId,
+        'device_label': label,
+        'branch_name': branchName.trim().isEmpty
+            ? 'Sucursal secundaria'
+            : branchName.trim(),
+        'device_public_key': publicKey,
+        'device_challenge_id': secondaryChallenge['challenge_id'],
+        'device_signature': secondarySignature,
+        'device_metadata': metadata,
+      },
+    );
+    final requestId = _stringValue(request['request_id']);
+    final requestSecret = _stringValue(request['request_secret']);
+    final expiresAt = _stringValue(request['expires_at']);
+    if (requestId == null || requestSecret == null || expiresAt == null) {
+      throw const LicenseClientException(
+        'INVALID_ACCESS_REQUEST_RESPONSE',
+        'App Manager no devolvió una solicitud secundaria completa.',
+      );
+    }
+    await store.write(
+      _pendingEnterpriseRequestKey,
+      jsonEncode({
+        'request_id': requestId,
+        'request_secret': requestSecret,
+        'installation_id': installationId,
+        'device_fingerprint': fingerprint,
+        'expires_at': expiresAt,
+      }),
+    );
+    onProgress?.call(
+      'Solicitud enviada. Esperando autorización del dispositivo principal.',
+    );
+    return _pollEnterpriseAccessRequest(
+      requestId: requestId,
+      requestSecret: requestSecret,
+      installationId: installationId,
+      expectedFingerprint: fingerprint,
+      expiresAt: expiresAt,
+      pollInterval: pollInterval,
+      onProgress: onProgress,
+    );
+  }
+
+  Future<LicenseCheckResult?> resumePendingEnterpriseAccess({
+    Duration pollInterval = const Duration(seconds: 3),
+    void Function(String message)? onProgress,
+  }) async {
+    if (deviceIdentityProvider == null) return null;
+    final raw = await store.read(_pendingEnterpriseRequestKey);
+    if (raw == null || raw.trim().isEmpty) return null;
+    Map<String, Object?> pending;
+    try {
+      pending = _stringMap(jsonDecode(raw)) ?? <String, Object?>{};
+    } on FormatException {
+      await store.delete(_pendingEnterpriseRequestKey);
+      return null;
+    }
+    final requestId = _stringValue(pending['request_id']);
+    final requestSecret = _stringValue(pending['request_secret']);
+    final installationId = _stringValue(pending['installation_id']);
+    final fingerprint = _stringValue(pending['device_fingerprint']);
+    final expiresAt = _stringValue(pending['expires_at']);
+    if (requestId == null ||
+        requestSecret == null ||
+        installationId == null ||
+        fingerprint == null ||
+        expiresAt == null) {
+      await store.delete(_pendingEnterpriseRequestKey);
+      return null;
+    }
+    if (await getOrCreateInstallationId() != installationId) {
+      await store.delete(_pendingEnterpriseRequestKey);
+      throw const LicenseClientException(
+        'INSTALLATION_MISMATCH',
+        'La solicitud pendiente pertenece a otra instalación.',
+      );
+    }
+    final identity = await deviceIdentityProvider!();
+    if (identity['device_fingerprint'] != fingerprint) {
+      await store.delete(_pendingEnterpriseRequestKey);
+      throw const LicenseClientException(
+        'DEVICE_IDENTITY_MISMATCH',
+        'La solicitud pendiente pertenece a otra identidad de Android Keystore.',
+      );
+    }
+    onProgress?.call('Recuperando la solicitud pendiente de esta sucursal.');
+    return _pollEnterpriseAccessRequest(
+      requestId: requestId,
+      requestSecret: requestSecret,
+      installationId: installationId,
+      expectedFingerprint: fingerprint,
+      expiresAt: expiresAt,
+      pollInterval: pollInterval,
+      onProgress: onProgress,
+    );
+  }
+
+  Future<Map<String, Object?>> _issueDeviceChallenge({
+    required String installationId,
+    required String publicKey,
+    required String purpose,
+  }) async {
+    final response = await _transport.post(
+      '/api/v1/device-identity/challenges',
+      {
+        'installation_id': installationId,
+        'device_public_key': publicKey,
+        'purpose': purpose,
+      },
+    );
+    final challengeId = _stringValue(response['challenge_id']);
+    final document = _stringMap(response['signing_document']);
+    if (challengeId == null || document == null) {
+      throw const LicenseClientException(
+        'INVALID_DEVICE_CHALLENGE',
+        'App Manager no devolvió un desafío de dispositivo completo.',
+      );
+    }
+    return {'challenge_id': challengeId, 'signing_document': document};
+  }
+
+  Future<LicenseCheckResult> _pollEnterpriseAccessRequest({
+    required String requestId,
+    required String requestSecret,
+    required String installationId,
+    required String expectedFingerprint,
+    required String expiresAt,
+    required Duration pollInterval,
+    void Function(String message)? onProgress,
+  }) async {
+    final deadline = _parseTimestamp(expiresAt, 'access_request.expires_at');
+    final statusPath =
+        '/api/v1/licenses/access-requests/' +
+        Uri.encodeComponent(requestId) +
+        '/status';
+    while (true) {
+      final response = await _transport.post(
+        statusPath,
+        {'request_secret': requestSecret},
+      );
+      final status = _stringValue(response['status']);
+      if (status == 'approved') {
+        await store.delete(_pendingEnterpriseRequestKey);
+        onProgress?.call('Equipo autorizado. Verificando licencia empresarial.');
+        return _completeEnterpriseActivation(
+          response,
+          expectedInstallationId: installationId,
+          expectedFingerprint: expectedFingerprint,
+        );
+      }
+      if (status == 'rejected') {
+        await store.delete(_pendingEnterpriseRequestKey);
+        throw const LicenseClientException(
+          'ACCESS_REQUEST_REJECTED',
+          'El dispositivo principal rechazó esta solicitud de acceso.',
+        );
+      }
+      if (status == 'expired' || !_utcNow().isBefore(deadline)) {
+        await store.delete(_pendingEnterpriseRequestKey);
+        throw const LicenseClientException(
+          'ACCESS_REQUEST_EXPIRED',
+          'La solicitud venció. Pide al principal que vuelva a autorizar este equipo.',
+        );
+      }
+      onProgress?.call(
+        'Solicitud pendiente. Esperando autorización del equipo principal.',
+      );
+      await Future<void>.delayed(pollInterval);
+    }
+  }
+
+  Future<LicenseCheckResult> activate({
     required String licenseId,
     required String activationCode,
     String? deviceLabel,
