@@ -319,6 +319,7 @@ class MultibranchLicenseService {
     required String publicKeyDerB64,
     required String keyId,
     required String expectedFingerprint,
+    required String expectedInstallationId,
   }) async {
     try {
       if (lease['algorithm'] != 'Ed25519' || lease['key_id'] != keyId) {
@@ -327,6 +328,7 @@ class MultibranchLicenseService {
       final payload = Map<String, dynamic>.from(lease['payload'] as Map);
       if (payload['product'] != 'eshokfix' ||
           payload['device_fingerprint'] != expectedFingerprint ||
+          payload['installation_id'] != expectedInstallationId ||
           payload['document_type'] != 'eshok_enterprise_device_lease') {
         return false;
       }
@@ -361,11 +363,20 @@ class MultibranchLicenseService {
       final publicKeyDerB64 = value['publicKeyDerB64'].toString();
       final keyId = value['keyId'].toString();
       final fingerprint = value['deviceFingerprint'].toString();
+      final installationId = (value['installationId'] as String?) ??
+          await _installationId();
+      final identity = await AndroidDeviceIdentity.getOrCreate();
+      if (fingerprint != identity.fingerprint) {
+        // Old random identifiers cannot be reused as cryptographic identity.
+        await _storage.delete(key: _stateKey);
+        return null;
+      }
       final signatureValid = await verifyLease(
         lease: lease,
         publicKeyDerB64: publicKeyDerB64,
         keyId: keyId,
         expectedFingerprint: fingerprint,
+        expectedInstallationId: installationId,
       );
       if (!signatureValid) {
         // Do not retain tokens or server addresses issued by the retired
@@ -380,6 +391,7 @@ class MultibranchLicenseService {
         serverUrl: value['serverUrl'].toString(),
         activationToken: value['activationToken'].toString(),
         deviceFingerprint: fingerprint,
+        installationId: installationId,
         publicKeyDerB64: publicKeyDerB64,
         keyId: keyId,
         lease: lease,
@@ -401,6 +413,7 @@ class MultibranchLicenseService {
     required String serverUrl,
     required String activationToken,
     required String fingerprint,
+    required String installationId,
     required Map<String, dynamic> publicKey,
     required Map<String, dynamic> lease,
     required int checkIntervalDays,
@@ -412,6 +425,7 @@ class MultibranchLicenseService {
       publicKeyDerB64: keyDer,
       keyId: keyId,
       expectedFingerprint: fingerprint,
+      expectedInstallationId: installationId,
     );
     if (!valid) {
       throw const MultibranchLicenseException(
@@ -422,6 +436,7 @@ class MultibranchLicenseService {
       serverUrl: serverUrl,
       activationToken: activationToken,
       deviceFingerprint: fingerprint,
+      installationId: installationId,
       publicKeyDerB64: keyDer,
       keyId: keyId,
       lease: lease,
