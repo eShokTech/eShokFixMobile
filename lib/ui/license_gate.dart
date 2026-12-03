@@ -95,6 +95,10 @@ class _LicenseGateState extends State<LicenseGate> {
       });
       return;
     }
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(_approvalPinController.text.trim())) {
+      setState(() => _error = 'Configura un PIN de aprobación de seis dígitos.');
+      return;
+    }
     _serialController.value = TextEditingValue(
       text: serialNumber,
       selection: TextSelection.collapsed(offset: serialNumber.length),
@@ -102,6 +106,7 @@ class _LicenseGateState extends State<LicenseGate> {
     setState(() {
       _busy = true;
       _error = null;
+      _progressMessage = 'Vinculando identidad segura y activando el dispositivo principal…';
     });
     try {
       final licensing = MultibranchLicenseService.shared;
@@ -184,13 +189,28 @@ class _LicenseGateState extends State<LicenseGate> {
   void _handlePrimaryRequestEvent(Map<String, dynamic> event) {
     final rawRequests = event['requests'];
     if (rawRequests is! List) return;
+    final fresh = <Map<String, dynamic>>[];
     for (final raw in rawRequests.whereType<Map>()) {
       final request = Map<String, dynamic>.from(raw);
       final requestId = request['request_id']?.toString() ??
           request['id']?.toString() ??
           '';
       if (requestId.isEmpty || !_notifiedRequestIds.add(requestId)) continue;
-      unawaited(_reviewPrimaryRequest(requestId, request));
+      fresh.add(request);
+    }
+    if (fresh.isNotEmpty) unawaited(_reviewPrimaryRequests(fresh));
+  }
+
+  Future<void> _reviewPrimaryRequests(
+    List<Map<String, dynamic>> requests,
+  ) async {
+    for (final request in requests) {
+      if (!mounted) return;
+      final requestId = request['request_id']?.toString() ??
+          request['id']?.toString() ??
+          '';
+      if (requestId.isEmpty) continue;
+      await _reviewPrimaryRequest(requestId, request);
     }
   }
 
@@ -307,7 +327,7 @@ class _LicenseGateState extends State<LicenseGate> {
       if (!mounted) return;
       setState(() {
         _updateRelease = null;
-        _updateStatus = 'Conexión HTTPS guardada: $saved';
+        _updateStatus = 'Gateway de App Manager guardado: $saved';
       });
     } catch (error) {
       if (mounted) {
@@ -517,7 +537,7 @@ class _LicenseGateState extends State<LicenseGate> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _field(
-          'Conexión HTTPS de App Manager',
+          'Conexión del gateway App Manager',
           _serverController,
           hint: 'https://tu-pc.tailnet.ts.net o http://192.168.1.20:8788',
           keyboardType: TextInputType.url,
@@ -549,6 +569,9 @@ class _LicenseGateState extends State<LicenseGate> {
               : (selection) {
                   setState(() {
                     _joining = selection.first;
+                    _branchController.text = _joining
+                        ? 'Sucursal secundaria'
+                        : 'Sucursal principal';
                     _error = null;
                   });
                 },
