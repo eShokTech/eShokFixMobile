@@ -68,7 +68,10 @@ class AppUpdateService {
         'App Manager remoto debe usar HTTPS para consultar actualizaciones.',
       );
     }
-    return uri.replace(path: '', query: null, fragment: null);
+    final gatewayUri = uri.scheme == 'http' && (loopback || privateIpv4 || localName) && uri.port == 8787
+        ? uri.replace(port: 8788)
+        : uri;
+    return gatewayUri.replace(path: '', query: null, fragment: null);
   }
 
   static bool _isPrivateIpv4(String host) {
