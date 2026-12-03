@@ -511,6 +511,7 @@ class MultibranchLicenseService {
       signatureValid: true,
     );
     await _storage.write(key: _serverUrlKey, value: serverUrl);
+    await _storage.write(key: _installationIdKey, value: installationId);
     await _storage.write(key: _stateKey, value: jsonEncode(state.toJson()));
     await _storage.write(key: _branchRoleKey, value: state.branchRole);
     return state;
