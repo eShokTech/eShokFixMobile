@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../ui/theme.dart';
 import 'license_config.dart';
 import 'secure_license_store.dart';
+import 'app_update_panel.dart';
 
 typedef LicenseClientFactory = EnterpriseLicenseClient Function({
   required String baseUrl,
@@ -487,6 +488,9 @@ class _LicensePageState extends State<EShokLicensePage> {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          AppUpdatePanel(serverUrlLoader: () async =>
+              (await _store.read(eShokLicenseServerUrlStorageKey)) ?? _serverUrl),
           if (_result?.canUse == true && _result?.branchRole == 'primary') ...[
             const SizedBox(height: 12),
             _panel(
