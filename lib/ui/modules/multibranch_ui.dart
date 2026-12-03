@@ -299,49 +299,21 @@ class _MultibranchPageState extends State<MultibranchPage> {
 
   Future<void> _createBranchInvitation() async {
     if (_licenseState == null || _licenseState!.branchRole != 'primary') return;
-    final nameController = TextEditingController(text: 'Sucursal nueva');
-    final branchName = await showDialog<String>(
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Agregar sucursal'),
-        content: TextField(
-          controller: nameController,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Nombre de la sucursal',
-            hintText: 'Ej. Sucursal centro',
-          ),
+        title: const Text('Agregar un dispositivo secundario'),
+        content: const Text(
+          'En el teléfono nuevo, abre Activación empresarial, selecciona “Sucursal secundaria” e introduce la misma clave ESHK de la empresa y el nombre de la sucursal. La solicitud llegará al dispositivo principal para aprobarla con el PIN de administrador. Ya no se comparten códigos de invitación reutilizables.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
-          ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, nameController.text.trim()),
-            child: const Text('Crear invitación'),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Entendido'),
           ),
         ],
       ),
     );
-    nameController.dispose();
-    if (branchName == null || branchName.trim().length < 2 || !mounted) return;
-
-    await _run(() async {
-      final invitation = await MultibranchLicenseService.shared.createInvitation(
-        branchName: branchName,
-        expiresHours: 24,
-      );
-      if (!mounted) return;
-      setState(() {
-        _invitationCode = (
-          invitation['share_payload'] ?? invitation['invitation_code']
-        )?.toString();
-        _invitationExpiresAt = DateTime.tryParse(
-          invitation['expires_at']?.toString() ?? '',
-        )?.toLocal();
-      });
-    });
   }
 
   Future<void> _copyInvitation() async {
