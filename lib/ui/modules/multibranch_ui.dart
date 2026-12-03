@@ -316,6 +316,50 @@ class _MultibranchPageState extends State<MultibranchPage> {
     );
   }
 
+  Future<void> _configurePrimaryApprovalPin() async {
+    if (_licenseState?.branchRole != 'primary') return;
+    final controller = TextEditingController();
+    final pin = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('PIN para autorizar dispositivos'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          obscureText: true,
+          maxLength: 6,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: const InputDecoration(
+            labelText: 'Nuevo PIN de seis dígitos',
+            helperText: 'Este PIN solo se utiliza en el dispositivo principal para aprobar nuevas sucursales.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Guardar PIN'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (pin == null || !mounted) return;
+    await _run(() async {
+      final updated = await MultibranchLicenseService.shared
+          .configurePrimaryApprovalPin(pin);
+      if (!mounted) return;
+      setState(() => _licenseState = updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PIN de aprobación actualizado en App Manager.')),
+      );
+    });
+  }
+
   Future<void> _copyInvitation() async {
     final code = _invitationCode;
     if (code == null || code.isEmpty) return;
@@ -378,7 +422,13 @@ class _MultibranchPageState extends State<MultibranchPage> {
             FilledButton.icon(
               onPressed: _busy ? null : _createBranchInvitation,
               icon: const Icon(Icons.add_business_outlined),
-              label: const Text('Agregar sucursal'),
+              label: const Text('Agregar sucursal / dispositivo'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _configurePrimaryApprovalPin,
+              icon: const Icon(Icons.password_outlined),
+              label: const Text('Configurar o cambiar PIN de aprobación'),
             ),
           ],
           if (_invitationCode != null) ...[
