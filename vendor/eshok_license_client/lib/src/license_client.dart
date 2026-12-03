@@ -1155,6 +1155,139 @@ timestamp.',
   static DateTime _laterOf(DateTime first, DateTime second) {
     return first.isAfter(second) ? first : second;
   }
+  Future<Map<String, Object?>> enterpriseInfo() async {
+    final raw = await store.read(_stateKey);
+    if (raw == null || raw.isEmpty) return const <String, Object?>{};
+    final state = _decodeState(raw);
+    if (state['license_mode'] != 'enterprise') return const <String, Object?>{};
+    final response = _stringMap(state['enterprise_response']);
+    final lease = response == null ? null : _stringMap(response['lease']);
+    final payload = lease == null ? null : _stringMap(lease['payload']);
+    if (payload == null) return const <String, Object?>{};
+    return Map<String, Object?>.unmodifiable(payload);
+  }
+
+  Future<String> _primaryActivationToken() async {
+    final raw = await store.read(_stateKey);
+    if (raw == null || raw.isEmpty) {
+      throw const LicenseClientException(
+        'NOT_ACTIVATED',
+        'Este dispositivo no tiene una licencia empresarial.',
+      );
+    }
+    final state = _decodeState(raw);
+    if (state['license_mode'] != 'enterprise') {
+      throw const LicenseClientException(
+        'ENTERPRISE_LICENSE_REQUIRED',
+        'Se requiere una licencia empresarial de eShokFix.',
+      );
+    }
+    final artifacts = await _verifyEnterpriseCachedState(state);
+    if (artifacts.enterpriseLease?['branch_role'] != 'primary') {
+      throw const LicenseClientException(
+        'PRIMARY_DEVICE_REQUIRED',
+        'Solo el dispositivo principal puede revisar solicitudes.',
+      );
+    }
+    final token = _stringValue(state['activation_token']);
+    if (token == null) {
+      throw const LicenseClientException(
+        'INVALID_ENTERPRISE_LOCAL_STATE',
+        'Falta el token empresarial del dispositivo principal.',
+      );
+    }
+    return token;
+  }
+
+  Future<List<Map<String, Object?>>> pendingEnterpriseAccessRequests() async {
+    final token = await _primaryActivationToken();
+    final response = await _transport.post(
+      '/api/v1/licenses/access-requests/pending',
+      {'activation_token': token},
+    );
+    final requests = response['requests'];
+    if (requests is! List) {
+      throw const LicenseClientException(
+        'INVALID_ACCESS_REQUESTS_RESPONSE',
+        'App Manager devolvió una bandeja de solicitudes inválida.',
+      );
+    }
+    return requests
+        .map(_stringMap)
+        .whereType<Map<String, Object?>>()
+        .toList(growable: false);
+  }
+
+  Future<void> approveEnterpriseAccessRequest(
+    String requestId,
+    String approvalPin,
+  ) => _decideEnterpriseAccessRequest(
+        requestId,
+        approvalPin,
+        decision: 'approve',
+      );
+
+  Future<void> rejectEnterpriseAccessRequest(
+    String requestId,
+    String approvalPin,
+  ) => _decideEnterpriseAccessRequest(
+        requestId,
+        approvalPin,
+        decision: 'reject',
+      );
+
+  Future<void> _decideEnterpriseAccessRequest(
+    String requestId,
+    String approvalPin, {
+    required String decision,
+  }) async {
+    final pin = approvalPin.trim();
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(pin)) {
+      throw const LicenseClientException(
+        'INVALID_APPROVAL_PIN',
+        'El PIN de aprobación debe tener seis dígitos.',
+      );
+    }
+    if (decision != 'approve' && decision != 'reject') {
+      throw ArgumentError.value(decision, 'decision');
+    }
+    final token = await _primaryActivationToken();
+    await _transport.post(
+      '/api/v1/licenses/access-requests/' +
+          Uri.encodeComponent(requestId) +
+          '/$decision',
+      {'activation_token': token, 'approval_pin': pin},
+    );
+  }
+
+  Stream<List<Map<String, Object?>>> watchPrimaryAccessRequests() async* {
+    final token = await _primaryActivationToken();
+    final base = Uri.parse(baseUrl);
+    final uri = base.replace(
+      scheme: base.scheme == 'https' ? 'wss' : 'ws',
+      path: '/api/v1/live/primary',
+      query: null,
+      fragment: null,
+    );
+    final socket = await WebSocket.connect(uri.toString());
+    try {
+      socket.add(jsonEncode({'activation_token': token}));
+      await for (final event in socket) {
+        if (event is! String) continue;
+        final message = _stringMap(jsonDecode(event));
+        final requests = message?['requests'];
+        if (requests is! List) continue;
+        yield requests
+            .map(_stringMap)
+            .whereType<Map<String, Object?>>()
+            .toList(growable: false);
+      }
+    } finally {
+      await socket.close();
+    }
+  }
+
+
 }
 
 class _VerifiedArtifacts {
