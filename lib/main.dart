@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'data/local_store.dart';
 import 'data/auth_service.dart';
+import 'data/multibranch_transfer_service.dart';
 import 'ui/app.dart';
 import 'ui/auth_ui.dart';
 import 'ui/theme.dart';
+import 'ui/license_gate.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,7 +56,9 @@ class StoreGate extends StatelessWidget {
         if (!snapshot.hasData) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
-        return AuthGate(store: snapshot.data!);
+        return LicenseGate(
+          licensedBuilder: (_) => AuthGate(store: snapshot.data!),
+        );
       },
     );
   }
@@ -89,34 +93,66 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     try {
       final user = await _auth.restoreSession();
       final setup = user == null ? await _auth.needsInitialSetup() : false;
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         _user = user;
         widget.store.setAuthenticatedUser(user);
         _setupRequired = setup;
         _loading = false;
       });
+      }
     } catch (error) {
       if (mounted) setState(() { _error = error; _loading = false; });
     }
   }
 
+  bool _backgroundLogoutInProgress = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
+    if (state == AppLifecycleState.paused && _user != null &&
+        !_backgroundLogoutInProgress &&
+        !MultibranchTransferService.shared.keepAliveRequired) {
+      _backgroundLogoutInProgress = true;
+      _logout().whenComplete(() => _backgroundLogoutInProgress = false);
+      return;
+    }
     if (_isForeground && _user != null) {
-      _validateSessionOnResume();
+      if (MultibranchTransferService.shared.keepAliveRequired) {
+        _refreshSessionDuringTransfer();
+      } else {
+        _validateSessionOnResume();
+      }
     }
   }
 
   Future<void> _touchSession() async {
     if (_user == null) return;
-    if (!widget.store.registerActivity()) {
+    final transferActive = MultibranchTransferService.shared.keepAliveRequired;
+    if (!transferActive && !widget.store.registerActivity()) {
       await _auth.logout();
       if (mounted) setState(() => _user = null);
       return;
     }
+    if (transferActive) widget.store.setAuthenticatedUser(_user);
     try {
-      await _auth.touchSession();
+      if (transferActive) {
+        await _auth.touchSessionDuringActiveTransfer();
+      } else {
+        await _auth.touchSession();
+      }
+    } catch (_) {
+      if (!mounted) return;
+      widget.store.setAuthenticatedUser(null);
+      setState(() => _user = null);
+    }
+  }
+
+  Future<void> _refreshSessionDuringTransfer() async {
+    try {
+      await _auth.touchSessionDuringActiveTransfer();
+      widget.store.setAuthenticatedUser(_user);
     } catch (_) {
       if (!mounted) return;
       widget.store.setAuthenticatedUser(null);

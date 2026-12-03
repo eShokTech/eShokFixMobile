@@ -125,6 +125,18 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
 
     await db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
   }
+  Future<void> saveSettings(Map<String, String> values) async {
+    requirePermission('settings.manage');
+    await db.transaction((tx) async {
+      for (final entry in values.entries) {
+        await tx.insert(
+          'settings',
+          {'key': entry.key, 'value': entry.value},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
   Future<List<Map<String, Object?>>> whatsappEvents() {
     requirePermission('settings.read'); return db.rawQuery('''SELECT w.*, o.folio, c.name client_name FROM whatsapp_events w JOIN service_orders o ON o.id=w.order_id JOIN clients c ON c.id=o.client_id ORDER BY w.id DESC'''); }
   Future<Map<String, int>> demoDataCounts() async {

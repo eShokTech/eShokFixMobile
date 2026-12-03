@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
@@ -10,10 +14,16 @@ import 'package:printing/printing.dart';
 import '../data/local_store.dart';
 import '../data/auth_service.dart';
 import '../data/database_backup_service.dart';
+import '../data/app_update_service.dart';
+import '../data/multibranch_transfer_service.dart';
+import '../data/multibranch_license_service.dart';
+import '../data/license_key_formatter.dart';
 import 'package:flutter/services.dart';
 import '../domain/workflow.dart';
 import '../domain/financial_rules.dart';
 import '../domain/pricing_rules.dart';
+import '../domain/pos_checkout_rules.dart';
+import '../domain/pos_wholesale_rules.dart';
 import 'theme.dart';
 import 'brand_logo.dart';
 
@@ -25,6 +35,7 @@ part 'modules/admin_ui.dart';
 part 'modules/purchases_ui.dart';
 part 'modules/orders_part_ui.dart';
 part 'modules/search_notifications_ui.dart';
+part 'modules/multibranch_ui.dart';
 
 
 String _str(Object? v, [String fallback = '']) => v == null ? fallback : '$v';
@@ -41,6 +52,54 @@ String _day(Object? v) {
   catch (_) { return '$v'; }
 }
 
+Future<Map<String, String>> _ticketBusinessInfo(LocalStore store) async {
+  final values = await Future.wait<String>([
+    store.setting('shop_name', fallback: 'eShokFix'),
+    store.setting('business.phone'),
+    store.setting('business.whatsapp'),
+    store.setting('business.facebook'),
+    store.setting('business.address'),
+  ]);
+  return {
+    'name': values[0].trim().isEmpty ? 'eShokFix' : values[0].trim(),
+    'phone': values[1].trim(),
+    'whatsapp': values[2].trim(),
+    'facebook': values[3].trim(),
+    'address': values[4].trim(),
+  };
+}
+
+List<pw.Widget> _ticketBusinessHeader(Map<String, String> business) => [
+  pw.Center(
+    child: pw.Text(
+      business['name'] ?? 'eShokFix',
+      textAlign: pw.TextAlign.center,
+      style: const pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
+    ),
+  ),
+  if ((business['address'] ?? '').isNotEmpty)
+    pw.Center(
+      child: pw.Text(
+        business['address']!,
+        textAlign: pw.TextAlign.center,
+        style: const pw.TextStyle(fontSize: 8),
+      ),
+    ),
+  if ((business['phone'] ?? '').isNotEmpty)
+    pw.Center(
+      child: pw.Text('Tel: ${business['phone']}', style: const pw.TextStyle(fontSize: 8)),
+    ),
+  if ((business['whatsapp'] ?? '').isNotEmpty)
+    pw.Center(
+      child: pw.Text('WhatsApp: ${business['whatsapp']}', style: const pw.TextStyle(fontSize: 8)),
+    ),
+  if ((business['facebook'] ?? '').isNotEmpty)
+    pw.Center(
+      child: pw.Text('Facebook: ${business['facebook']}', textAlign: pw.TextAlign.center,
+        style: const pw.TextStyle(fontSize: 8)),
+    ),
+];
+
 class EShokFixShell extends StatefulWidget {
   const EShokFixShell({super.key, required this.store, required this.authUser, required this.onLogout});
   final LocalStore store;
@@ -51,13 +110,85 @@ class EShokFixShell extends StatefulWidget {
 }
 
 class _EShokFixShellState extends State<EShokFixShell> {
+  static const Set<String> _mainViews = {
+    'inicio', 'ordenes', 'clientes', 'caja', 'pos', 'mas',
+  };
+
   String _view = 'inicio';
+  final List<String> _viewHistory = <String>[];
+  final TextEditingController _globalSearchController = TextEditingController();
+  String _globalSearchQuery = '';
   late Future<int> _notificationCountFuture;
 
   @override
   void initState() {
     super.initState();
     _notificationCountFuture = _loadNotificationCount();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkForNewVersionAfterLogin();
+    });
+  }
+
+  Future<void> _checkForNewVersionAfterLogin() async {
+    try {
+      final service = AppUpdateService();
+      final installedVersionCode = await service.installedVersionCode();
+      final release = await service.latestRelease();
+      if (release.versionCode <= installedVersionCode) return;
+
+      const storageKey = 'eshokfix.update.last_notified_version_code';
+      const secureStorage = FlutterSecureStorage();
+      final notifiedVersion = await secureStorage.read(key: storageKey);
+      if (notifiedVersion == release.versionCode.toString()) return;
+
+      // Mark this version before showing the dialog so it is announced once
+      // per release, even when the user dismisses the message.
+      await secureStorage.write(
+        key: storageKey,
+        value: release.versionCode.toString(),
+      );
+      if (!mounted) return;
+
+      final openUpdate = await showDialog<bool>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(Icons.system_update_alt, color: eShokPurple, size: 34),
+          title: const Text('Nueva actualización disponible'),
+          content: Text(
+            'eShokFix ${release.version} ya está disponible. '
+            'Puedes revisar e instalar la actualización sin borrar los datos locales.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Después'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              icon: const Icon(Icons.download_outlined),
+              label: const Text('Ver actualización'),
+            ),
+          ],
+        ),
+      );
+
+      if (openUpdate == true && mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('Actualizar eShokFix')),
+              body: PageFrame(
+                child: AppUpdatePage(initialRelease: release),
+              ),
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      // Update checks are best-effort. Offline access and sign-in must not
+      // be blocked when GitHub is unavailable.
+    }
   }
 
   Future<int> _loadNotificationCount() async {
@@ -73,25 +204,46 @@ class _EShokFixShellState extends State<EShokFixShell> {
     if (!mounted) return;
     setState(() => _notificationCountFuture = _loadNotificationCount());
   }
+
+  void _onGlobalSearchChanged(String value) {
+    if (!_canOpen('busqueda')) {
+      _open('busqueda');
+      return;
+    }
+    setState(() {
+      _globalSearchQuery = value;
+      _view = 'busqueda';
+    });
+  }
+
+  @override
+  void dispose() {
+    _globalSearchController.dispose();
+    super.dispose();
+  }
   bool _canOpen(String view) {
     final permission = switch (view) {
       'inicio' => 'dashboard.view',
       'ordenes' => 'orders.view',
       'clientes' => 'clients.view',
       'inventario' => 'inventory.view',
-      'pos' => 'sales.view',
-      'caja' => 'cash.view',
+      'pos' || 'caja' => 'sales.view',
+      'cortes' => 'cash.view',
       'compras' => 'purchases.view',
       'garantias' => 'warranties.view',
       'reportes' => 'reports.view',
       'usuarios' => 'users.manage',
       'configuracion' => 'settings.view',
-      'whatsapp' || 'licencias' => 'settings.read',
+      'whatsapp' || 'licencias' || 'politica' => 'settings.read',
+      'multisucursal' => 'settings.manage',
       'busqueda' || 'notificaciones' => 'dashboard.view',
       _ => 'dashboard.view',
     };
     return AuthService.can(widget.authUser.role, permission);
   }
+
+  bool get _canGoBack =>
+      _viewHistory.isNotEmpty || !_mainViews.contains(_view);
 
   void _open(String view) {
     if (!_canOpen(view)) {
@@ -100,20 +252,33 @@ class _EShokFixShellState extends State<EShokFixShell> {
       );
       return;
     }
-    setState(() => _view = view);
+    if (_view == view) return;
+
+    setState(() {
+      if (_mainViews.contains(view)) {
+        _viewHistory.clear();
+      } else {
+        _viewHistory.add(_view);
+      }
+      _view = view;
+    });
   }
+
+  void _goBack() {
+    if (!_canGoBack || !mounted) return;
+    setState(() {
+      if (_viewHistory.isNotEmpty) {
+        _view = _viewHistory.removeLast();
+      } else {
+        _view = 'mas';
+      }
+    });
+  }
+
   int get _selectedNav => switch (_view) {
-    'inicio' => 0, 'ordenes' => 1, 'clientes' => 2, 'caja' => 3, _ => 4,
+    'inicio' => 0, 'ordenes' => 1, 'clientes' => 2, 'caja' || 'pos' => 3, _ => 4,
   };
-  String get _title => switch (_view) {
-    'inicio' => 'Inicio', 'ordenes' => 'Órdenes de servicio', 'clientes' => 'Clientes',
-    'inventario' => 'Inventario', 'mas' => 'Más módulos', 'pos' => 'Punto de venta',
-    'caja' => 'Caja y cortes', 'garantias' => 'Garantías', 'reportes' => 'Reportes',
-    'usuarios' => 'Usuarios y permisos', 'configuracion' => 'Configuración',
-    'whatsapp' => 'Eventos WhatsApp', 'licencias' => 'Licenciamiento', 'compras' => 'Compras y proveedores',
-    'busqueda' => 'Búsqueda global', 'notificaciones' => 'Notificaciones',
-    _ => 'eShokFix',
-  };
+
 
   @override
   Widget build(BuildContext context) {
@@ -122,16 +287,18 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'ordenes' => OrdersPage(store: widget.store),
       'clientes' => ClientsPage(store: widget.store),
       'inventario' => InventoryPage(store: widget.store),
-      'pos' => SalesPage(store: widget.store),
-      'caja' => CashPage(store: widget.store, open: _open),
+      'pos' || 'caja' => SalesPage(store: widget.store),
+      'cortes' => CashPage(store: widget.store),
       'garantias' => WarrantiesPage(store: widget.store),
       'reportes' => ReportsPage(store: widget.store),
       'usuarios' => UsersPage(store: widget.store, currentUser: widget.authUser),
       'configuracion' => SettingsPage(store: widget.store, open: _open),
       'whatsapp' => WhatsAppEventsPage(store: widget.store),
       'licencias' => const LicensePage(),
+      'politica' => const CommunicationPolicyPage(),
+      'multisucursal' => MultibranchPage(store: widget.store, currentUser: widget.authUser, onLogout: widget.onLogout),
       'compras' => PurchasesPage(store: widget.store),
-      'busqueda' => GlobalSearchPage(store: widget.store, open: _open),
+      'busqueda' => GlobalSearchPage(key: ValueKey(_globalSearchQuery), store: widget.store, open: _open, query: _globalSearchQuery),
       'notificaciones' => NotificationsPage(
         store: widget.store,
         open: _open,
@@ -139,18 +306,102 @@ class _EShokFixShellState extends State<EShokFixShell> {
       ),
       _ => MorePage(open: _open, role: widget.authUser.role),
     };
-    return Scaffold(
+    return PopScope<Object?>(
+      canPop: !_canGoBack,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _goBack();
+      },
+      child: Scaffold(
       appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_title),
-          const Text('eShokFix  ·  OPERACIÓN DEL TALLER', style: TextStyle(fontSize: 9, letterSpacing: 1.25, color: Color(0xFF8C819A), fontWeight: FontWeight.w700)),
-        ]),
-        actions: [
-          IconButton(
-            tooltip: 'Búsqueda global',
-            onPressed: () => _open('busqueda'),
-            icon: const Icon(Icons.search, color: eShokPurple),
+        leadingWidth: 52,
+        leading: _canGoBack
+            ? IconButton(
+                tooltip: 'Regresar',
+                onPressed: _goBack,
+                icon: const Icon(Icons.arrow_back),
+              )
+            : Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: PopupMenuButton<String>(
+                  tooltip: 'Cuenta de usuario',
+                  onSelected: (value) {
+                    if (value == 'switch' || value == 'logout') widget.onLogout();
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem<String>(
+                      enabled: false,
+                      child: Text(widget.authUser.displayName,
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem<String>(
+                      value: 'switch',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.switch_account),
+                        title: Text('Cambiar de usuario'),
+                      ),
+                    ),
+                    const PopupMenuItem<String>(
+                      value: 'logout',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.logout),
+                        title: Text('Cerrar sesión'),
+                      ),
+                    ),
+                  ],
+                  child: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: eShokPurpleLight.withValues(alpha: .35),
+                    child: const Icon(Icons.person_outline, color: eShokPurple, size: 22),
+                  ),
+                ),
+              ),
+        titleSpacing: 6,
+        title: SizedBox(
+          height: 42,
+          child: TextField(
+            controller: _globalSearchController,
+            textInputAction: TextInputAction.search,
+            onTap: () {
+              if (_view != 'busqueda') _open('busqueda');
+            },
+            onChanged: _onGlobalSearchChanged,
+            onSubmitted: (_) => _open('busqueda'),
+            decoration: InputDecoration(
+              hintText: 'Buscar en el taller',
+              prefixIcon: const Icon(Icons.search, size: 20),
+              suffixIcon: _globalSearchController.text.isEmpty ? null : IconButton(
+                tooltip: 'Limpiar búsqueda',
+                onPressed: () {
+                  _globalSearchController.clear();
+                  _onGlobalSearchChanged('');
+                },
+                icon: const Icon(Icons.close, size: 18),
+              ),
+              filled: true,
+              fillColor: Colors.white,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: const BorderSide(color: eShokBorder),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: const BorderSide(color: eShokBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: const BorderSide(color: eShokPurple, width: 1.5),
+              ),
+            ),
           ),
+        ),
+        actions: [
           FutureBuilder<int>(
             future: _notificationCountFuture,
             builder: (context, snapshot) {
@@ -166,16 +417,6 @@ class _EShokFixShellState extends State<EShokFixShell> {
               );
             },
           ),
-          IconButton(
-            tooltip: 'Modo local sin servidor conectado',
-            onPressed: () => _showInfo(context, 'Modo local', 'Los datos y operaciones de esta beta se guardan en el teléfono. La conexión con el futuro servidor propio y el licenciamiento todavía no están implementados.'),
-            icon: const Icon(Icons.cloud_off_outlined, color: eShokPurple),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Center(child: Text(widget.authUser.displayName, style: const TextStyle(fontSize: 10, color: Color(0xFF746A80)))),
-          ),
-          IconButton(tooltip: 'Cerrar sesión', onPressed: widget.onLogout, icon: const Icon(Icons.logout, color: eShokPurple)),
           const SizedBox(width: 6),
         ],
       ),
@@ -193,15 +434,9 @@ class _EShokFixShellState extends State<EShokFixShell> {
           NavigationDestination(icon: Icon(Icons.apps_outlined), selectedIcon: Icon(Icons.apps), label: 'Más'),
         ],
       ),
+      ),
     );
   }
-}
-
-void _showInfo(BuildContext context, String title, String message) {
-  showDialog<void>(context: context, builder: (ctx) => AlertDialog(
-    title: Text(title), content: Text(message),
-    actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Entendido'))],
-  ));
 }
 
 class PageFrame extends StatelessWidget {
@@ -223,7 +458,7 @@ class SectionHeading extends StatelessWidget {
       Text(title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: eShokInk)),
       if (subtitle != null) ...[const SizedBox(height: 3), Text(subtitle!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Color(0xFF82788E)))],
     ])),
-    if (trailing != null) trailing!,
+    ?trailing,
   ]);
 }
 
@@ -318,10 +553,6 @@ class _DashboardPageState extends State<DashboardPage> {
           if (recent.isEmpty) const EmptyState(title: 'Aún no hay órdenes', message: 'Registra tu primer equipo para comenzar.'),
           ...recent.map((o) => OrderListTile(order: o, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrderDetailPage(store: widget.store, orderId: o['id'] as int))))),
           const SizedBox(height: 12),
-          GlassCard(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.sync_problem_outlined, color: eShokPurple), const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Sincronización pendiente', style: TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 4), Text('${d['pending_local']} movimientos registrados localmente. La conexión con el servidor de PC aún no está activa.', style: const TextStyle(fontSize: 11, color: Color(0xFF81768D), height: 1.35))])),
-          ])),
         ],
       ));
     },
@@ -401,10 +632,8 @@ class MorePage extends StatelessWidget {
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
       children: [
-        if (AuthService.can(role, 'dashboard.view')) ...[
-          _moduleTile(context, 'Búsqueda global', 'Clientes, folios, equipos y productos', Icons.search, 'busqueda', open),
-          _moduleTile(context, 'Notificaciones', 'Pendientes y alertas del taller', Icons.notifications_outlined, 'notificaciones', open),
-        ],
+        if (AuthService.can(role, 'cash.view'))
+          _moduleTile(context, 'Cortes de caja', 'Movimientos, efectivo y arqueos', Icons.lock_clock_outlined, 'cortes', open),
         if (AuthService.can(role, 'inventory.view'))
           _moduleTile(context, 'Inventario', 'Productos y existencias', Icons.inventory_2_outlined, 'inventario', open),
         if (AuthService.can(role, 'purchases.view'))
@@ -413,6 +642,8 @@ class MorePage extends StatelessWidget {
           _moduleTile(context, 'Garantías', 'Vigencia y expedientes', Icons.verified_user_outlined, 'garantias', open),
         if (AuthService.can(role, 'reports.view'))
           _moduleTile(context, 'Reportes', 'Resumen del negocio', Icons.query_stats_outlined, 'reportes', open),
+        if (AuthService.can(role, 'settings.read'))
+          _moduleTile(context, 'Mi licencia', 'Clave, vigencia y recuperación', Icons.vpn_key_outlined, 'licencias', open),
         if (AuthService.can(role, 'settings.view'))
           _moduleTile(context, 'Configuración', 'Taller, usuarios y sistema', Icons.tune_outlined, 'configuracion', open),
       ],
@@ -424,8 +655,8 @@ class MorePage extends StatelessWidget {
       _statusLine(Icons.check_circle, 'Datos locales SQLite', 'Activo'),
       _statusLine(Icons.check_circle, 'Clientes, órdenes e inventario', 'Operativos'),
       _statusLine(Icons.check_circle, 'POS, caja, garantías y reportes', 'Operación local'),
-      _statusLine(Icons.pending_outlined, 'Servidor propio de sincronización', 'Pendiente'),
-      _statusLine(Icons.pending_outlined, 'Servidor de licencias', 'Pendiente'),
+      _statusLine(Icons.verified_user_outlined, 'Licencias empresariales', 'Administradas por App Manager'),
+      _statusLine(Icons.pending_outlined, 'Sincronización operativa multisucursal', 'En desarrollo'),
       _statusLine(Icons.pending_outlined, 'WhatsApp Cloud API', 'Pendiente de configuración'),
     ])),
   ]));

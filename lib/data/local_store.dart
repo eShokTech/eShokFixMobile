@@ -65,6 +65,15 @@ Future<void> _createAppNotificationsTable(DatabaseExecutor db) async {
   await db.execute('CREATE INDEX IF NOT EXISTS idx_app_notifications_active ON app_notifications(resolved_at, read_at, created_at)');
 }
 
+Future<void> _createPosDraftTicketsTable(DatabaseExecutor db) async {
+  await db.execute('''CREATE TABLE IF NOT EXISTS pos_draft_tickets(
+    id TEXT PRIMARY KEY,
+    payload_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )''');
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_pos_draft_tickets_updated ON pos_draft_tickets(updated_at DESC)');
+}
+
 Future<void> _createOrderRefundTable(DatabaseExecutor db) async {
   await db.execute('''CREATE TABLE IF NOT EXISTS order_refunds(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -229,7 +238,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, 'eshokfix_mobile_v1.db'),
-      version: 11,
+      version: 13,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -268,7 +277,7 @@ class LocalStore {
           method TEXT NOT NULL, reference TEXT DEFAULT '', notes TEXT DEFAULT '', created_at TEXT NOT NULL,
           FOREIGN KEY(order_id) REFERENCES service_orders(id))''');
         batch.execute('''CREATE TABLE inventory_items(
-          id INTEGER PRIMARY KEY AUTOINCREMENT, sku TEXT UNIQUE, name TEXT NOT NULL,
+          id INTEGER PRIMARY KEY AUTOINCREMENT, sku TEXT UNIQUE, barcode TEXT DEFAULT '', name TEXT NOT NULL,
           category TEXT DEFAULT 'General', stock REAL NOT NULL DEFAULT 0,
           min_stock REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0,
           price REAL NOT NULL DEFAULT 0, location TEXT DEFAULT '', updated_at TEXT NOT NULL,
@@ -342,6 +351,8 @@ class LocalStore {
         await _createOrderRefundTable(db);
         await _createAppNotificationsTable(db);
         await _createInventoryPriceHistoryTable(db);
+        await _createPosDraftTicketsTable(db);
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_inventory_barcode ON inventory_items(barcode)");
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -403,11 +414,43 @@ class LocalStore {
         if (oldVersion < 11) {
           await _createInventoryPriceHistoryTable(db);
         }
+        if (oldVersion < 12) {
+          await db.execute("ALTER TABLE inventory_items ADD COLUMN barcode TEXT DEFAULT ''");
+          await db.execute("CREATE INDEX IF NOT EXISTS idx_inventory_barcode ON inventory_items(barcode)");
+        }
+        if (oldVersion < 13) {
+          await _createPosDraftTicketsTable(db);
+        }
       },
     );
     _instance = LocalStore._(database);
     await _instance!._seedIfEmpty();
     return _instance!;
+  }
+
+  Future<List<Map<String, Object?>>> posDraftTickets() async {
+    requirePermission('sales.view');
+    return db.query('pos_draft_tickets', orderBy: 'updated_at DESC');
+  }
+
+  Future<Map<String, Object?>?> posDraftTicket(String id) async {
+    requirePermission('sales.view');
+    final rows = await db.query('pos_draft_tickets', where: 'id=?', whereArgs: [id], limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> savePosDraftTicket(String id, String payloadJson) async {
+    requirePermission('sales.manage');
+    await db.insert('pos_draft_tickets', {
+      'id': id,
+      'payload_json': payloadJson,
+      'updated_at': _now(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deletePosDraftTicket(String id) async {
+    requirePermission('sales.manage');
+    await db.delete('pos_draft_tickets', where: 'id=?', whereArgs: [id]);
   }
 
   Future<void> close() async {
@@ -446,7 +489,7 @@ class LocalStore {
       if (check != 'ok') throw StateError('La copia no pasó la verificación de integridad de SQLite.');
       final versionRows = await verification.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
-      if (version < 1 || version > 11) {
+      if (version < 1 || version > 13) {
         throw StateError('La versión de la copia ($version) no es compatible con esta app.');
       }
       final requiredTables = await verification.rawQuery('''
@@ -483,6 +526,135 @@ class LocalStore {
     } finally {
       if (await staged.exists()) await staged.delete();
     }
+  }
+
+  Future<void> importMultibranchDatabase(String sourcePath) async {
+    requirePermission('settings.manage');
+    final source = File(sourcePath);
+    if (!await source.exists() || await source.length() < 512) {
+      throw ArgumentError('No se encontró una base de datos recibida válida.');
+    }
+
+    final incoming = await openDatabase(
+      source.path,
+      readOnly: true,
+      singleInstance: false,
+    );
+    late final List<String> tables;
+    late final Map<String, List<String>> columnsByTable;
+    late final Map<String, Set<String>> parentsByTable;
+    try {
+      final versionRows = await incoming.rawQuery('PRAGMA user_version');
+      final version = (versionRows.first.values.first as num).toInt();
+      if (version != 13) {
+        throw StateError('La versión de la base recibida no coincide con esta aplicación.');
+      }
+      final integrity = await incoming.rawQuery('PRAGMA quick_check');
+      if (integrity.isEmpty ||
+          integrity.first.values.first.toString().toLowerCase() != 'ok') {
+        throw StateError('La base recibida no pasó la verificación SQLite.');
+      }
+
+      final sourceRows = await incoming.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      );
+      final currentRows = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      );
+      final sourceTables = sourceRows.map((row) => row['name'].toString()).toSet();
+      final currentTables = currentRows.map((row) => row['name'].toString()).toSet();
+      if (sourceTables.isEmpty ||
+          !sourceTables.containsAll({
+            'clients', 'service_orders', 'inventory_items', 'sales',
+            'settings', 'evidences', 'users', 'auth_sessions',
+          })) {
+        throw StateError('La copia no contiene todos los módulos necesarios.');
+      }
+      if (sourceTables.length != currentTables.length ||
+          !sourceTables.containsAll(currentTables)) {
+        throw StateError('Las tablas de la copia no corresponden al esquema de esta versión.');
+      }
+
+      tables = sourceTables.toList()..sort();
+      columnsByTable = {};
+      parentsByTable = {};
+      for (final table in tables) {
+        if (!RegExp(r'^[A-Za-z0-9_]+$').hasMatch(table)) {
+          throw StateError('La copia contiene un nombre de tabla no permitido.');
+        }
+        final incomingInfo = await incoming.rawQuery('PRAGMA table_info("$table")');
+        final currentInfo = await db.rawQuery('PRAGMA table_info("$table")');
+        final incomingColumns = incomingInfo.map((row) => row['name'].toString()).toList();
+        final currentColumns = currentInfo.map((row) => row['name'].toString()).toList();
+        if (incomingColumns.length != currentColumns.length ||
+            !incomingColumns.toSet().containsAll(currentColumns)) {
+          throw StateError('La estructura de la tabla $table es incompatible.');
+        }
+        if (incomingColumns.any((column) =>
+            !RegExp(r'^[A-Za-z0-9_]+$').hasMatch(column))) {
+          throw StateError('La copia contiene una columna no permitida.');
+        }
+        columnsByTable[table] = incomingColumns;
+        final foreignKeys = await incoming.rawQuery('PRAGMA foreign_key_list("$table")');
+        parentsByTable[table] = foreignKeys
+            .map((row) => row['table'].toString())
+            .where(sourceTables.contains)
+            .toSet();
+      }
+
+      final activeAdmins = Sqflite.firstIntValue(await incoming.rawQuery(
+        "SELECT COUNT(*) FROM users WHERE UPPER(role)='ADMIN' AND active=1",
+      )) ?? 0;
+      if (activeAdmins < 1) {
+        throw StateError('La copia no contiene una cuenta administradora activa.');
+      }
+    } finally {
+      await incoming.close();
+    }
+
+    final ordered = <String>[];
+    final visited = <String>{};
+    final visiting = <String>{};
+    void visit(String table) {
+      if (visited.contains(table) || visiting.contains(table)) return;
+      visiting.add(table);
+      for (final parent in parentsByTable[table] ?? const <String>{}) {
+        visit(parent);
+      }
+      visiting.remove(table);
+      visited.add(table);
+      ordered.add(table);
+    }
+    for (final table in tables) {
+      visit(table);
+    }
+
+    await db.execute('ATTACH DATABASE ? AS incoming', [source.path]);
+    try {
+      await db.transaction((tx) async {
+        await tx.execute('PRAGMA defer_foreign_keys = ON');
+        for (final table in ordered.reversed) {
+          await tx.execute('DELETE FROM main."$table"');
+        }
+        for (final table in ordered) {
+          // Authentication sessions are bound to a physical installation.
+          if (table == 'auth_sessions') continue;
+          final columns = columnsByTable[table]!;
+          final quotedColumns = columns.map((column) => '"$column"').join(', ');
+          await tx.execute(
+            'INSERT INTO main."$table" ($quotedColumns) '
+            'SELECT $quotedColumns FROM incoming."$table"',
+          );
+        }
+        final violations = await tx.rawQuery('PRAGMA foreign_key_check');
+        if (violations.isNotEmpty) {
+          throw StateError('La copia contiene relaciones entre registros inválidas.');
+        }
+      });
+    } finally {
+      await db.execute('DETACH DATABASE incoming');
+    }
+    await db.rawQuery('PRAGMA optimize');
   }
 
   String _now() => DateTime.now().toIso8601String();

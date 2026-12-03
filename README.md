@@ -49,3 +49,17 @@ Los datos de demostración se incluyen para explorar operaciones locales. Retír
 ### Validación de la rama
 
 La verificación de esta etapa se ejecuta en GitHub Actions: resolución de dependencias, análisis estático, pruebas automatizadas y compilación de APK debug. La APK solo se considera lista para prueba cuando los cuatro pasos terminan correctamente.
+
+
+## Actualizaciones desde eShok App Manager
+
+El actualizador de Android ya no consulta directamente las publicaciones privadas de GitHub. Consulta el feed local de eShok App Manager en `127.0.0.1:8787`, que obtiene la publicación privada y sirve el APK sin entregar credenciales al teléfono.
+
+Requisitos para comprobar e instalar una actualización:
+
+1. App Manager debe estar actualizado y su servicio Windows iniciado.
+2. La PC debe tener configurado el token GitHub fine-grained de solo lectura para `eShokTech/eShokFixMobile`.
+3. Conecta el teléfono principal por USB, autoriza la depuración y ejecuta `INICIAR_ESHOK.bat` desde App Manager. El lanzador configura `adb reverse tcp:8787 tcp:8787`.
+4. Inicia sesión en eShokFix Mobile. La app comprobará si existe una versión más reciente y permitirá descargarla e instalarla sin borrar los datos locales.
+
+El actualizador valida tamaño y cabecera del APK antes de invocar el instalador nativo de Android. Las versiones deben conservar el mismo certificado de firma y el mismo identificador de paquete `com.eshokfix.mobile`. No desinstales la aplicación para actualizarla.
