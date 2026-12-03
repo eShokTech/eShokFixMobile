@@ -95,6 +95,8 @@ class MultibranchLicenseService {
   static const String _stateKey = 'eshokfix.multibranch.license.v1';
   static const String _installationIdKey =
       'eshokfix.multibranch.installation_id.v1';
+  static const String _legacyFingerprintKey =
+      'eshokfix.multibranch.installation_fingerprint.v1';
   static const String _serverUrlKey = 'eshokfix.multibranch.server_url.v1';
   static const String _customerKeyKey = 'eshokfix.multibranch.customer_license_key.v1';
   static const String _primaryBranchNameKey = 'eshokfix.multibranch.primary_branch_name.v1';
@@ -129,7 +131,16 @@ class MultibranchLicenseService {
 
   Future<String> _installationId() async {
     final existing = (await _storage.read(key: _installationIdKey))?.trim();
-    if (existing != null && _isUuidV4(existing)) return existing;
+    if (existing != null && existing.isNotEmpty && existing.length <= 128) {
+      return existing;
+    }
+    // Previous mobile builds used a random 64-character installation ID.
+    // Preserve that server identity during the ECDSA migration.
+    final legacy = (await _storage.read(key: _legacyFingerprintKey))?.trim();
+    if (legacy != null && RegExp(r'^[a-f0-9]{64}$').hasMatch(legacy)) {
+      await _storage.write(key: _installationIdKey, value: legacy);
+      return legacy;
+    }
     final random = Random.secure();
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -373,11 +384,56 @@ class MultibranchLicenseService {
       final publicKeyDerB64 = value['publicKeyDerB64'].toString();
       final keyId = value['keyId'].toString();
       final fingerprint = value['deviceFingerprint'].toString();
-      final installationId = (value['installationId'] as String?) ??
+      final storedInstallationId = (value['installationId'] as String?)?.trim();
+      final isLegacyIdentity = storedInstallationId == null ||
+          storedInstallationId.isEmpty;
+      final installationId = (storedInstallationId?.isNotEmpty == true
+              ? storedInstallationId
+              : fingerprint) ??
           await _installationId();
       final identity = await AndroidDeviceIdentity.getOrCreate();
       if (fingerprint != identity.fingerprint) {
-        // Old random identifiers cannot be reused as cryptographic identity.
+        if (isLegacyIdentity &&
+            RegExp(r'^[a-f0-9]{64}$').hasMatch(installationId)) {
+          try {
+            final baseUrl = _normalizeBaseUrl(value['serverUrl'].toString());
+            final activationToken = value['activationToken'].toString();
+            final serverKey = await _getPublicKey(baseUrl);
+            final proof = await _deviceProof(
+              baseUrl,
+              installationId,
+              'device_validation',
+            );
+            final migrated = await _request(
+              baseUrl,
+              'POST',
+              '/licenses/verify',
+              body: {
+                'activation_token': activationToken,
+                'installation_id': installationId,
+                ...proof,
+              },
+            );
+            final migratedLease = migrated['lease'];
+            if (migratedLease is Map) {
+              final newState = await _saveAndRestore(
+                serverUrl: baseUrl,
+                activationToken: activationToken,
+                fingerprint: identity.fingerprint,
+                installationId: installationId,
+                publicKey: serverKey,
+                lease: Map<String, dynamic>.from(migratedLease),
+                checkIntervalDays:
+                    (migrated['check_interval_days'] as num?)?.toInt() ?? 8,
+              );
+              await _storage.delete(key: _legacyFingerprintKey);
+              return newState;
+            }
+          } catch (_) {
+            // If server-side identity migration fails, retain the local data
+            // and require an explicit administrator-assisted recovery.
+          }
+        }
         await _storage.delete(key: _stateKey);
         return null;
       }
