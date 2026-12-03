@@ -64,6 +64,7 @@ class IoLicenseTransport implements LicenseTransport {
     Map<String, Object?> payload,
   ) async {
     final allowedRoute = path.startsWith('/api/v1/licenses/') ||
+        path == '/api/v1/device-identity/challenges' ||
         path == '/api/v1/licensing/challenge';
     if (!allowedRoute || path.contains('..')) {
       throw const LicenseClientException(
