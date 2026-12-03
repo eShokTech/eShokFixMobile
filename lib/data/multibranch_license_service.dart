@@ -104,6 +104,7 @@ class MultibranchLicenseService {
   static const String _pendingRequestSecretKey = 'eshokfix.multibranch.pending_request_secret.v1';
   static const String _pendingRequestLicenseKey = 'eshokfix.multibranch.pending_request_license.v1';
   static const String _pendingRequestInstallationKey = 'eshokfix.multibranch.pending_request_installation.v1';
+  static const String _pendingRequestServerKey = 'eshokfix.multibranch.pending_request_server.v1';
   static const String appManagerUrl = String.fromEnvironment(
     'ESHOK_APP_MANAGER_URL',
     defaultValue: '',
@@ -535,6 +536,7 @@ class MultibranchLicenseService {
     await _storage.delete(key: _pendingRequestSecretKey);
     await _storage.delete(key: _pendingRequestLicenseKey);
     await _storage.delete(key: _pendingRequestInstallationKey);
+    await _storage.delete(key: _pendingRequestServerKey);
   }
 
   Future<MultibranchLicenseState> requestSecondaryAccess({
@@ -555,12 +557,14 @@ class MultibranchLicenseService {
     var requestSecret = (await _storage.read(key: _pendingRequestSecretKey))?.trim();
     final pendingLicense = (await _storage.read(key: _pendingRequestLicenseKey))?.trim();
     final pendingInstallation = (await _storage.read(key: _pendingRequestInstallationKey))?.trim();
+    final pendingServer = (await _storage.read(key: _pendingRequestServerKey))?.trim();
     final canResume = requestId != null &&
         requestId.isNotEmpty &&
         requestSecret != null &&
         requestSecret.length >= 32 &&
         pendingLicense == normalizedLicenseKey &&
-        pendingInstallation == installationId;
+        pendingInstallation == installationId &&
+        pendingServer == baseUrl;
 
     if (!canResume) {
       await _clearPendingAccessRequest();
@@ -591,7 +595,10 @@ class MultibranchLicenseService {
       await _storage.write(key: _pendingRequestSecretKey, value: requestSecret);
       await _storage.write(key: _pendingRequestLicenseKey, value: normalizedLicenseKey);
       await _storage.write(key: _pendingRequestInstallationKey, value: installationId);
+      await _storage.write(key: _pendingRequestServerKey, value: baseUrl);
     }
+    final resolvedRequestId = requestId!;
+    final resolvedRequestSecret = requestSecret!;
     onProgress?.call(
       'Solicitud enviada. El dispositivo principal debe aprobar este teléfono.',
     );
@@ -601,8 +608,8 @@ class MultibranchLicenseService {
       final status = await _request(
         baseUrl,
         'POST',
-        '/licenses/access-requests/${Uri.encodeComponent(requestId)}/status',
-        body: {'request_secret': requestSecret},
+        '/licenses/access-requests/${Uri.encodeComponent(resolvedRequestId)}/status',
+        body: {'request_secret': resolvedRequestSecret},
       );
       final currentStatus = status['status']?.toString();
       if (currentStatus == 'pending') {
