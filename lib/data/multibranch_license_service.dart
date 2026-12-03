@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'device_identity.dart';
+
 class MultibranchLicenseException implements Exception {
   const MultibranchLicenseException(this.message, {this.statusCode, this.code});
 
@@ -22,6 +24,7 @@ class MultibranchLicenseState {
     required this.serverUrl,
     required this.activationToken,
     required this.deviceFingerprint,
+    required this.installationId,
     required this.publicKeyDerB64,
     required this.keyId,
     required this.lease,
@@ -34,6 +37,7 @@ class MultibranchLicenseState {
   final String serverUrl;
   final String activationToken;
   final String deviceFingerprint;
+  final String installationId;
   final String publicKeyDerB64;
   final String keyId;
   final Map<String, dynamic> lease;
@@ -49,7 +53,7 @@ class MultibranchLicenseState {
   String get branchName => payload['branch_name']?.toString() ?? 'Sucursal';
   String get branchRole => payload['branch_role']?.toString() ?? 'secondary';
   String get deviceId => payload['device_id']?.toString() ?? '';
-  String get organizationId => payload['organization_id']?.toString() ?? '';
+  String get organizationId => payload['organization_id']?.toString() ?? payload['license_id']?.toString() ?? '';
   int get branchLimit => (payload['branch_limit'] as num?)?.toInt() ?? 1;
   int get devicesPerBranch =>
       (payload['devices_per_branch'] as num?)?.toInt() ?? 1;
@@ -71,6 +75,7 @@ class MultibranchLicenseState {
         'serverUrl': serverUrl,
         'activationToken': activationToken,
         'deviceFingerprint': deviceFingerprint,
+        'installationId': installationId,
         'publicKeyDerB64': publicKeyDerB64,
         'keyId': keyId,
         'lease': lease,
@@ -88,8 +93,8 @@ class MultibranchLicenseService {
 
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static const String _stateKey = 'eshokfix.multibranch.license.v1';
-  static const String _fingerprintKey =
-      'eshokfix.multibranch.installation_fingerprint.v1';
+  static const String _installationIdKey =
+      'eshokfix.multibranch.installation_id.v1';
   static const String _serverUrlKey = 'eshokfix.multibranch.server_url.v1';
   static const String _customerKeyKey = 'eshokfix.multibranch.customer_license_key.v1';
   static const String _primaryBranchNameKey = 'eshokfix.multibranch.primary_branch_name.v1';
@@ -117,18 +122,60 @@ class MultibranchLicenseService {
   Future<String?> savedCustomerLicenseKey() =>
       _storage.read(key: _customerKeyKey);
 
-  Future<String> _deviceFingerprint() async {
-    final existing = await _storage.read(key: _fingerprintKey);
-    if (existing != null &&
-        RegExp(r'^[a-f0-9]{64}$').hasMatch(existing)) {
-      return existing;
-    }
+  Future<String> _installationId() async {
+    final existing = (await _storage.read(key: _installationIdKey))?.trim();
+    if (existing != null && _isUuidV4(existing)) return existing;
     final random = Random.secure();
-    final bytes = List<int>.generate(32, (_) => random.nextInt(256));
-    final fingerprint =
-        bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    await _storage.write(key: _fingerprintKey, value: fingerprint);
-    return fingerprint;
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final id = '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-'
+        '${hex.substring(20)}';
+    await _storage.write(key: _installationIdKey, value: id);
+    return id;
+  }
+
+  bool _isUuidV4(String value) => RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        caseSensitive: false,
+      ).hasMatch(value);
+
+  Future<Map<String, Object?>> _deviceProof(
+    String baseUrl,
+    String installationId,
+    String purpose,
+  ) async {
+    final identity = await AndroidDeviceIdentity.getOrCreate();
+    final challenge = await _request(
+      baseUrl,
+      'POST',
+      '/device-identity/challenges',
+      body: {
+        'installation_id': installationId,
+        'device_public_key': identity.publicKey,
+        'purpose': purpose,
+      },
+    );
+    final document = challenge['signing_document'];
+    final challengeId = challenge['challenge_id']?.toString();
+    if (document is! Map || challengeId == null || challengeId.isEmpty) {
+      throw const MultibranchLicenseException(
+        'App Manager no devolvió un desafío de identidad válido.',
+        code: 'INVALID_DEVICE_CHALLENGE',
+      );
+    }
+    final signingDocument = document.map(
+      (key, value) => MapEntry(key.toString(), value),
+    );
+    final signature = await AndroidDeviceIdentity.signDocument(signingDocument);
+    return {
+      'device_public_key': identity.publicKey,
+      'device_challenge_id': challengeId,
+      'device_signature': signature,
+      'device_metadata': identity.metadata,
+    };
   }
 
   String _normalizeBaseUrl(String input) {
