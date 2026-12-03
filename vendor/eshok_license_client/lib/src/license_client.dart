@@ -198,7 +198,7 @@ class LicenseClient {
   }
 
   /// Legacy UUID + activation-code flow retained for existing SDK integrations.
-  /// Activates the first device or creates a pending request for a secondary.
+  /// Activates the primary device or submits a pending request for a secondary.
   Future<LicenseCheckResult> activateEnterpriseWithLicenseKey({
     required String licenseKey,
     String? deviceLabel,
@@ -403,17 +403,8 @@ class LicenseClient {
     }
 
     final state = _decodeState(raw);
-    final installationId = await getOrCreateInstallationId();
-    if (state['license_mode'] == 'enterprise') {
-      if (state['installation_id'] != installationId) {
-        throw const LicenseClientException(
-          'INSTALLATION_MISMATCH',
-          'La autorización empresarial pertenece a otra instalación.',
-        );
-      }
-      return _validateEnterpriseOnline(state, installationId);
-    }
     final cached = await _verifyCachedState(state);
+    final installationId = await getOrCreateInstallationId();
     if (state['installation_id'] != installationId) {
       throw const LicenseClientException(
         'INSTALLATION_MISMATCH',
@@ -509,9 +500,6 @@ class LicenseClient {
   Future<_VerifiedArtifacts> _verifyCachedState(
     Map<String, Object?> state,
   ) async {
-    if (state['license_mode'] == 'enterprise') {
-      return _verifyEnterpriseCachedState(state);
-    }
     if (state['schema_version'] != 1) {
       throw const LicenseClientException(
         'UNSUPPORTED_LOCAL_STATE',
@@ -722,9 +710,7 @@ class LicenseClient {
     String encodedSignature,
   ) async {
     try {
-      var normalized = encodedSignature.replaceAll('-', '+').replaceAll('_', '/');
-      normalized += '=' * ((4 - normalized.length % 4) % 4);
-      final signatureBytes = base64.decode(normalized);
+      final signatureBytes = base64.decode(encodedSignature);
       if (signatureBytes.length != 64) return false;
       final publicKey = SimplePublicKey(
         _trustedPublicKeyBytes,
@@ -787,13 +773,6 @@ class LicenseClient {
       subject: artifacts.subject,
       permissions: artifacts.permissions,
       offlineValidUntil: artifacts.offlineValidUntil,
-      enterpriseRole: artifacts.enterpriseLease?['branch_role'] as String?,
-      branchId: artifacts.enterpriseLease?['branch_id'] as String?,
-      branchName: artifacts.enterpriseLease?['branch_name'] as String?,
-      deviceFingerprint: artifacts.enterpriseLease?['device_fingerprint'] as String?,
-      deviceLabel: artifacts.enterpriseLease?['device_label'] as String?,
-      devicesPerBranch: artifacts.enterpriseLease?['devices_per_branch'] as int?,
-      branchLimit: artifacts.enterpriseLease?['branch_limit'] as int?,
       message: message,
     );
   }
@@ -954,12 +933,12 @@ class _VerifiedArtifacts {
         : (rawLabel.length > 120 ? rawLabel.substring(0, 120) : rawLabel);
     final metadata = _stringMap(identity['metadata']) ?? <String, Object?>{};
 
-    final primaryChallenge = await _issueDeviceChallenge(
+    final challenge = await _issueDeviceChallenge(
       installationId: installationId,
       publicKey: publicKey,
       purpose: 'primary_activation',
     );
-    final primarySignature = await signer(primaryChallenge['signing_document']!);
+    final signature = await signer(challenge['signing_document']!);
     try {
       final response = await _transport.post(
         '/api/v1/licenses/activate-primary',
@@ -972,8 +951,8 @@ class _VerifiedArtifacts {
               ? 'Sucursal principal'
               : branchName.trim(),
           'device_public_key': publicKey,
-          'device_challenge_id': primaryChallenge['challenge_id'],
-          'device_signature': primarySignature,
+          'device_challenge_id': challenge['challenge_id'],
+          'device_signature': signature,
           'device_metadata': metadata,
           if (approvalPin != null && approvalPin.isNotEmpty)
             'approval_pin': approvalPin,
@@ -1201,7 +1180,7 @@ class _VerifiedArtifacts {
     }
     final now = _utcNow();
     _ensureServerClockIsPlausible(artifacts.serverValidatedAt, now);
-    final state = <String, Object?>{
+    await _saveState({
       'schema_version': 1,
       'license_mode': 'enterprise',
       'license_id': licenseId,
@@ -1214,267 +1193,11 @@ class _VerifiedArtifacts {
         now,
         artifacts.serverValidatedAt,
       ).toIso8601String(),
-    };
-    await _saveState(state);
+    });
     return _resultFromArtifacts(
       LicenseStatus.active,
       artifacts,
       message: 'El dispositivo y la licencia empresarial fueron verificados.',
-    );
-  }
-
-  Future<_VerifiedArtifacts> _verifyEnterpriseLease(
-    Map<String, Object?> response, {
-    required String expectedInstallationId,
-    required String expectedFingerprint,
-  }) async {
-    final responsePublicKey = _stringValue(response['public_key']);
-    final responseKeyId = _stringValue(response['key_id']);
-    final lease = _stringMap(response['lease']);
-    final leasePayload = lease == null ? null : _stringMap(lease['payload']);
-    final leaseSignature = lease == null ? null : _stringValue(lease['signature']);
-    if (responsePublicKey == null ||
-        responseKeyId == null ||
-        lease == null ||
-        leasePayload == null ||
-        leaseSignature == null ||
-        lease['algorithm'] != 'Ed25519') {
-      throw const LicenseClientException(
-        'INVALID_ENTERPRISE_LEASE',
-        'App Manager no devolvió un lease empresarial completo.',
-      );
-    }
-
-    List<int> responseKeyBytes;
-    try {
-      responseKeyBytes = base64.decode(responsePublicKey);
-    } on FormatException {
-      throw const LicenseClientException(
-        'INVALID_ENTERPRISE_PUBLIC_KEY',
-        'La clave pública del servidor no es válida.',
-      );
-    }
-    if (!_sameBytes(responseKeyBytes, _trustedPublicKeyBytes)) {
-      throw const LicenseClientException(
-        'UNTRUSTED_SIGNING_KEY',
-        'El lease no fue firmado por la autoridad oficial de eShok.',
-      );
-    }
-    final trustedKeyId = await _trustedKeyId();
-    if (responseKeyId != trustedKeyId || lease['key_id'] != trustedKeyId) {
-      throw const LicenseClientException(
-        'UNTRUSTED_SIGNING_KEY',
-        'El identificador de firma del lease no coincide con eShok.',
-      );
-    }
-    if (leasePayload['schema_version'] != 1 ||
-        leasePayload['document_type'] != 'eshok_enterprise_device_lease' ||
-        leasePayload['product'] != productCode ||
-        leasePayload['installation_id'] != expectedInstallationId ||
-        leasePayload['device_fingerprint'] != expectedFingerprint) {
-      throw const LicenseClientException(
-        'ENTERPRISE_DEVICE_MISMATCH',
-        'El lease no pertenece a este producto, instalación o identidad de dispositivo.',
-      );
-    }
-
-    final licenseId = _stringValue(leasePayload['license_id']);
-    final organizationName = _stringValue(leasePayload['organization_name']);
-    final branchId = _stringValue(leasePayload['branch_id']);
-    final branchName = _stringValue(leasePayload['branch_name']);
-    final branchRole = _stringValue(leasePayload['branch_role']);
-    final deviceId = _stringValue(leasePayload['device_id']);
-    final permissionsValue = leasePayload['permissions'];
-    final permissions = permissionsValue is List
-        ? permissionsValue.whereType<String>().toList(growable: false)
-        : <String>[];
-    if (licenseId == null ||
-        organizationName == null ||
-        branchId == null ||
-        branchName == null ||
-        (branchRole != 'primary' && branchRole != 'secondary') ||
-        deviceId == null ||
-        permissionsValue is! List ||
-        permissions.isEmpty ||
-        permissions.length != permissionsValue.length ||
-        !permissions.toSet().containsAll(requiredPermissions)) {
-      throw const LicenseClientException(
-        'INVALID_ENTERPRISE_LEASE',
-        'El lease empresarial contiene campos incompletos o permisos insuficientes.',
-      );
-    }
-
-    final issuedAt = _parseTimestamp(leasePayload['issued_at'], 'lease.issued_at');
-    final leaseExpiresAt = _parseTimestamp(
-      leasePayload['expires_at'],
-      'lease.expires_at',
-    );
-    final licenseNotBefore = leasePayload['license_not_before'] == null
-        ? issuedAt
-        : _parseTimestamp(
-            leasePayload['license_not_before'],
-            'lease.license_not_before',
-          );
-    final licenseExpiresAt = leasePayload['license_expires_at'] == null
-        ? null
-        : _parseTimestamp(
-            leasePayload['license_expires_at'],
-            'lease.license_expires_at',
-          );
-    final offlineGraceDays = leasePayload['offline_grace_days'];
-    final checkInterval = leasePayload['check_interval_days'];
-    if (!leaseExpiresAt.isAfter(issuedAt) ||
-        (licenseExpiresAt != null &&
-            !licenseExpiresAt.isAfter(licenseNotBefore)) ||
-        offlineGraceDays is! int ||
-        offlineGraceDays < 0 ||
-        offlineGraceDays > 30 ||
-        checkInterval is! int ||
-        checkInterval < 1 ||
-        checkInterval > 30 ||
-        (licenseExpiresAt != null && leaseExpiresAt.isAfter(licenseExpiresAt))) {
-      throw const LicenseClientException(
-        'INVALID_ENTERPRISE_LEASE_DATES',
-        'El lease empresarial contiene fechas o límites de vigencia inválidos.',
-      );
-    }
-    if (!await _verifySignature(leasePayload, leaseSignature)) {
-      throw const LicenseClientException(
-        'INVALID_ENTERPRISE_SIGNATURE',
-        'La firma del lease empresarial no es válida.',
-      );
-    }
-
-    final licenseDocument = <String, Object?>{
-      'schema_version': 1,
-      'key_id': trustedKeyId,
-      'license_id': licenseId,
-      'product_code': productCode,
-      'subject': organizationName,
-      'issued_at': issuedAt.toIso8601String(),
-      'not_before': licenseNotBefore.toIso8601String(),
-      'expires_at': licenseExpiresAt?.toIso8601String(),
-      'offline_grace_days': offlineGraceDays,
-      'permissions': permissions,
-      'max_activations': 100,
-    };
-    final receipt = <String, Object?>{
-      'schema_version': 1,
-      'document_type': 'eshok_enterprise_device_lease_receipt',
-      'key_id': trustedKeyId,
-      'license_id': licenseId,
-      'activation_id': deviceId,
-      'installation_id': expectedInstallationId,
-      'validated_at': issuedAt.toIso8601String(),
-      'offline_valid_until': leaseExpiresAt.toIso8601String(),
-    };
-    return _VerifiedArtifacts(
-      licenseDocument: licenseDocument,
-      licenseSignature: leaseSignature,
-      receipt: receipt,
-      receiptSignature: leaseSignature,
-      serverValidatedAt: issuedAt,
-      offlineValidUntil: leaseExpiresAt,
-      permissions: permissions,
-      subject: organizationName,
-      enterpriseLease: leasePayload,
-    );
-  }
-
-  Future<_VerifiedArtifacts> _verifyEnterpriseCachedState(
-    Map<String, Object?> state,
-  ) async {
-    final installationId = _stringValue(state['installation_id']);
-    final fingerprint = _stringValue(state['device_fingerprint']);
-    final response = _stringMap(state['enterprise_response']);
-    if (installationId == null || fingerprint == null || response == null) {
-      throw const LicenseClientException(
-        'INVALID_ENTERPRISE_LOCAL_STATE',
-        'La autorización empresarial local está incompleta.',
-      );
-    }
-    final identityProvider = deviceIdentityProvider;
-    if (identityProvider == null) {
-      throw const LicenseClientException(
-        'DEVICE_IDENTITY_UNAVAILABLE',
-        'No se puede verificar la identidad segura de este dispositivo.',
-      );
-    }
-    final identity = await identityProvider();
-    if (identity['device_fingerprint'] != fingerprint) {
-      throw const LicenseClientException(
-        'DEVICE_IDENTITY_MISMATCH',
-        'La identidad de Android Keystore no coincide con la autorización guardada.',
-      );
-    }
-    return _verifyEnterpriseLease(
-      response,
-      expectedInstallationId: installationId,
-      expectedFingerprint: fingerprint,
-    );
-  }
-
-  Future<LicenseCheckResult> _validateEnterpriseOnline(
-    Map<String, Object?> state,
-    String installationId,
-  ) async {
-    final activationToken = _stringValue(state['activation_token']);
-    final identityProvider = deviceIdentityProvider;
-    final signer = deviceDocumentSigner;
-    if (activationToken == null || identityProvider == null || signer == null) {
-      throw const LicenseClientException(
-        'INVALID_ENTERPRISE_LOCAL_STATE',
-        'No se puede renovar el lease empresarial de este equipo.',
-      );
-    }
-    final identity = await identityProvider();
-    final publicKey = _stringValue(identity['device_public_key']);
-    final fingerprint = _stringValue(identity['device_fingerprint']);
-    if (fingerprint == null ||
-        fingerprint != state['device_fingerprint'] ||
-        publicKey == null) {
-      throw const LicenseClientException(
-        'DEVICE_IDENTITY_MISMATCH',
-        'La identidad segura del equipo cambió desde su autorización.',
-      );
-    }
-    final challenge = await _issueDeviceChallenge(
-      installationId: installationId,
-      publicKey: publicKey,
-      purpose: 'device_validation',
-    );
-    final signature = await signer(challenge['signing_document']!);
-    final response = await _transport.post(
-      '/api/v1/licenses/verify',
-      {
-        'activation_token': activationToken,
-        'installation_id': installationId,
-        'device_public_key': publicKey,
-        'device_challenge_id': challenge['challenge_id'],
-        'device_signature': signature,
-        'device_metadata': identity['metadata'] ?? const <String, Object?>{},
-      },
-    );
-    final artifacts = await _verifyEnterpriseLease(
-      response,
-      expectedInstallationId: installationId,
-      expectedFingerprint: fingerprint,
-    );
-    final now = _utcNow();
-    _ensureServerClockIsPlausible(artifacts.serverValidatedAt, now);
-    state
-      ..['enterprise_response'] = response
-      ..['server_status'] = 'active'
-      ..['last_server_check_utc'] = artifacts.serverValidatedAt.toIso8601String()
-      ..['last_seen_utc'] = _laterOf(
-        now,
-        artifacts.serverValidatedAt,
-      ).toIso8601String();
-    await _saveState(state);
-    return _resultFromArtifacts(
-      LicenseStatus.active,
-      artifacts,
-      message: 'App Manager validó la identidad y renovó el lease empresarial.',
     );
   }
 
