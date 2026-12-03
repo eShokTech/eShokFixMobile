@@ -31,7 +31,7 @@ class _LicenseGateState extends State<LicenseGate> {
   final AppUpdateService _updateService = AppUpdateService();
   AppUpdateRelease? _updateRelease;
   String _updateStatus =
-      'Guarda la conexión HTTPS de App Manager para buscar actualizaciones.';
+      'Consulta directamente las publicaciones de GitHub. No depende de App Manager.';
   bool _updateBusy = false;
 
   bool _ready = false;
@@ -325,13 +325,14 @@ class _LicenseGateState extends State<LicenseGate> {
       final saved = await MultibranchLicenseService.shared
           .saveServerUrl(_serverController.text);
       if (!mounted) return;
-      setState(() {
-        _updateRelease = null;
-        _updateStatus = 'Gateway de App Manager guardado: $saved';
-      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Conexión de App Manager guardada: $saved')),
+      );
     } catch (error) {
       if (mounted) {
-        setState(() => _updateStatus = 'No se pudo guardar la conexión: $error');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo guardar la conexión: $error')),
+        );
       }
     }
   }
@@ -341,10 +342,9 @@ class _LicenseGateState extends State<LicenseGate> {
     setState(() {
       _updateBusy = true;
       _updateRelease = null;
-      _updateStatus = 'Conectando con eShok App Manager…';
+      _updateStatus = 'Consultando las publicaciones de GitHub…';
     });
     try {
-      await MultibranchLicenseService.shared.saveServerUrl(_serverController.text);
       final release = await _updateService.latestRelease();
       final installedVersion = await _updateService.installedVersionCode();
       if (!mounted) return;
@@ -369,7 +369,7 @@ class _LicenseGateState extends State<LicenseGate> {
     if (release == null || _updateBusy) return;
     setState(() {
       _updateBusy = true;
-      _updateStatus = 'Descargando ${release.version} desde App Manager…';
+      _updateStatus = 'Descargando ${release.version} desde GitHub…';
     });
     try {
       final apk = await _updateService.download(release);
@@ -435,7 +435,7 @@ class _LicenseGateState extends State<LicenseGate> {
             ),
             const SizedBox(height: 7),
             const Text(
-              'Puedes buscar e instalar una versión nueva incluso antes de activar la licencia.',
+              'La actualización se consulta directamente en GitHub y no requiere activar la licencia ni conectar App Manager.',
               style: TextStyle(
                 fontSize: 11,
                 height: 1.4,
