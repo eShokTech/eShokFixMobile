@@ -160,6 +160,146 @@ class _LicenseGateState extends State<LicenseGate> {
   }
 
 
+  void _startPrimaryRequestWatcher() {
+    if (!mounted || _license?.branchRole != 'primary') return;
+    _primaryRequestRetryTimer?.cancel();
+    _primaryRequestSubscription?.cancel();
+    _primaryRequestSubscription =
+        MultibranchLicenseService.shared.watchPrimaryRequests().listen(
+      _handlePrimaryRequestEvent,
+      onError: (_) => _schedulePrimaryRequestRetry(),
+      onDone: _schedulePrimaryRequestRetry,
+    );
+  }
+
+  void _schedulePrimaryRequestRetry() {
+    if (!mounted || _license?.branchRole != 'primary') return;
+    _primaryRequestRetryTimer?.cancel();
+    _primaryRequestRetryTimer = Timer(
+      const Duration(seconds: 15),
+      _startPrimaryRequestWatcher,
+    );
+  }
+
+  void _handlePrimaryRequestEvent(Map<String, dynamic> event) {
+    final rawRequests = event['requests'];
+    if (rawRequests is! List) return;
+    for (final raw in rawRequests.whereType<Map>()) {
+      final request = Map<String, dynamic>.from(raw);
+      final requestId = request['request_id']?.toString() ??
+          request['id']?.toString() ??
+          '';
+      if (requestId.isEmpty || !_notifiedRequestIds.add(requestId)) continue;
+      unawaited(_reviewPrimaryRequest(requestId, request));
+    }
+  }
+
+  Future<void> _reviewPrimaryRequest(
+    String requestId,
+    Map<String, dynamic> request,
+  ) async {
+    if (!mounted) return;
+    final pinController = TextEditingController();
+    final metadata = request['device_metadata'] is Map
+        ? Map<String, dynamic>.from(request['device_metadata'] as Map)
+        : <String, dynamic>{};
+    final deviceName = request['device_label']?.toString() ?? 'Nuevo dispositivo';
+    final branchName = request['branch_name']?.toString() ?? 'Sucursal propuesta';
+    final model = [
+      metadata['manufacturer']?.toString(),
+      metadata['model']?.toString(),
+    ].where((value) => value != null && value.isNotEmpty).join(' ');
+    final fingerprint = request['device_fingerprint']?.toString() ?? '';
+    try {
+      final approve = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Solicitud de nuevo dispositivo'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(deviceName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(branchName, style: const TextStyle(fontSize: 12)),
+                if (model.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(model, style: const TextStyle(fontSize: 11)),
+                ],
+                if (fingerprint.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    'Huella: ${fingerprint.substring(0, fingerprint.length > 20 ? 20 : fingerprint.length)}…',
+                    style: const TextStyle(fontSize: 10),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                TextField(
+                  controller: pinController,
+                  autofocus: true,
+                  obscureText: true,
+                  maxLength: 6,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'PIN de administrador',
+                    hintText: 'Seis dígitos',
+                  ),
+                ),
+                const Text(
+                  'Aprueba solo dispositivos que reconozcas. Esta decisión quedará registrada en App Manager.',
+                  style: TextStyle(fontSize: 10, color: Color(0xFF82788E)),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Rechazar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Aprobar dispositivo'),
+            ),
+          ],
+        ),
+      );
+      if (approve == null || !mounted) return;
+      if (!RegExp(r'^[0-9]{6}$').hasMatch(pinController.text.trim())) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('El PIN debe contener seis dígitos.')),
+        );
+        _notifiedRequestIds.remove(requestId);
+        return;
+      }
+      final licensing = MultibranchLicenseService.shared;
+      if (approve) {
+        await licensing.approveAccessRequest(requestId, pinController.text.trim());
+      } else {
+        await licensing.rejectAccessRequest(requestId, pinController.text.trim());
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(approve
+              ? 'Dispositivo autorizado correctamente.'
+              : 'Solicitud de dispositivo rechazada.'),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo procesar la solicitud: $error')),
+        );
+      }
+      _notifiedRequestIds.remove(requestId);
+    } finally {
+      pinController.dispose();
+    }
+  }
+
   Future<void> _saveConnection() async {
     try {
       final saved = await MultibranchLicenseService.shared
