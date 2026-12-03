@@ -514,88 +514,108 @@ class MultibranchLicenseService {
     await _storage.write(key: _branchRoleKey, value: 'primary');
     return state;
   }
-  Future<MultibranchLicenseState> recoverPrimary({
-    String? licenseKey,
-  }) async {
-    final current = await restore();
-    final savedRole = current?.branchRole ??
-        (await _storage.read(key: _branchRoleKey))?.toLowerCase();
-    if (savedRole == 'secondary') {
-      throw const MultibranchLicenseException(
-        'Este equipo pertenece a una sucursal secundaria. Para recuperar su acceso necesitas una nueva invitación desde el dispositivo principal.',
-      );
-    }
-    final storedKey = await savedCustomerLicenseKey();
-    final key = (licenseKey ?? '').trim().isNotEmpty
-        ? licenseKey!.trim()
-        : (storedKey ?? '').trim();
-    if (key.isEmpty) {
-      throw const MultibranchLicenseException(
-        'Escribe la clave comercial ESHK de esta empresa para recuperar el dispositivo principal.',
-      );
-    }
-    final branchName = current?.branchName ??
-        (await _storage.read(key: _primaryBranchNameKey)) ??
-        'Sucursal principal';
-    final deviceLabel = (await _storage.read(key: _deviceLabelKey)) ??
-        current?.payload['device_label']?.toString() ??
-        'Dispositivo principal';
-    final serverUrl = current?.serverUrl ?? await savedServerUrl();
-    return activatePrimary(
-      serverUrl: serverUrl,
-      serialNumber: key,
-      deviceLabel: deviceLabel,
-      branchName: branchName,
-      recoverExisting: true,
+  Future<MultibranchLicenseState> recoverPrimary({String? licenseKey}) async {
+    throw const MultibranchLicenseException(
+      'No es posible liberar el dispositivo principal desde el teléfono. Solicita la liberación al administrador de App Manager con el pago correspondiente.',
+      code: 'PRIMARY_DEVICE_RELEASE_REQUIRED',
     );
   }
 
-  Future<MultibranchLicenseState> joinBranch({
+  Future<MultibranchLicenseState> requestSecondaryAccess({
     required String serverUrl,
-    required String invitationCode,
+    required String licenseKey,
     required String deviceLabel,
+    required String branchName,
+    Duration pollInterval = const Duration(seconds: 3),
+    Duration requestTimeout = const Duration(minutes: 25),
+    void Function(String message)? onProgress,
   }) async {
-    var resolvedUrl = serverUrl;
-    var resolvedInvitation = invitationCode.trim();
-    const prefix = 'ESHOK-INVITE-1|';
-    if (resolvedInvitation.startsWith(prefix)) {
-      final parts = resolvedInvitation.split('|');
-      if (parts.length != 3 || parts[0] != 'ESHOK-INVITE-1') {
-        throw const MultibranchLicenseException(
-          'La invitación compartida está incompleta o dañada.',
-        );
-      }
-      resolvedUrl = parts[1];
-      resolvedInvitation = parts[2];
-    }
-    final baseUrl = _normalizeBaseUrl(resolvedUrl);
-    final key = await _getPublicKey(baseUrl);
-    final fingerprint = await _deviceFingerprint();
-    final result = await _request(
+    final baseUrl = _normalizeBaseUrl(serverUrl);
+    final serverKey = await _getPublicKey(baseUrl);
+    final installationId = await _installationId();
+    final identity = await AndroidDeviceIdentity.getOrCreate();
+    final proof = await _deviceProof(baseUrl, installationId, 'access_request');
+    final request = await _request(
       baseUrl,
       'POST',
-      '/licenses/join',
+      '/licenses/access-requests',
       body: {
-        'invitation_code': resolvedInvitation,
-        'installation_id': fingerprint,
+        'product_code': 'eshokfix',
+        'license_key': licenseKey.trim().toUpperCase(),
+        'installation_id': installationId,
         'device_label': deviceLabel.trim(),
+        'branch_name': branchName.trim(),
+        ...proof,
       },
     );
-    final lease = Map<String, dynamic>.from(result['lease'] as Map);
-    final token = result['activation_token']?.toString();
-    if (token == null || token.length < 32) {
+    final requestId = request['request_id']?.toString();
+    final requestSecret = request['request_secret']?.toString();
+    if (requestId == null || requestSecret == null || requestSecret.length < 32) {
       throw const MultibranchLicenseException(
-        'App Manager no devolvió un token de activación válido.',
+        'App Manager no devolvió los datos de seguimiento de la solicitud.',
+        code: 'INVALID_ACCESS_REQUEST_RESPONSE',
       );
     }
-    return _saveAndRestore(
-      serverUrl: baseUrl,
-      activationToken: token,
-      fingerprint: fingerprint,
-      publicKey: key,
-      lease: lease,
-      checkIntervalDays:
-          (result['check_interval_days'] as num?)?.toInt() ?? 8,
+    onProgress?.call(
+      'Solicitud enviada. El dispositivo principal debe aprobar este teléfono.',
+    );
+    final deadline = DateTime.now().add(requestTimeout);
+    while (DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(pollInterval);
+      final status = await _request(
+        baseUrl,
+        'POST',
+        '/licenses/access-requests/${Uri.encodeComponent(requestId)}/status',
+        body: {'request_secret': requestSecret},
+      );
+      final currentStatus = status['status']?.toString();
+      if (currentStatus == 'pending') {
+        onProgress?.call('Esperando aprobación del dispositivo principal…');
+        continue;
+      }
+      if (currentStatus == 'rejected' || currentStatus == 'expired') {
+        throw MultibranchLicenseException(
+          currentStatus == 'rejected'
+              ? 'El administrador rechazó la solicitud de este dispositivo.'
+              : 'La solicitud de acceso venció. Vuelve a enviarla.',
+          code: currentStatus == 'rejected'
+              ? 'ACCESS_REQUEST_REJECTED'
+              : 'ACCESS_REQUEST_EXPIRED',
+        );
+      }
+      if (currentStatus != 'approved') {
+        throw const MultibranchLicenseException(
+          'App Manager devolvió un estado de solicitud desconocido.',
+          code: 'INVALID_ACCESS_REQUEST_STATUS',
+        );
+      }
+      final token = status['activation_token']?.toString();
+      final rawLease = status['lease'];
+      if (token == null || token.length < 32 || rawLease is! Map) {
+        throw const MultibranchLicenseException(
+          'La aprobación no incluyó un lease empresarial válido.',
+          code: 'INVALID_ACCESS_APPROVAL',
+        );
+      }
+      onProgress?.call('Acceso aprobado. Verificando firma y guardando el lease…');
+      final state = await _saveAndRestore(
+        serverUrl: baseUrl,
+        activationToken: token,
+        fingerprint: identity.fingerprint,
+        installationId: installationId,
+        publicKey: serverKey,
+        lease: Map<String, dynamic>.from(rawLease),
+        checkIntervalDays:
+            (status['check_interval_days'] as num?)?.toInt() ?? 8,
+      );
+      await _storage.write(key: _customerKeyKey, value: licenseKey.trim());
+      await _storage.write(key: _deviceLabelKey, value: deviceLabel.trim());
+      await _storage.write(key: _branchRoleKey, value: state.branchRole);
+      return state;
+    }
+    throw const MultibranchLicenseException(
+      'La solicitud sigue pendiente. Abre eShokFix más tarde para consultar el acceso.',
+      code: 'ACCESS_REQUEST_PENDING',
     );
   }
 
