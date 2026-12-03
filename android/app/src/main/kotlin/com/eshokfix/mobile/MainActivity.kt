@@ -2,6 +2,7 @@ package com.eshokfix.mobile
 
 import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -18,6 +19,18 @@ class MainActivity : FlutterActivity() {
         } else {
             @Suppress("DEPRECATION")
             versionCode.toLong()
+        }
+    }
+
+    private fun PackageInfo.signerFingerprints(): Set<String> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            signingInfo?.apkContentsSigners
+                ?.map { it.toCharsString() }
+                ?.toSet()
+                ?: emptySet()
+        } else {
+            @Suppress("DEPRECATION")
+            signatures?.map { it.toCharsString() }?.toSet() ?: emptySet()
         }
     }
 
@@ -59,12 +72,23 @@ class MainActivity : FlutterActivity() {
                     require(apk.isFile && apk.length() > 1024L) {
                         "APK inexistente o incompleto."
                     }
-                    val candidate = packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+                    val signingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        PackageManager.GET_SIGNING_CERTIFICATES
+                    } else {
+                        @Suppress("DEPRECATION")
+                        PackageManager.GET_SIGNATURES
+                    }
+                    val candidate = packageManager.getPackageArchiveInfo(apk.absolutePath, signingFlags)
                         ?: throw IllegalArgumentException("Archivo APK inválido.")
                     require(candidate.packageName == packageName) {
                         "El APK no pertenece a eShokFix."
                     }
-                    val installed = packageManager.getPackageInfo(packageName, 0)
+                    val installed = packageManager.getPackageInfo(packageName, signingFlags)
+                    val candidateSigners = candidate.signerFingerprints()
+                    val installedSigners = installed.signerFingerprints()
+                    require(candidateSigners.isNotEmpty() && candidateSigners == installedSigners) {
+                        "El certificado de firma del APK no coincide con eShokFix instalado."
+                    }
                     require(candidate.compatVersionCode() > installed.compatVersionCode()) {
                         "La versión descargada no es más reciente."
                     }
@@ -73,7 +97,6 @@ class MainActivity : FlutterActivity() {
                             "Falta permiso de instalación."
                         }
                     }
-                    // Android Package Installer validates the signing certificate before update.
                     val contentUri = FileProvider.getUriForFile(
                         this,
                         "$packageName.fileprovider",
