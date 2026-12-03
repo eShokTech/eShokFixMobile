@@ -18,6 +18,13 @@ class LicenseCheckResult {
     this.subject,
     this.permissions = const [],
     this.offlineValidUntil,
+    this.enterpriseRole,
+    this.branchId,
+    this.branchName,
+    this.deviceFingerprint,
+    this.deviceLabel,
+    this.devicesPerBranch,
+    this.branchLimit,
     this.message,
   });
 
@@ -27,6 +34,13 @@ class LicenseCheckResult {
   final String? subject;
   final List<String> permissions;
   final DateTime? offlineValidUntil;
+  final String? enterpriseRole;
+  final String? branchId;
+  final String? branchName;
+  final String? deviceFingerprint;
+  final String? deviceLabel;
+  final int? devicesPerBranch;
+  final int? branchLimit;
   final String? message;
 
   bool get canUse => status == LicenseStatus.active;
