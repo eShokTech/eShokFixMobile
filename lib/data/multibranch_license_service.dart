@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'device_identity.dart';
+
 class MultibranchLicenseException implements Exception {
   const MultibranchLicenseException(this.message, {this.statusCode, this.code});
 
@@ -22,6 +24,7 @@ class MultibranchLicenseState {
     required this.serverUrl,
     required this.activationToken,
     required this.deviceFingerprint,
+    required this.installationId,
     required this.publicKeyDerB64,
     required this.keyId,
     required this.lease,
@@ -34,6 +37,7 @@ class MultibranchLicenseState {
   final String serverUrl;
   final String activationToken;
   final String deviceFingerprint;
+  final String installationId;
   final String publicKeyDerB64;
   final String keyId;
   final Map<String, dynamic> lease;
@@ -49,7 +53,7 @@ class MultibranchLicenseState {
   String get branchName => payload['branch_name']?.toString() ?? 'Sucursal';
   String get branchRole => payload['branch_role']?.toString() ?? 'secondary';
   String get deviceId => payload['device_id']?.toString() ?? '';
-  String get organizationId => payload['organization_id']?.toString() ?? '';
+  String get organizationId => payload['organization_id']?.toString() ?? payload['license_id']?.toString() ?? '';
   int get branchLimit => (payload['branch_limit'] as num?)?.toInt() ?? 1;
   int get devicesPerBranch =>
       (payload['devices_per_branch'] as num?)?.toInt() ?? 1;
@@ -71,6 +75,7 @@ class MultibranchLicenseState {
         'serverUrl': serverUrl,
         'activationToken': activationToken,
         'deviceFingerprint': deviceFingerprint,
+        'installationId': installationId,
         'publicKeyDerB64': publicKeyDerB64,
         'keyId': keyId,
         'lease': lease,
@@ -88,8 +93,8 @@ class MultibranchLicenseService {
 
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static const String _stateKey = 'eshokfix.multibranch.license.v1';
-  static const String _fingerprintKey =
-      'eshokfix.multibranch.installation_fingerprint.v1';
+  static const String _installationIdKey =
+      'eshokfix.multibranch.installation_id.v1';
   static const String _serverUrlKey = 'eshokfix.multibranch.server_url.v1';
   static const String _customerKeyKey = 'eshokfix.multibranch.customer_license_key.v1';
   static const String _primaryBranchNameKey = 'eshokfix.multibranch.primary_branch_name.v1';
