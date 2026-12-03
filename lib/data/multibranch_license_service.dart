@@ -335,7 +335,7 @@ class MultibranchLicenseService {
     required String publicKeyDerB64,
     required String keyId,
     required String expectedFingerprint,
-    required String expectedInstallationId,
+    required String? expectedInstallationId,
   }) async {
     try {
       if (lease['algorithm'] != 'Ed25519' || lease['key_id'] != keyId) {
@@ -344,7 +344,8 @@ class MultibranchLicenseService {
       final payload = Map<String, dynamic>.from(lease['payload'] as Map);
       if (payload['product'] != 'eshokfix' ||
           payload['device_fingerprint'] != expectedFingerprint ||
-          payload['installation_id'] != expectedInstallationId ||
+          (expectedInstallationId != null &&
+              payload['installation_id'] != expectedInstallationId) ||
           payload['document_type'] != 'eshok_enterprise_device_lease') {
         return false;
       }
@@ -425,8 +426,38 @@ class MultibranchLicenseService {
               return newState;
             }
           } catch (_) {
-            // If server-side identity migration fails, retain the local data
-            // and require an explicit administrator-assisted recovery.
+            // Keep trying the signed legacy lease below. An offline update must
+            // not hide local workshop data while App Manager is unreachable.
+          }
+          final legacyValid = await verifyLease(
+            lease: lease,
+            publicKeyDerB64: publicKeyDerB64,
+            keyId: keyId,
+            expectedFingerprint: fingerprint,
+            expectedInstallationId: null,
+          );
+          if (legacyValid) {
+            await _storage.write(
+              key: _installationIdKey,
+              value: installationId,
+            );
+            return MultibranchLicenseState(
+              serverUrl: value['serverUrl'].toString(),
+              activationToken: value['activationToken'].toString(),
+              deviceFingerprint: fingerprint,
+              installationId: installationId,
+              publicKeyDerB64: publicKeyDerB64,
+              keyId: keyId,
+              lease: lease,
+              checkIntervalDays:
+                  (value['checkIntervalDays'] as num?)?.toInt() ?? 8,
+              lastVerifiedAt: DateTime.tryParse(
+                    value['lastVerifiedAt']?.toString() ?? '',
+                  )?.toUtc() ??
+                  DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+              remoteRevoked: value['remoteRevoked'] == true,
+              signatureValid: true,
+            );
           }
         }
         await _storage.delete(key: _stateKey);
@@ -509,6 +540,7 @@ class MultibranchLicenseService {
     await _storage.write(key: _installationIdKey, value: installationId);
     await _storage.write(key: _stateKey, value: jsonEncode(state.toJson()));
     await _storage.write(key: _branchRoleKey, value: state.branchRole);
+    await _storage.delete(key: _legacyFingerprintKey);
     return state;
   }
 
