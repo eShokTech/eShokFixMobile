@@ -126,6 +126,45 @@ class MultibranchLicenseService {
     return normalized;
   }
 
+  /// Change the endpoint of an already activated license without reactivation.
+  /// The destination must publish the exact same pinned App Manager signing key.
+  Future<MultibranchLicenseState> updateActiveServerUrl(String value) async {
+    final normalized = _normalizeBaseUrl(value);
+    final current = await restore();
+    if (current == null || !current.signatureValid) {
+      throw const MultibranchLicenseException(
+        'No hay una licencia empresarial activa para cambiar su conexión.',
+      );
+    }
+
+    final remoteKey = await _getPublicKey(normalized);
+    if (remoteKey['keyId'] != current.keyId ||
+        remoteKey['publicKeyDerB64'] != current.publicKeyDerB64) {
+      throw const MultibranchLicenseException(
+        'La URL no pertenece a la misma autoridad de App Manager. '
+        'No se cambió la conexión ni se modificó la licencia.',
+        code: 'APP_MANAGER_IDENTITY_MISMATCH',
+      );
+    }
+
+    final updated = MultibranchLicenseState(
+      serverUrl: normalized,
+      activationToken: current.activationToken,
+      deviceFingerprint: current.deviceFingerprint,
+      installationId: current.installationId,
+      publicKeyDerB64: current.publicKeyDerB64,
+      keyId: current.keyId,
+      lease: current.lease,
+      checkIntervalDays: current.checkIntervalDays,
+      lastVerifiedAt: current.lastVerifiedAt,
+      remoteRevoked: current.remoteRevoked,
+      signatureValid: current.signatureValid,
+    );
+    await _storage.write(key: _serverUrlKey, value: normalized);
+    await _storage.write(key: _stateKey, value: jsonEncode(updated.toJson()));
+    return updated;
+  }
+
   Future<String?> savedCustomerLicenseKey() =>
       _storage.read(key: _customerKeyKey);
 
