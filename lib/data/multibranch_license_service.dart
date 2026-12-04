@@ -53,6 +53,8 @@ class MultibranchLicenseState {
   String get branchName => payload['branch_name']?.toString() ?? 'Sucursal';
   String get branchRole => payload['branch_role']?.toString() ?? 'secondary';
   String get deviceId => payload['device_id']?.toString() ?? '';
+  String get deviceCode => payload['device_code']?.toString() ?? '';
+  bool get deviceBound => deviceCode.isNotEmpty;
   String get organizationId => payload['organization_id']?.toString() ?? payload['license_id']?.toString() ?? '';
   int get branchLimit => (payload['branch_limit'] as num?)?.toInt() ?? 1;
   int get devicesPerBranch =>
@@ -85,31 +87,6 @@ class MultibranchLicenseState {
       };
 }
 
-class DeviceRegistrationSnapshot {
-  const DeviceRegistrationSnapshot({
-    required this.installationId,
-    required this.deviceCode,
-    required this.deviceFingerprint,
-    required this.deviceMetadata,
-    this.registrationId,
-    this.status = 'not_registered',
-    this.createdAt,
-    this.expiresAt,
-  });
-
-  final String installationId;
-  final String deviceCode;
-  final String deviceFingerprint;
-  final Map<String, Object?> deviceMetadata;
-  final String? registrationId;
-  final String status;
-  final String? createdAt;
-  final String? expiresAt;
-
-  bool get isPending => status == 'pending';
-  bool get isRegistered => registrationId != null && registrationId!.isNotEmpty;
-}
-
 class MultibranchLicenseService {
   MultibranchLicenseService._();
 
@@ -118,10 +95,10 @@ class MultibranchLicenseService {
 
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static const String _stateKey = 'eshokfix.multibranch.license.v1';
-  static const String _deviceRegistrationKey =
-      'eshokfix.device_registration.v1';
   static const String _installationIdKey =
       'eshokfix.multibranch.installation_id.v1';
+  static const String _legacyDeviceRegistrationKey =
+      'eshokfix.device_registration.v1';
   static const String _legacyFingerprintKey =
       'eshokfix.multibranch.installation_fingerprint.v1';
   static const String _serverUrlKey = 'eshokfix.multibranch.server_url.v1';
@@ -228,101 +205,26 @@ class MultibranchLicenseService {
     return 'EQ-${prefix.substring(0, 10)}-${prefix.substring(10, 20)}';
   }
 
-  Future<DeviceRegistrationSnapshot> prepareDeviceRegistration() async {
-    final installationId = await _installationId();
-    final identity = await AndroidDeviceIdentity.getOrCreate();
-    final deviceCode = deviceCodeForFingerprint(identity.fingerprint);
-    final saved = await _storage.read(key: _deviceRegistrationKey);
-    if (saved != null && saved.isNotEmpty) {
-      try {
-        final value = Map<String, dynamic>.from(jsonDecode(saved) as Map);
-        if (value['installation_id'] == installationId &&
-            value['device_fingerprint'] == identity.fingerprint &&
-            value['device_code'] == deviceCode) {
-          return DeviceRegistrationSnapshot(
-            installationId: installationId,
-            deviceCode: deviceCode,
-            deviceFingerprint: identity.fingerprint,
-            deviceMetadata: identity.metadata,
-            registrationId: value['registration_id']?.toString(),
-            status: value['status']?.toString() ?? 'not_registered',
-            createdAt: value['created_at']?.toString(),
-            expiresAt: value['expires_at']?.toString(),
-          );
-        }
-      } catch (_) {
-        await _storage.delete(key: _deviceRegistrationKey);
-      }
+  static bool matchesBoundDeviceCode(
+    String? deviceCode,
+    String expectedFingerprint,
+  ) {
+    final normalized = deviceCode?.trim().toUpperCase() ?? '';
+    if (normalized.isEmpty) return true;
+    try {
+      return normalized == deviceCodeForFingerprint(expectedFingerprint);
+    } on FormatException {
+      return false;
     }
-    return DeviceRegistrationSnapshot(
-      installationId: installationId,
-      deviceCode: deviceCode,
-      deviceFingerprint: identity.fingerprint,
-      deviceMetadata: identity.metadata,
-    );
   }
 
-  Future<DeviceRegistrationSnapshot> registerDevice({
-    required String serverUrl,
-    required String deviceLabel,
-  }) async {
-    final baseUrl = _normalizeBaseUrl(serverUrl);
-    final registration = await prepareDeviceRegistration();
-    final identity = await AndroidDeviceIdentity.getOrCreate();
-    final proof = await _deviceProof(
-      baseUrl,
-      registration.installationId,
-      'device_pre_registration',
-    );
-    final result = await _request(
-      baseUrl,
-      'POST',
-      '/device-registrations',
-      body: {
-        'installation_id': registration.installationId,
-        'device_label': deviceLabel.trim(),
-        ...proof,
-      },
-    );
-    final registrationId = result['registration_id']?.toString();
-    final responseCode = result['device_code']?.toString();
-    final responseFingerprint = result['device_fingerprint']?.toString();
-    final status = result['status']?.toString();
-    if (registrationId == null ||
-        registrationId.isEmpty ||
-        responseCode != registration.deviceCode ||
-        responseFingerprint != identity.fingerprint ||
-        status != 'pending') {
-      throw const MultibranchLicenseException(
-        'App Manager no confirmó la identidad ni el código de registro de este dispositivo.',
-        code: 'INVALID_DEVICE_REGISTRATION_RESPONSE',
-      );
-    }
-
-    final saved = DeviceRegistrationSnapshot(
-      installationId: registration.installationId,
-      deviceCode: registration.deviceCode,
-      deviceFingerprint: identity.fingerprint,
-      deviceMetadata: identity.metadata,
-      registrationId: registrationId,
-      status: 'pending',
-      createdAt: result['created_at']?.toString(),
-      expiresAt: result['expires_at']?.toString(),
-    );
-    await _storage.write(
-      key: _deviceRegistrationKey,
-      value: jsonEncode({
-        'registration_id': saved.registrationId,
-        'device_code': saved.deviceCode,
-        'installation_id': saved.installationId,
-        'device_fingerprint': saved.deviceFingerprint,
-        'status': saved.status,
-        'created_at': saved.createdAt,
-        'expires_at': saved.expiresAt,
-      }),
-    );
-    await _storage.write(key: _serverUrlKey, value: baseUrl);
-    return saved;
+  /// Returns the persistent Android Keystore identity used to derive the
+  /// public EQ identifier. No server-side pre-registration is required.
+  Future<DeviceIdentitySnapshot> currentDeviceIdentity() async {
+    // Remove the obsolete .017 pending-registration cache. The Android
+    // Keystore identity and installation ID remain untouched.
+    await _storage.delete(key: _legacyDeviceRegistrationKey);
+    return AndroidDeviceIdentity.getOrCreate();
   }
 
   Future<Map<String, Object?>> _deviceProof(
@@ -519,6 +421,16 @@ class MultibranchLicenseService {
           (expectedInstallationId != null &&
               payload['installation_id'] != expectedInstallationId) ||
           payload['document_type'] != 'eshok_enterprise_device_lease') {
+        return false;
+      }
+      // A primary lease issued by current App Manager builds is bound to
+      // the EQ code derived from this exact Keystore fingerprint. Secondary
+      // branch leases retain the primary's EQ as organization metadata.
+      if (payload['branch_role'] == 'primary' &&
+          !matchesBoundDeviceCode(
+            payload['device_code']?.toString(),
+            expectedFingerprint,
+          )) {
         return false;
       }
       final expiry = DateTime.tryParse(payload['expires_at']?.toString() ?? '');

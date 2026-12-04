@@ -82,6 +82,41 @@ void main() {
     );
   });
 
+  test('accepts only the EQ code derived from a primary device fingerprint', () {
+    final fingerprint = List.filled(64, 'a').join();
+    const matchingCode = 'EQ-AAAAAAAAAA-AAAAAAAAAA';
+
+    expect(
+      MultibranchLicenseService.matchesBoundDeviceCode(
+        matchingCode,
+        fingerprint,
+      ),
+      isTrue,
+    );
+    expect(
+      MultibranchLicenseService.matchesBoundDeviceCode(
+        'EQ-BBBBBBBBBB-BBBBBBBBBB',
+        fingerprint,
+      ),
+      isFalse,
+    );
+    expect(
+      MultibranchLicenseService.matchesBoundDeviceCode(
+        null,
+        fingerprint,
+      ),
+      isTrue,
+      reason: 'Unbound legacy leases remain compatible.',
+    );
+    expect(
+      MultibranchLicenseService.matchesBoundDeviceCode(
+        matchingCode,
+        'invalid-fingerprint',
+      ),
+      isFalse,
+    );
+  });
+
   test('device code is normalized and independent of fingerprint letter case', () {
     final lower = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
     final upper = lower.toUpperCase();
