@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:eshokfix_mobile/data/device_identity.dart';
+import 'package:eshokfix_mobile/data/multibranch_license_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -71,4 +72,35 @@ void main() {
 
     expect(signature, 'ZGV2aWNlLXNpZ25hdHVyZQ==');
   });
+
+  test('derives a stable 80-bit device code from the SHA-256 fingerprint', () {
+    final fingerprint = List.filled(64, 'a').join();
+
+    expect(
+      MultibranchLicenseService.deviceCodeForFingerprint(fingerprint),
+      'EQ-AAAAAAAAAA-AAAAAAAAAA',
+    );
+  });
+
+  test('device code is normalized and independent of fingerprint letter case', () {
+    final lower = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    final upper = lower.toUpperCase();
+
+    expect(
+      MultibranchLicenseService.deviceCodeForFingerprint(lower),
+      MultibranchLicenseService.deviceCodeForFingerprint(upper),
+    );
+  });
+
+  test('rejects malformed device fingerprints', () {
+    expect(
+      () => MultibranchLicenseService.deviceCodeForFingerprint('not-a-fingerprint'),
+      throwsFormatException,
+    );
+    expect(
+      () => MultibranchLicenseService.deviceCodeForFingerprint(List.filled(63, 'a').join()),
+      throwsFormatException,
+    );
+  });
+
 }
