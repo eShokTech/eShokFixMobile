@@ -83,6 +83,7 @@ class MultibranchLicenseState {
     final expiry = expiresAt;
     return signatureValid &&
         !remoteRevoked &&
+        !licenseExpired &&
         expiry != null &&
         expiry.isAfter(DateTime.now().toUtc());
   }
