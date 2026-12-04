@@ -2,8 +2,13 @@ package com.eshokfix.mobile
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
@@ -11,6 +16,12 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
 
 class MainActivity : FlutterFragmentActivity() {
     private var backupResult: MethodChannel.Result? = null
@@ -105,6 +116,28 @@ class MainActivity : FlutterFragmentActivity() {
         }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
+            DEVICE_IDENTITY_CHANNEL_NAME
+        ).setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "getOrCreateIdentity" -> result.success(getOrCreateDeviceIdentity())
+                    "sign" -> {
+                        val encoded = call.argument<String>("data")
+                            ?: throw IllegalArgumentException("Falta el documento que se va a firmar.")
+                        result.success(signDeviceDocument(encoded))
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (error: Exception) {
+                result.error(
+                    "DEVICE_IDENTITY_FAILED",
+                    error.message ?: "No se pudo acceder a Android Keystore.",
+                    null
+                )
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
             UPDATE_CHANNEL_NAME
         ).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -139,14 +172,29 @@ class MainActivity : FlutterFragmentActivity() {
                         if (!apk.exists() || apk.length() < 1024) {
                             throw IllegalArgumentException("El APK no existe o está incompleto.")
                         }
+                        val signingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            PackageManager.GET_SIGNING_CERTIFICATES
+                        } else {
+                            @Suppress("DEPRECATION")
+                            PackageManager.GET_SIGNATURES
+                        }
                         val archiveInfo = packageManager.getPackageArchiveInfo(
                             apk.absolutePath,
-                            android.content.pm.PackageManager.GET_ACTIVITIES
+                            signingFlags
                         ) ?: throw IllegalArgumentException("Android no reconoce el archivo como APK instalable.")
                         if (archiveInfo.packageName != packageName) {
                             throw IllegalArgumentException("El APK pertenece a otra aplicación.")
                         }
-                        val installedInfo = packageManager.getPackageInfo(packageName, 0)
+                        val installedInfo = packageManager.getPackageInfo(packageName, signingFlags)
+                        val archiveSigners = archiveInfo.signerFingerprints()
+                        val installedSigners = installedInfo.signerFingerprints()
+                        require(
+                            archiveSigners.isNotEmpty() &&
+                                installedSigners.isNotEmpty() &&
+                                archiveSigners == installedSigners
+                        ) {
+                            "El certificado de firma del APK no coincide con eShokFix instalado."
+                        }
                         val downloadedVersion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                             archiveInfo.longVersionCode
                         } else {
@@ -183,6 +231,77 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun PackageInfo.signerFingerprints(): Set<String> {
+        val certificates = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            signatures
+        }
+        return certificates?.map { signer ->
+            MessageDigest.getInstance("SHA-256").digest(signer.toByteArray())
+                .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        }?.toSet() ?: emptySet()
+    }
+
+    private fun loadDeviceKeyStore(): KeyStore {
+        return KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+    }
+
+    private fun ensureDeviceKeyPair() {
+        val keyStore = loadDeviceKeyStore()
+        if (keyStore.containsAlias(DEVICE_KEY_ALIAS)) return
+
+        val generator = KeyPairGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_EC,
+            ANDROID_KEYSTORE
+        )
+        val spec = KeyGenParameterSpec.Builder(
+            DEVICE_KEY_ALIAS,
+            KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+        )
+            .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+            .setDigests(KeyProperties.DIGEST_SHA256)
+            .setUserAuthenticationRequired(false)
+            .build()
+        generator.initialize(spec)
+        generator.generateKeyPair()
+    }
+
+    private fun getOrCreateDeviceIdentity(): Map<String, String> {
+        ensureDeviceKeyPair()
+        val keyStore = loadDeviceKeyStore()
+        val certificate = keyStore.getCertificate(DEVICE_KEY_ALIAS)
+            ?: throw IllegalStateException("Android Keystore no devolvió el certificado del dispositivo.")
+        val publicDer = certificate.publicKey.encoded
+            ?: throw IllegalStateException("Android Keystore no devolvió la clave pública.")
+        val fingerprint = MessageDigest.getInstance("SHA-256").digest(publicDer)
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        @Suppress("DEPRECATION")
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        return mapOf(
+            "device_public_key" to Base64.encodeToString(publicDer, Base64.NO_WRAP),
+            "device_fingerprint" to fingerprint,
+            "manufacturer" to Build.MANUFACTURER.orEmpty(),
+            "model" to Build.MODEL.orEmpty(),
+            "device" to Build.DEVICE.orEmpty(),
+            "os_version" to Build.VERSION.RELEASE.orEmpty(),
+            "sdk_int" to Build.VERSION.SDK_INT.toString(),
+            "app_version" to (packageInfo.versionName ?: "unknown")
+        )
+    }
+
+    private fun signDeviceDocument(encodedData: String): String {
+        ensureDeviceKeyPair()
+        val privateKey = loadDeviceKeyStore().getKey(DEVICE_KEY_ALIAS, null) as? PrivateKey
+            ?: throw IllegalStateException("No se encontró la clave privada del dispositivo.")
+        val data = Base64.decode(encodedData, Base64.NO_WRAP)
+        val signer = Signature.getInstance("SHA256withECDSA")
+        signer.initSign(privateKey)
+        signer.update(data)
+        return Base64.encodeToString(signer.sign(), Base64.NO_WRAP)
     }
 
     @Deprecated("Deprecated by Android, retained for FlutterActivity compatibility")
@@ -232,6 +351,9 @@ class MainActivity : FlutterFragmentActivity() {
         private const val CHANNEL_NAME = "com.eshokfix.mobile/database_backup"
         private const val UPDATE_CHANNEL_NAME = "com.eshokfix.mobile/app_updates"
         private const val MULTIBRANCH_CHANNEL_NAME = "com.eshokfix.mobile/multibranch_keep_alive"
+        private const val DEVICE_IDENTITY_CHANNEL_NAME = "com.eshokfix.mobile/device_identity"
+        private const val DEVICE_KEY_ALIAS = "com.eshokfix.mobile.device.identity.v1"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val REQUEST_EXPORT = 7411
         private const val REQUEST_IMPORT = 7412
         private const val ACTION_EXPORT = "EXPORT"

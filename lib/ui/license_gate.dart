@@ -26,20 +26,23 @@ class _LicenseGateState extends State<LicenseGate> {
     ..selection = const TextSelection.collapsed(offset: 5);
   final _branchController = TextEditingController(text: 'Sucursal principal');
   final _deviceController = TextEditingController(text: 'Dispositivo principal');
-  final _invitationController = TextEditingController();
+  final _approvalPinController = TextEditingController();
   final _serverController = TextEditingController();
   final AppUpdateService _updateService = AppUpdateService();
   AppUpdateRelease? _updateRelease;
   String _updateStatus =
-      'Guarda la conexión HTTPS de App Manager para buscar actualizaciones.';
+      'Consulta directamente las publicaciones de GitHub. No depende de App Manager.';
   bool _updateBusy = false;
 
   bool _ready = false;
   bool _busy = false;
   bool _joining = false;
-  bool _recoverExistingPrimary = false;
   String? _error;
+  String _progressMessage = 'Validando licencia y firma digital…';
   MultibranchLicenseState? _license;
+  StreamSubscription<Map<String, dynamic>>? _primaryRequestSubscription;
+  Timer? _primaryRequestRetryTimer;
+  final Set<String> _notifiedRequestIds = {};
 
   @override
   void initState() {
@@ -71,6 +74,7 @@ class _LicenseGateState extends State<LicenseGate> {
       if (current != null && current.signatureValid) {
         // Renewal is best-effort. An offline outage must never block local work.
         unawaited(service.refreshIfDue());
+        if (current.branchRole == 'primary') _startPrimaryRequestWatcher();
       }
     } catch (error) {
       if (mounted) {
@@ -91,6 +95,10 @@ class _LicenseGateState extends State<LicenseGate> {
       });
       return;
     }
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(_approvalPinController.text.trim())) {
+      setState(() => _error = 'Configura un PIN de aprobación de seis dígitos.');
+      return;
+    }
     _serialController.value = TextEditingValue(
       text: serialNumber,
       selection: TextSelection.collapsed(offset: serialNumber.length),
@@ -98,6 +106,7 @@ class _LicenseGateState extends State<LicenseGate> {
     setState(() {
       _busy = true;
       _error = null;
+      _progressMessage = 'Vinculando identidad segura y activando el dispositivo principal…';
     });
     try {
       final licensing = MultibranchLicenseService.shared;
@@ -107,13 +116,11 @@ class _LicenseGateState extends State<LicenseGate> {
         serialNumber: serialNumber,
         deviceLabel: _deviceController.text,
         branchName: _branchController.text,
-        recoverExisting: _recoverExistingPrimary,
+        approvalPin: _approvalPinController.text,
       );
       if (!mounted) return;
-      setState(() {
-        _license = state;
-        _recoverExistingPrimary = false;
-      });
+      setState(() => _license = state);
+      if (state.branchRole == 'primary') _startPrimaryRequestWatcher();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -123,9 +130,15 @@ class _LicenseGateState extends State<LicenseGate> {
 
   Future<void> _joinBranch() async {
     if (_busy) return;
+    final serialNumber = EshkLicenseKeyInputFormatter.format(_serialController.text);
+    if (!EshkLicenseKeyInputFormatter.isComplete(serialNumber)) {
+      setState(() => _error = 'Completa la clave ESHK de la empresa para solicitar acceso.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
+      _progressMessage = 'Enviando solicitud de acceso…';
     });
     try {
       final licensing = MultibranchLicenseService.shared;
@@ -133,10 +146,14 @@ class _LicenseGateState extends State<LicenseGate> {
       final serverUrl = typedUrl.isEmpty
           ? await licensing.savedServerUrl()
           : await licensing.saveServerUrl(typedUrl);
-      final state = await licensing.joinBranch(
+      final state = await licensing.requestSecondaryAccess(
         serverUrl: serverUrl,
-        invitationCode: _invitationController.text,
+        licenseKey: serialNumber,
         deviceLabel: _deviceController.text,
+        branchName: _branchController.text,
+        onProgress: (message) {
+          if (mounted) setState(() => _progressMessage = message);
+        },
       );
       if (!mounted) return;
       setState(() => _license = state);
@@ -148,18 +165,174 @@ class _LicenseGateState extends State<LicenseGate> {
   }
 
 
+  void _startPrimaryRequestWatcher() {
+    if (!mounted || _license?.branchRole != 'primary') return;
+    _primaryRequestRetryTimer?.cancel();
+    _primaryRequestSubscription?.cancel();
+    _primaryRequestSubscription =
+        MultibranchLicenseService.shared.watchPrimaryRequests().listen(
+      _handlePrimaryRequestEvent,
+      onError: (_) => _schedulePrimaryRequestRetry(),
+      onDone: _schedulePrimaryRequestRetry,
+    );
+  }
+
+  void _schedulePrimaryRequestRetry() {
+    if (!mounted || _license?.branchRole != 'primary') return;
+    _primaryRequestRetryTimer?.cancel();
+    _primaryRequestRetryTimer = Timer(
+      const Duration(seconds: 15),
+      _startPrimaryRequestWatcher,
+    );
+  }
+
+  void _handlePrimaryRequestEvent(Map<String, dynamic> event) {
+    final rawRequests = event['requests'];
+    if (rawRequests is! List) return;
+    final fresh = <Map<String, dynamic>>[];
+    for (final raw in rawRequests.whereType<Map>()) {
+      final request = Map<String, dynamic>.from(raw);
+      final requestId = request['request_id']?.toString() ??
+          request['id']?.toString() ??
+          '';
+      if (requestId.isEmpty || !_notifiedRequestIds.add(requestId)) continue;
+      fresh.add(request);
+    }
+    if (fresh.isNotEmpty) unawaited(_reviewPrimaryRequests(fresh));
+  }
+
+  Future<void> _reviewPrimaryRequests(
+    List<Map<String, dynamic>> requests,
+  ) async {
+    for (final request in requests) {
+      if (!mounted) return;
+      final requestId = request['request_id']?.toString() ??
+          request['id']?.toString() ??
+          '';
+      if (requestId.isEmpty) continue;
+      await _reviewPrimaryRequest(requestId, request);
+    }
+  }
+
+  Future<void> _reviewPrimaryRequest(
+    String requestId,
+    Map<String, dynamic> request,
+  ) async {
+    if (!mounted) return;
+    final pinController = TextEditingController();
+    final metadata = request['device_metadata'] is Map
+        ? Map<String, dynamic>.from(request['device_metadata'] as Map)
+        : <String, dynamic>{};
+    final deviceName = request['device_label']?.toString() ?? 'Nuevo dispositivo';
+    final branchName = request['branch_name']?.toString() ?? 'Sucursal propuesta';
+    final model = [
+      metadata['manufacturer']?.toString(),
+      metadata['model']?.toString(),
+    ].where((value) => value != null && value.isNotEmpty).join(' ');
+    final fingerprint = request['device_fingerprint']?.toString() ?? '';
+    try {
+      final approve = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Solicitud de nuevo dispositivo'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(deviceName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(branchName, style: const TextStyle(fontSize: 12)),
+                if (model.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(model, style: const TextStyle(fontSize: 11)),
+                ],
+                if (fingerprint.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    'Huella: ${fingerprint.substring(0, fingerprint.length > 20 ? 20 : fingerprint.length)}…',
+                    style: const TextStyle(fontSize: 10),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                TextField(
+                  controller: pinController,
+                  autofocus: true,
+                  obscureText: true,
+                  maxLength: 6,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'PIN de administrador',
+                    hintText: 'Seis dígitos',
+                  ),
+                ),
+                const Text(
+                  'Aprueba solo dispositivos que reconozcas. Esta decisión quedará registrada en App Manager.',
+                  style: TextStyle(fontSize: 10, color: Color(0xFF82788E)),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Rechazar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Aprobar dispositivo'),
+            ),
+          ],
+        ),
+      );
+      if (approve == null || !mounted) return;
+      if (!RegExp(r'^[0-9]{6}$').hasMatch(pinController.text.trim())) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('El PIN debe contener seis dígitos.')),
+        );
+        _notifiedRequestIds.remove(requestId);
+        return;
+      }
+      final licensing = MultibranchLicenseService.shared;
+      if (approve) {
+        await licensing.approveAccessRequest(requestId, pinController.text.trim());
+      } else {
+        await licensing.rejectAccessRequest(requestId, pinController.text.trim());
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(approve
+              ? 'Dispositivo autorizado correctamente.'
+              : 'Solicitud de dispositivo rechazada.'),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo procesar la solicitud: $error')),
+        );
+      }
+      _notifiedRequestIds.remove(requestId);
+    } finally {
+      pinController.dispose();
+    }
+  }
+
   Future<void> _saveConnection() async {
     try {
       final saved = await MultibranchLicenseService.shared
           .saveServerUrl(_serverController.text);
       if (!mounted) return;
-      setState(() {
-        _updateRelease = null;
-        _updateStatus = 'Conexión HTTPS guardada: $saved';
-      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Conexión de App Manager guardada: $saved')),
+      );
     } catch (error) {
       if (mounted) {
-        setState(() => _updateStatus = 'No se pudo guardar la conexión: $error');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo guardar la conexión: $error')),
+        );
       }
     }
   }
@@ -169,10 +342,9 @@ class _LicenseGateState extends State<LicenseGate> {
     setState(() {
       _updateBusy = true;
       _updateRelease = null;
-      _updateStatus = 'Conectando con eShok App Manager…';
+      _updateStatus = 'Consultando las publicaciones de GitHub…';
     });
     try {
-      await MultibranchLicenseService.shared.saveServerUrl(_serverController.text);
       final release = await _updateService.latestRelease();
       final installedVersion = await _updateService.installedVersionCode();
       if (!mounted) return;
@@ -197,7 +369,7 @@ class _LicenseGateState extends State<LicenseGate> {
     if (release == null || _updateBusy) return;
     setState(() {
       _updateBusy = true;
-      _updateStatus = 'Descargando ${release.version} desde App Manager…';
+      _updateStatus = 'Descargando ${release.version} desde GitHub…';
     });
     try {
       final apk = await _updateService.download(release);
@@ -263,7 +435,7 @@ class _LicenseGateState extends State<LicenseGate> {
             ),
             const SizedBox(height: 7),
             const Text(
-              'Puedes buscar e instalar una versión nueva incluso antes de activar la licencia.',
+              'La actualización se consulta directamente en GitHub y no requiere activar la licencia ni conectar App Manager.',
               style: TextStyle(
                 fontSize: 11,
                 height: 1.4,
@@ -319,10 +491,12 @@ class _LicenseGateState extends State<LicenseGate> {
 
   @override
   void dispose() {
+    _primaryRequestRetryTimer?.cancel();
+    _primaryRequestSubscription?.cancel();
     _serialController.dispose();
     _branchController.dispose();
     _deviceController.dispose();
-    _invitationController.dispose();
+    _approvalPinController.dispose();
     _serverController.dispose();
     super.dispose();
   }
@@ -363,11 +537,11 @@ class _LicenseGateState extends State<LicenseGate> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _field(
-          'Conexión HTTPS de App Manager',
+          'Conexión del gateway App Manager',
           _serverController,
-          hint: 'https://app-manager.tudominio.com',
+          hint: 'https://tu-pc.tailnet.ts.net o http://192.168.1.20:8788',
           keyboardType: TextInputType.url,
-          helperText: 'Dirección remota fija de tu PC. No uses 127.0.0.1 ni una URL temporal.',
+          helperText: 'Usa la URL HTTPS estable del gateway remoto o la IP de tu PC en el puerto 8788 dentro de tu red local.',
         ),
         const SizedBox(height: 7),
         OutlinedButton.icon(
@@ -395,6 +569,9 @@ class _LicenseGateState extends State<LicenseGate> {
               : (selection) {
                   setState(() {
                     _joining = selection.first;
+                    _branchController.text = _joining
+                        ? 'Sucursal secundaria'
+                        : 'Sucursal principal';
                     _error = null;
                   });
                 },
@@ -420,78 +597,55 @@ class _LicenseGateState extends State<LicenseGate> {
           ),
         ),
         const SizedBox(height: 12),
-        if (!_joining) ...[
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _recoverExistingPrimary,
-            onChanged: _busy
-                ? null
-                : (value) => setState(() {
-                    _recoverExistingPrimary = value ?? false;
-                    _error = null;
-                  }),
-            title: const Text(
-              'Estoy reinstalando el dispositivo principal',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-            ),
-            subtitle: const Text(
-              'Recupera el cupo principal existente. Si cambió el identificador, la autorización anterior dejará de funcionar.',
-              style: TextStyle(fontSize: 10, color: Color(0xFF82788E), height: 1.35),
-            ),
-          ),
-          const SizedBox(height: 4),
-        ],
         _field(
           'Nombre de este dispositivo',
           _deviceController,
           hint: 'Ej. Computech principal',
         ),
         const SizedBox(height: 12),
+        _field(
+          'Clave de licencia empresarial',
+          _serialController,
+          hint: 'ESHK-XXXX-XXXX-XXXX-XXXX',
+          helperText: 'La misma clave ESHK se utiliza para vincular el principal y solicitar un equipo secundario.',
+          inputFormatters: const [EshkLicenseKeyInputFormatter()],
+          textCapitalization: TextCapitalization.characters,
+        ),
+        const SizedBox(height: 12),
+        _field(
+          'Nombre de la sucursal',
+          _branchController,
+          hint: _joining ? 'Ej. Sucursal centro' : 'Sucursal principal',
+        ),
         if (!_joining) ...[
-          _field(
-            'Clave de licencia empresarial',
-            _serialController,
-            hint: 'ESHK-XXXX-XXXX-XXXX-XXXX',
-            helperText: 'El prefijo ESHK y los guiones se agregan automáticamente. También puedes pegarla sin prefijo.',
-            inputFormatters: const [EshkLicenseKeyInputFormatter()],
-            textCapitalization: TextCapitalization.characters,
-          ),
           const SizedBox(height: 12),
           _field(
-            'Nombre de la sucursal principal',
-            _branchController,
-            hint: 'Sucursal principal',
+            'PIN para aprobar nuevos dispositivos',
+            _approvalPinController,
+            hint: 'Seis dígitos',
+            obscure: true,
+            keyboardType: TextInputType.number,
           ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _busy ? null : _activatePrimary,
-            icon: const Icon(Icons.verified_user_outlined),
-            label: Text(_recoverExistingPrimary ? 'Recuperar licencia principal' : 'Activar dispositivo principal'),
-          ),
-        ] else ...[
-          _field(
-            'Código de invitación de un solo uso',
-            _invitationController,
-            maxLines: 3,
-            hint: 'Pega aquí el código recibido desde el dispositivo principal',
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _busy ? null : _joinBranch,
-            icon: const Icon(Icons.link),
-            label: const Text('Unirme a la sucursal'),
+          const SizedBox(height: 5),
+          const Text(
+            'Guarda este PIN. El dispositivo principal lo necesitará para autorizar otros teléfonos.',
+            style: TextStyle(fontSize: 10, color: Color(0xFF82788E), height: 1.35),
           ),
         ],
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _busy ? null : (_joining ? _joinBranch : _activatePrimary),
+          icon: Icon(_joining ? Icons.pending_actions_outlined : Icons.verified_user_outlined),
+          label: Text(_joining ? 'Solicitar acceso a la empresa' : 'Activar dispositivo principal'),
+        ),
         if (_busy) ...[
           const SizedBox(height: 14),
           const LinearProgressIndicator(),
           const SizedBox(height: 6),
-          const Text(
-            'Validando licencia y firma digital…',
+          Text(
+            _progressMessage,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: Color(0xFF82788E)),
+            style: const TextStyle(fontSize: 11, color: Color(0xFF82788E)),
           ),
         ],
       ],
@@ -527,8 +681,7 @@ class _LicenseGateState extends State<LicenseGate> {
                 const SizedBox(height: 6),
                 const Text(
                   'Una licencia para la empresa y sus sucursales. '
-                  'Activa aquí el dispositivo principal o incorpora este teléfono '
-                  'con una invitación de un solo uso.',
+                  'Activa aquí el dispositivo principal o solicita acceso como sucursal secundaria.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
@@ -579,10 +732,8 @@ class _LicenseGateState extends State<LicenseGate> {
                 ],
                 const SizedBox(height: 12),
                 const Text(
-                  'La licencia se valida en línea al activarse. Después, '
-                  'eShokFix conserva el acceso a los datos locales si no hay Internet. '
-                  'La renovación y la sincronización remota funcionan por HTTPS '
-                  'cuando el App Manager central vuelve a estar disponible.',
+                  'La licencia se valida en línea al activarse y queda vinculada a la identidad segura de este teléfono. '
+                  'eShokFix conserva los datos locales si no hay Internet; la renovación y Lectura usan el gateway seguro de App Manager.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Color(0xFF968DA0),

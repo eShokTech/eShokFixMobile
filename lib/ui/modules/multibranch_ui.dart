@@ -299,17 +299,40 @@ class _MultibranchPageState extends State<MultibranchPage> {
 
   Future<void> _createBranchInvitation() async {
     if (_licenseState == null || _licenseState!.branchRole != 'primary') return;
-    final nameController = TextEditingController(text: 'Sucursal nueva');
-    final branchName = await showDialog<String>(
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Agregar sucursal'),
+        title: const Text('Agregar un dispositivo secundario'),
+        content: const Text(
+          'En el teléfono nuevo, abre Activación empresarial, selecciona “Sucursal secundaria” e introduce la misma clave ESHK de la empresa y el nombre de la sucursal. La solicitud llegará al dispositivo principal para aprobarla con el PIN de administrador. Ya no se comparten códigos de invitación reutilizables.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Entendido'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _configurePrimaryApprovalPin() async {
+    if (_licenseState?.branchRole != 'primary') return;
+    final controller = TextEditingController();
+    final pin = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('PIN para autorizar dispositivos'),
         content: TextField(
-          controller: nameController,
+          controller: controller,
           autofocus: true,
+          obscureText: true,
+          maxLength: 6,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: const InputDecoration(
-            labelText: 'Nombre de la sucursal',
-            hintText: 'Ej. Sucursal centro',
+            labelText: 'Nuevo PIN de seis dígitos',
+            helperText: 'Este PIN solo se utiliza en el dispositivo principal para aprobar nuevas sucursales.',
           ),
         ),
         actions: [
@@ -318,29 +341,22 @@ class _MultibranchPageState extends State<MultibranchPage> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, nameController.text.trim()),
-            child: const Text('Crear invitación'),
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Guardar PIN'),
           ),
         ],
       ),
     );
-    nameController.dispose();
-    if (branchName == null || branchName.trim().length < 2 || !mounted) return;
-
+    controller.dispose();
+    if (pin == null || !mounted) return;
     await _run(() async {
-      final invitation = await MultibranchLicenseService.shared.createInvitation(
-        branchName: branchName,
-        expiresHours: 24,
-      );
+      final updated = await MultibranchLicenseService.shared
+          .configurePrimaryApprovalPin(pin);
       if (!mounted) return;
-      setState(() {
-        _invitationCode = (
-          invitation['share_payload'] ?? invitation['invitation_code']
-        )?.toString();
-        _invitationExpiresAt = DateTime.tryParse(
-          invitation['expires_at']?.toString() ?? '',
-        )?.toLocal();
-      });
+      setState(() => _licenseState = updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PIN de aprobación actualizado en App Manager.')),
+      );
     });
   }
 
@@ -406,7 +422,13 @@ class _MultibranchPageState extends State<MultibranchPage> {
             FilledButton.icon(
               onPressed: _busy ? null : _createBranchInvitation,
               icon: const Icon(Icons.add_business_outlined),
-              label: const Text('Agregar sucursal'),
+              label: const Text('Agregar sucursal / dispositivo'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _configurePrimaryApprovalPin,
+              icon: const Icon(Icons.password_outlined),
+              label: const Text('Configurar o cambiar PIN de aprobación'),
             ),
           ],
           if (_invitationCode != null) ...[
