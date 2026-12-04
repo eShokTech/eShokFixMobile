@@ -948,7 +948,7 @@ class _LicenseGateState extends State<LicenseGate>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    expired ? 'LICENCIA CADUCADA' : 'DISPOSITIVO REVOCADO',
+                    expired ? 'LICENCIA CADUCADA' : 'LICENCIA REVOCADA',
                     style: const TextStyle(
                       color: Color(0xFF963E49),
                       fontSize: 12,
