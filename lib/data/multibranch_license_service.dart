@@ -398,7 +398,7 @@ class MultibranchLicenseService {
           payload['document_type'] != 'eshok_enterprise_device_lease') {
         return false;
       }
-      // A primary license issued by current App Manager builds is bound to
+      // A primary lease issued by current App Manager builds is bound to
       // the EQ code derived from this exact Keystore fingerprint. Secondary
       // branch leases retain the primary's EQ as organization metadata.
       if (payload['branch_role'] == 'primary' &&
@@ -1287,17 +1287,6 @@ class MultibranchLicenseService {
           (expectedInstallationId != null &&
               payload['installation_id'] != expectedInstallationId) ||
           payload['document_type'] != 'eshok_enterprise_device_lease') {
-        return false;
-      }
-      // A primary license issued by current App Manager builds is bound to
-      // the EQ code derived from this exact Keystore fingerprint. Secondary
-      // branch leases retain the primary's EQ as organization metadata.
-      final boundDeviceCode = payload['device_code']?.toString();
-      if (payload['branch_role'] == 'primary' &&
-          boundDeviceCode != null &&
-          boundDeviceCode.isNotEmpty &&
-          boundDeviceCode.toUpperCase() !=
-              deviceCodeForFingerprint(expectedFingerprint)) {
         return false;
       }
       final expiry = DateTime.tryParse(payload['expires_at']?.toString() ?? '');
