@@ -305,7 +305,7 @@ class MultibranchLicenseService {
       deviceFingerprint: identity.fingerprint,
       deviceMetadata: identity.metadata,
       registrationId: registrationId,
-      status: status,
+      status: 'pending',
       createdAt: result['created_at']?.toString(),
       expiresAt: result['expires_at']?.toString(),
     );
