@@ -97,6 +97,8 @@ class MultibranchLicenseService {
   static const String _stateKey = 'eshokfix.multibranch.license.v1';
   static const String _installationIdKey =
       'eshokfix.multibranch.installation_id.v1';
+  static const String _legacyDeviceRegistrationKey =
+      'eshokfix.device_registration.v1';
   static const String _legacyFingerprintKey =
       'eshokfix.multibranch.installation_fingerprint.v1';
   static const String _serverUrlKey = 'eshokfix.multibranch.server_url.v1';
@@ -218,8 +220,12 @@ class MultibranchLicenseService {
 
   /// Returns the persistent Android Keystore identity used to derive the
   /// public EQ identifier. No server-side pre-registration is required.
-  Future<DeviceIdentitySnapshot> currentDeviceIdentity() =>
-      AndroidDeviceIdentity.getOrCreate();
+  Future<DeviceIdentitySnapshot> currentDeviceIdentity() async {
+    // Remove the obsolete .017 pending-registration cache. The Android
+    // Keystore identity and installation ID remain untouched.
+    await _storage.delete(key: _legacyDeviceRegistrationKey);
+    return AndroidDeviceIdentity.getOrCreate();
+  }
 
   Future<Map<String, Object?>> _deviceProof(
     String baseUrl,
