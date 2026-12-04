@@ -165,7 +165,7 @@ jobs:
           retention-days: 14
       - name: Build signed update APK
         if: steps.signing.outputs.ready == 'true'
-        run: flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.014" --dart-define=ESHOKFIX_VERSION="0.0.1.014"
+        run: flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.015" --dart-define=ESHOKFIX_VERSION="0.0.1.015"
 
       - name: Name update APK
         if: steps.signing.outputs.ready == 'true'
@@ -205,7 +205,7 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
-          EXPECTED_VERSION_NAME: 0.0.1.014
+          EXPECTED_VERSION_NAME: 0.0.1.015
           MINIMUM_INSTALLED_VERSION_CODE: 486
         run: |
           set -euo pipefail
@@ -250,7 +250,7 @@ jobs:
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
           name: eShokFix Mobile ${{ github.run_number }}
           body: |
-            Version: 0.0.1.014
+            Version: 0.0.1.015
             - Eliminación segura de usuarios, con protección de la cuenta administradora original.
             - Acceso biométrico exclusivo del administrador principal; los demás usuarios usan PIN.
             - Icono Android con fondo blanco y logotipo original centrado.
