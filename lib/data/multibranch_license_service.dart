@@ -630,6 +630,7 @@ class MultibranchLicenseService {
     if (!valid) {
       throw const MultibranchLicenseException(
         'La firma del lease no es válida. No se guardó la activación.',
+        code: 'INVALID_LEASE_SIGNATURE',
       );
     }
     final state = MultibranchLicenseState(
