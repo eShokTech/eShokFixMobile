@@ -144,16 +144,16 @@ class _LicenseGateState extends State<LicenseGate>
   }
 
   Future<void> _validateRemoteAuthorization() async {
+    final cached = _license;
     if (!mounted ||
         !_isForeground ||
-        _license == null ||
+        cached == null ||
         _licenseCheckInProgress) {
       return;
     }
     _licenseCheckInProgress = true;
     try {
-      final cached = _license;
-      if (cached != null && cached.licenseExpired) {
+      if (cached.licenseExpired) {
         await _terminateLocalLicense(cached);
         return;
       }
@@ -161,7 +161,7 @@ class _LicenseGateState extends State<LicenseGate>
           .refreshIfDue(force: true);
       if (!mounted) return;
       if (state == null) {
-        await _terminateLocalLicense(cached!);
+        await _terminateLocalLicense(cached);
         return;
       }
       if (state.remoteRevoked || state.licenseExpired) {
