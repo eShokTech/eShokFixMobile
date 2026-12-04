@@ -221,7 +221,112 @@ class MultibranchLicenseService {
 
   static String deviceCodeForFingerprint(String fingerprint) {
     final normalized = fingerprint.trim().toLowerCase();
-    if (!RegExp(r'^[a-f0-9]{64}    String baseUrl,
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(normalized)) {
+      throw const FormatException('La huella del dispositivo no es válida.');
+    }
+    final prefix = normalized.substring(0, 20).toUpperCase();
+    return 'EQ-${prefix.substring(0, 10)}-${prefix.substring(10, 20)}';
+  }
+
+  Future<DeviceRegistrationSnapshot> prepareDeviceRegistration() async {
+    final installationId = await _installationId();
+    final identity = await AndroidDeviceIdentity.getOrCreate();
+    final deviceCode = deviceCodeForFingerprint(identity.fingerprint);
+    final saved = await _storage.read(key: _deviceRegistrationKey);
+    if (saved != null && saved.isNotEmpty) {
+      try {
+        final value = Map<String, dynamic>.from(jsonDecode(saved) as Map);
+        if (value['installation_id'] == installationId &&
+            value['device_fingerprint'] == identity.fingerprint &&
+            value['device_code'] == deviceCode) {
+          return DeviceRegistrationSnapshot(
+            installationId: installationId,
+            deviceCode: deviceCode,
+            deviceFingerprint: identity.fingerprint,
+            deviceMetadata: identity.metadata,
+            registrationId: value['registration_id']?.toString(),
+            status: value['status']?.toString() ?? 'not_registered',
+            createdAt: value['created_at']?.toString(),
+            expiresAt: value['expires_at']?.toString(),
+          );
+        }
+      } catch (_) {
+        await _storage.delete(key: _deviceRegistrationKey);
+      }
+    }
+    return DeviceRegistrationSnapshot(
+      installationId: installationId,
+      deviceCode: deviceCode,
+      deviceFingerprint: identity.fingerprint,
+      deviceMetadata: identity.metadata,
+    );
+  }
+
+  Future<DeviceRegistrationSnapshot> registerDevice({
+    required String serverUrl,
+    required String deviceLabel,
+  }) async {
+    final baseUrl = _normalizeBaseUrl(serverUrl);
+    final registration = await prepareDeviceRegistration();
+    final identity = await AndroidDeviceIdentity.getOrCreate();
+    final proof = await _deviceProof(
+      baseUrl,
+      registration.installationId,
+      'device_pre_registration',
+    );
+    final result = await _request(
+      baseUrl,
+      'POST',
+      '/device-registrations',
+      body: {
+        'installation_id': registration.installationId,
+        'device_label': deviceLabel.trim(),
+        ...proof,
+      },
+    );
+    final registrationId = result['registration_id']?.toString();
+    final responseCode = result['device_code']?.toString();
+    final responseFingerprint = result['device_fingerprint']?.toString();
+    final status = result['status']?.toString();
+    if (registrationId == null ||
+        registrationId.isEmpty ||
+        responseCode != registration.deviceCode ||
+        responseFingerprint != identity.fingerprint ||
+        status != 'pending') {
+      throw const MultibranchLicenseException(
+        'App Manager no confirmó la identidad ni el código de registro de este dispositivo.',
+        code: 'INVALID_DEVICE_REGISTRATION_RESPONSE',
+      );
+    }
+
+    final saved = DeviceRegistrationSnapshot(
+      installationId: registration.installationId,
+      deviceCode: registration.deviceCode,
+      deviceFingerprint: identity.fingerprint,
+      deviceMetadata: identity.metadata,
+      registrationId: registrationId,
+      status: status,
+      createdAt: result['created_at']?.toString(),
+      expiresAt: result['expires_at']?.toString(),
+    );
+    await _storage.write(
+      key: _deviceRegistrationKey,
+      value: jsonEncode({
+        'registration_id': saved.registrationId,
+        'device_code': saved.deviceCode,
+        'installation_id': saved.installationId,
+        'device_fingerprint': saved.deviceFingerprint,
+        'status': saved.status,
+        'created_at': saved.createdAt,
+        'expires_at': saved.expiresAt,
+      }),
+    );
+    await _storage.write(key: _serverUrlKey, value: baseUrl);
+    return saved;
+  }
+
+  Future<Map<String, Object?>> _deviceProof(
+    String baseUrl,
     String installationId,
     String purpose,
   ) async {
