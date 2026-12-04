@@ -152,6 +152,11 @@ class _LicenseGateState extends State<LicenseGate>
     }
     _licenseCheckInProgress = true;
     try {
+      final cached = _license;
+      if (cached != null && cached.licenseExpired) {
+        await _terminateLocalLicense(cached);
+        return;
+      }
       final state = await MultibranchLicenseService.shared
           .refreshIfDue(force: true);
       if (!mounted || state == null) return;
