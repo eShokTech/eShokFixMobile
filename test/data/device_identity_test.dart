@@ -85,8 +85,8 @@ void main() {
   test('allows an expired device lease to be renewed when the actual license is valid', () {
     final state = MultibranchLicenseState(
       serverUrl: 'https://app-manager.example',
-      activationToken: 'c' * 40,
-      deviceFingerprint: 'c' * 64,
+      activationToken: List.filled(40, 'c').join(),
+      deviceFingerprint: List.filled(64, 'c').join(),
       installationId: 'installation-3',
       publicKeyDerB64: 'public-key',
       keyId: 'key-id',
@@ -108,8 +108,8 @@ void main() {
   test('separates license expiry from the short device lease expiry', () {
     final state = MultibranchLicenseState(
       serverUrl: 'https://app-manager.example',
-      activationToken: 'a' * 40,
-      deviceFingerprint: 'a' * 64,
+      activationToken: List.filled(40, 'a').join(),
+      deviceFingerprint: List.filled(64, 'a').join(),
       installationId: 'installation-1',
       publicKeyDerB64: 'public-key',
       keyId: 'key-id',
@@ -131,8 +131,8 @@ void main() {
   test('keeps an offline lease distinct from the actual license end date', () {
     final state = MultibranchLicenseState(
       serverUrl: 'https://app-manager.example',
-      activationToken: 'b' * 40,
-      deviceFingerprint: 'b' * 64,
+      activationToken: List.filled(40, 'b').join(),
+      deviceFingerprint: List.filled(64, 'b').join(),
       installationId: 'installation-2',
       publicKeyDerB64: 'public-key',
       keyId: 'key-id',
