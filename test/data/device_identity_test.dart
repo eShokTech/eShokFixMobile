@@ -82,6 +82,29 @@ void main() {
     );
   });
 
+  test('allows an expired device lease to be renewed when the actual license is valid', () {
+    final state = MultibranchLicenseState(
+      serverUrl: 'https://app-manager.example',
+      activationToken: 'c' * 40,
+      deviceFingerprint: 'c' * 64,
+      installationId: 'installation-3',
+      publicKeyDerB64: 'public-key',
+      keyId: 'key-id',
+      lease: {
+        'payload': {
+          'expires_at': '2020-01-01T00:00:00Z',
+          'license_expires_at': '2099-01-01T00:00:00Z',
+        },
+      },
+      checkIntervalDays: 8,
+      lastVerifiedAt: DateTime.now().toUtc(),
+      signatureValid: true,
+    );
+
+    expect(state.licenseExpired, isFalse);
+    expect(state.syncAuthorized, isFalse);
+  });
+
   test('separates license expiry from the short device lease expiry', () {
     final state = MultibranchLicenseState(
       serverUrl: 'https://app-manager.example',
