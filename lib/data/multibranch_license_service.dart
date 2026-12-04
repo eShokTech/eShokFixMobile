@@ -1079,8 +1079,8 @@ class MultibranchLicenseService {
 ).hasMatch(normalized)) {
       throw const FormatException('La huella del dispositivo no es válida.');
     }
-    final prefix = normalized.substring(0, 16).toUpperCase();
-    return 'EQ-${prefix.substring(0, 8)}-${prefix.substring(8, 16)}';
+    final prefix = normalized.substring(0, 20).toUpperCase();
+    return 'EQ-${prefix.substring(0, 10)}-${prefix.substring(10, 20)}';
   }
 
   Future<DeviceRegistrationSnapshot> prepareDeviceRegistration() async {
