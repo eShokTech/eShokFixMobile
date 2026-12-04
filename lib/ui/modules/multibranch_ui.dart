@@ -12,6 +12,7 @@ class MultibranchPage extends StatefulWidget {
 
 class _MultibranchPageState extends State<MultibranchPage> {
   final TextEditingController _offerController = TextEditingController();
+  final TextEditingController _gatewayUrlController = TextEditingController();
   final TextEditingController _offerOutputController = TextEditingController();
   final TextEditingController _answerController = TextEditingController();
   final TextEditingController _sourceAnswerController = TextEditingController();
@@ -71,6 +72,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
       _progress = _transfer.progress;
       _error = _transfer.sessionError;
       _licenseState = licenseState;
+      _gatewayUrlController.text = licenseState?.serverUrl ?? '';
     });
     if (licenseState?.syncAuthorized == true) {
       unawaited(_runLecturaSync(silent: true));
@@ -221,6 +223,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
   @override
   void dispose() {
     _transfer.setProgressListener(null);
+    _gatewayUrlController.dispose();
     _offerController.dispose();
     _offerOutputController.dispose();
     _answerController.dispose();
@@ -315,6 +318,16 @@ class _MultibranchPageState extends State<MultibranchPage> {
       ),
     );
   }
+
+  Future<void> _saveGatewayUrl() => _run(() async {
+    final updated = await MultibranchLicenseService.shared
+        .updateActiveServerUrl(_gatewayUrlController.text);
+    if (!mounted) return;
+    setState(() => _licenseState = updated);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Conexión HTTPS verificada y guardada: ${updated.serverUrl}')),
+    );
+  });
 
   Future<void> _configurePrimaryApprovalPin() async {
     if (_licenseState?.branchRole != 'primary') return;
@@ -453,6 +466,33 @@ class _MultibranchPageState extends State<MultibranchPage> {
               ),
             ),
           ],
+          const Divider(height: 24),
+          const Text(
+            'Conexión de App Manager',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _gatewayUrlController,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(
+              labelText: 'URL HTTPS del gateway',
+              hintText: 'https://tu-equipo.tailnet.ts.net',
+              helperText: 'Si cambia el túnel, pega aquí la nueva URL HTTPS y guárdala. Se comprobará la identidad criptográfica antes de aplicarla.',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : _saveGatewayUrl,
+              icon: const Icon(Icons.link_rounded),
+              label: const Text('Probar y guardar conexión'),
+            ),
+          ),
           const SizedBox(height: 6),
           const Text(
             'La licencia autoriza la empresa, la sucursal y el dispositivo. '
