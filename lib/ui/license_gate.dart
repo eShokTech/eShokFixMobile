@@ -22,7 +22,8 @@ class LicenseGate extends StatefulWidget {
   State<LicenseGate> createState() => _LicenseGateState();
 }
 
-class _LicenseGateState extends State<LicenseGate> {
+class _LicenseGateState extends State<LicenseGate>
+    with WidgetsBindingObserver {
   final _serialController = TextEditingController(text: 'ESHK-')
     ..selection = const TextSelection.collapsed(offset: 5);
   final _branchController = TextEditingController(text: 'Sucursal principal');
@@ -42,14 +43,28 @@ class _LicenseGateState extends State<LicenseGate> {
   String _progressMessage = 'Validando licencia y firma digital…';
   MultibranchLicenseState? _license;
   DeviceIdentitySnapshot? _deviceIdentity;
+  String? _licenseStatusMessage;
   StreamSubscription<Map<String, dynamic>>? _primaryRequestSubscription;
   Timer? _primaryRequestRetryTimer;
+  Timer? _licenseValidationTimer;
+  bool _licenseCheckInProgress = false;
+  bool _isForeground = true;
   final Set<String> _notifiedRequestIds = {};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initialize();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
+    if (_isForeground && _license != null) {
+      // Revalidate immediately when connectivity/tunnel may have returned.
+      unawaited(_validateRemoteAuthorization());
+    }
   }
 
   Future<void> _initialize() async {
@@ -58,13 +73,21 @@ class _LicenseGateState extends State<LicenseGate> {
       final current = await service.restore();
       final savedKey = await service.savedCustomerLicenseKey();
       final serverUrl = await service.savedServerUrl();
-      final deviceIdentity =
-          current == null || !current.signatureValid
-              ? await service.currentDeviceIdentity()
-              : null;
+      final licenseTerminated = current != null &&
+          (current.remoteRevoked || current.licenseExpired);
+      final activeLicense = current != null &&
+          current.signatureValid &&
+          !current.remoteRevoked &&
+          !current.licenseExpired;
+      final deviceIdentity = activeLicense
+          ? null
+          : await service.currentDeviceIdentity();
+
       if (serverUrl.trim().isNotEmpty) _serverController.text = serverUrl;
-      if (!mounted) return;
-      if ((current == null || !current.signatureValid) &&
+      if (licenseTerminated) {
+        await service.clearSavedCustomerLicenseKey();
+        _licenseStatusMessage = _terminationMessage(current);
+      } else if (!activeLicense &&
           savedKey != null &&
           savedKey.trim().isNotEmpty) {
         final formatted = EshkLicenseKeyInputFormatter.format(savedKey);
@@ -73,14 +96,18 @@ class _LicenseGateState extends State<LicenseGate> {
           selection: TextSelection.collapsed(offset: formatted.length),
         );
       }
+
+      if (!mounted) return;
       setState(() {
-        _license = current != null && current.signatureValid ? current : null;
+        _license = activeLicense ? current : null;
         _deviceIdentity = deviceIdentity;
         _ready = true;
       });
-      if (current != null && current.signatureValid) {
-        // Renewal is best-effort. An offline outage must never block local work.
-        unawaited(service.refreshIfDue());
+      if (activeLicense) {
+        _startLicenseValidationMonitor();
+        // Do not wait for the server to open the local app. If App Manager is
+        // unreachable, retain the last signed authorization and retry later.
+        unawaited(_validateRemoteAuthorization());
         if (current.branchRole == 'primary') _startPrimaryRequestWatcher();
       }
     } catch (error) {
@@ -90,6 +117,110 @@ class _LicenseGateState extends State<LicenseGate> {
           _ready = true;
         });
       }
+    }
+  }
+
+  String _terminationMessage(MultibranchLicenseState? state) {
+    if (state?.licenseExpired == true) {
+      return 'Tu licencia empresarial ha caducado. Para continuar usando '
+          'eShokFix, solicita o ingresa una nueva licencia emitida desde '
+          'eShok App Manager y vinculada a este teléfono.';
+    }
+    return 'App Manager revocó la autorización de este dispositivo. El acceso '
+        'al taller se ha detenido. Para continuar, ingresa una nueva licencia '
+        'emitida desde eShok App Manager y vinculada a este teléfono.';
+  }
+
+  void _startLicenseValidationMonitor() {
+    _licenseValidationTimer?.cancel();
+    _licenseValidationTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) {
+        if (_isForeground && _license != null) {
+          unawaited(_validateRemoteAuthorization());
+        }
+      },
+    );
+  }
+
+  Future<void> _validateRemoteAuthorization() async {
+    final cached = _license;
+    if (!mounted ||
+        !_isForeground ||
+        cached == null ||
+        _licenseCheckInProgress) {
+      return;
+    }
+    _licenseCheckInProgress = true;
+    try {
+      if (cached.licenseExpired) {
+        await _terminateLocalLicense(cached);
+        return;
+      }
+      final state = await MultibranchLicenseService.shared
+          .refreshIfDue(force: true);
+      if (!mounted) return;
+      if (state == null) {
+        await _terminateLocalLicense(cached);
+        return;
+      }
+      if (state.remoteRevoked || state.licenseExpired) {
+        await _terminateLocalLicense(state);
+        return;
+      }
+      if (!state.signatureValid) {
+        await _terminateLocalLicense(state);
+        return;
+      }
+      setState(() => _license = state);
+    } on MultibranchLicenseException catch (error) {
+      if (error.code == 'INVALID_LEASE_SIGNATURE') {
+        final cached = _license;
+        if (cached != null) await _terminateLocalLicense(cached);
+      }
+      // Transport failures are not revocations. Keep local work available and
+      // retry when the tunnel returns.
+    } catch (_) {
+      // A missing Internet connection or an unavailable tunnel is not a
+      // revocation. Keep local work available and retry on the next interval
+      // or as soon as Android reports the app resumed.
+    } finally {
+      _licenseCheckInProgress = false;
+    }
+  }
+
+  Future<void> _terminateLocalLicense(
+    MultibranchLicenseState state,
+  ) async {
+    if (!mounted) return;
+    final service = MultibranchLicenseService.shared;
+    _licenseValidationTimer?.cancel();
+    _primaryRequestRetryTimer?.cancel();
+    final requestSubscription = _primaryRequestSubscription;
+    _primaryRequestSubscription = null;
+    _serialController.value = const TextEditingValue(
+      text: 'ESHK-',
+      selection: TextSelection.collapsed(offset: 5),
+    );
+    _approvalPinController.clear();
+
+    // Lock the app immediately. Secure-storage cleanup and Keystore reads
+    // must never delay the transition back to the activation screen.
+    setState(() {
+      _license = null;
+      _deviceIdentity = null;
+      _licenseStatusMessage = _terminationMessage(state);
+      _joining = false;
+      _error = null;
+    });
+
+    unawaited(requestSubscription?.cancel());
+    await service.clearSavedCustomerLicenseKey();
+    try {
+      final identity = await service.currentDeviceIdentity();
+      if (mounted) setState(() => _deviceIdentity = identity);
+    } catch (_) {
+      // Activation can retry reading the Keystore identity when submitted.
     }
   }
 
@@ -139,7 +270,12 @@ class _LicenseGateState extends State<LicenseGate> {
         approvalPin: _approvalPinController.text,
       );
       if (!mounted) return;
-      setState(() => _license = state);
+      setState(() {
+        _license = state;
+        _deviceIdentity = null;
+        _licenseStatusMessage = null;
+      });
+      _startLicenseValidationMonitor();
       if (state.branchRole == 'primary') _startPrimaryRequestWatcher();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -176,7 +312,12 @@ class _LicenseGateState extends State<LicenseGate> {
         },
       );
       if (!mounted) return;
-      setState(() => _license = state);
+      setState(() {
+        _license = state;
+        _deviceIdentity = null;
+        _licenseStatusMessage = null;
+      });
+      _startLicenseValidationMonitor();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -511,6 +652,8 @@ class _LicenseGateState extends State<LicenseGate> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _licenseValidationTimer?.cancel();
     _primaryRequestRetryTimer?.cancel();
     _primaryRequestSubscription?.cancel();
     _serialController.dispose();
@@ -799,8 +942,71 @@ class _LicenseGateState extends State<LicenseGate> {
     );
   }
 
+  Widget _licenseStatusCard() {
+    final message = _licenseStatusMessage;
+    if (message == null) return const SizedBox.shrink();
+    final expired = message.startsWith('Tu licencia empresarial ha caducado');
+    return Card(
+      elevation: 0,
+      color: const Color(0xFFFFF1F1),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFFE8B9BE)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              expired ? Icons.event_busy_rounded : Icons.gpp_bad_rounded,
+              color: const Color(0xFFB34B58),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    expired ? 'LICENCIA CADUCADA' : 'LICENCIA REVOCADA',
+                    style: const TextStyle(
+                      color: Color(0xFF963E49),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    message,
+                    style: const TextStyle(
+                      color: Color(0xFF963E49),
+                      fontSize: 11,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  const Text(
+                    'Introduce una nueva clave empresarial para volver a activar este equipo.',
+                    style: TextStyle(
+                      color: Color(0xFF963E49),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _content() {
-    if (_license != null) {
+    if (_license != null &&
+        !_license!.remoteRevoked &&
+        !_license!.licenseExpired) {
       return widget.licensedBuilder(context);
     }
 
@@ -837,6 +1043,9 @@ class _LicenseGateState extends State<LicenseGate> {
                   ),
                 ),
                 const SizedBox(height: 22),
+                _licenseStatusCard(),
+                if (_licenseStatusMessage != null)
+                  const SizedBox(height: 10),
                 Card(
                   elevation: 0,
                   color: Colors.white,

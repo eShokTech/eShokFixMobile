@@ -82,6 +82,75 @@ void main() {
     );
   });
 
+  test('allows an expired device lease to be renewed when the actual license is valid', () {
+    final state = MultibranchLicenseState(
+      serverUrl: 'https://app-manager.example',
+      activationToken: List.filled(40, 'c').join(),
+      deviceFingerprint: List.filled(64, 'c').join(),
+      installationId: 'installation-3',
+      publicKeyDerB64: 'public-key',
+      keyId: 'key-id',
+      lease: {
+        'payload': {
+          'expires_at': '2020-01-01T00:00:00Z',
+          'license_expires_at': '2099-01-01T00:00:00Z',
+        },
+      },
+      checkIntervalDays: 8,
+      lastVerifiedAt: DateTime.now().toUtc(),
+      signatureValid: true,
+    );
+
+    expect(state.licenseExpired, isFalse);
+    expect(state.syncAuthorized, isFalse);
+  });
+
+  test('separates license expiry from the short device lease expiry', () {
+    final state = MultibranchLicenseState(
+      serverUrl: 'https://app-manager.example',
+      activationToken: List.filled(40, 'a').join(),
+      deviceFingerprint: List.filled(64, 'a').join(),
+      installationId: 'installation-1',
+      publicKeyDerB64: 'public-key',
+      keyId: 'key-id',
+      lease: {
+        'payload': {
+          'expires_at': '2099-01-01T00:00:00Z',
+          'license_expires_at': '2020-01-01T00:00:00Z',
+        },
+      },
+      checkIntervalDays: 8,
+      lastVerifiedAt: DateTime.now().toUtc(),
+      signatureValid: true,
+    );
+
+    expect(state.licenseExpired, isTrue);
+    expect(state.syncAuthorized, isFalse);
+  });
+
+  test('keeps an offline lease distinct from the actual license end date', () {
+    final state = MultibranchLicenseState(
+      serverUrl: 'https://app-manager.example',
+      activationToken: List.filled(40, 'b').join(),
+      deviceFingerprint: List.filled(64, 'b').join(),
+      installationId: 'installation-2',
+      publicKeyDerB64: 'public-key',
+      keyId: 'key-id',
+      lease: {
+        'payload': {
+          'expires_at': '2020-01-01T00:00:00Z',
+          'license_expires_at': '2099-01-01T00:00:00Z',
+        },
+      },
+      checkIntervalDays: 8,
+      lastVerifiedAt: DateTime.now().toUtc(),
+      signatureValid: true,
+    );
+
+    expect(state.licenseExpired, isFalse);
+    expect(state.syncAuthorized, isFalse);
+  });
+
   test('accepts only the EQ code derived from a primary device fingerprint', () {
     final fingerprint = List.filled(64, 'a').join();
     const matchingCode = 'EQ-AAAAAAAAAA-AAAAAAAAAA';

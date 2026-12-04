@@ -65,10 +65,25 @@ class MultibranchLicenseState {
     return value == null ? null : DateTime.tryParse(value)?.toUtc();
   }
 
+  /// The signed license expiration is distinct from the short-lived device
+  /// lease, which is renewed whenever App Manager is reachable.
+  DateTime? get licenseExpiresAt {
+    final value = payload['license_expires_at']?.toString();
+    return value == null || value.isEmpty
+        ? null
+        : DateTime.tryParse(value)?.toUtc();
+  }
+
+  bool get licenseExpired {
+    final expiry = licenseExpiresAt;
+    return expiry != null && !expiry.isAfter(DateTime.now().toUtc());
+  }
+
   bool get syncAuthorized {
     final expiry = expiresAt;
     return signatureValid &&
         !remoteRevoked &&
+        !licenseExpired &&
         expiry != null &&
         expiry.isAfter(DateTime.now().toUtc());
   }
@@ -171,6 +186,9 @@ class MultibranchLicenseService {
 
   Future<String?> savedCustomerLicenseKey() =>
       _storage.read(key: _customerKeyKey);
+
+  Future<void> clearSavedCustomerLicenseKey() =>
+      _storage.delete(key: _customerKeyKey);
 
   Future<String> _installationId() async {
     final existing = (await _storage.read(key: _installationIdKey))?.trim();
@@ -410,6 +428,7 @@ class MultibranchLicenseService {
     required String keyId,
     required String expectedFingerprint,
     required String? expectedInstallationId,
+    bool allowExpiredLease = false,
   }) async {
     try {
       if (lease['algorithm'] != 'Ed25519' || lease['key_id'] != keyId) {
@@ -434,7 +453,10 @@ class MultibranchLicenseService {
         return false;
       }
       final expiry = DateTime.tryParse(payload['expires_at']?.toString() ?? '');
-      if (expiry == null || !expiry.isAfter(DateTime.now().toUtc())) return false;
+      if (expiry == null ||
+          (!allowExpiredLease && !expiry.isAfter(DateTime.now().toUtc()))) {
+        return false;
+      }
 
       // App Manager publishes the 32-byte Ed25519 public key in raw Base64,
       // not the DER envelope used by the retired licensing server.
@@ -519,6 +541,7 @@ class MultibranchLicenseService {
             keyId: keyId,
             expectedFingerprint: fingerprint,
             expectedInstallationId: null,
+            allowExpiredLease: true,
           );
           if (legacyValid) {
             await _storage.write(
@@ -553,6 +576,7 @@ class MultibranchLicenseService {
         keyId: keyId,
         expectedFingerprint: fingerprint,
         expectedInstallationId: installationId,
+        allowExpiredLease: true,
       );
       if (!signatureValid) {
         // Do not retain tokens or server addresses issued by the retired
@@ -606,6 +630,7 @@ class MultibranchLicenseService {
     if (!valid) {
       throw const MultibranchLicenseException(
         'La firma del lease no es válida. No se guardó la activación.',
+        code: 'INVALID_LEASE_SIGNATURE',
       );
     }
     final state = MultibranchLicenseState(
@@ -1030,7 +1055,7 @@ class MultibranchLicenseService {
 
   Future<MultibranchLicenseState?> refreshIfDue({bool force = false}) async {
     final state = await restore();
-    if (state == null) return null;
+    if (state == null || state.remoteRevoked) return state;
     final due = DateTime.now().toUtc().difference(state.lastVerifiedAt) >=
         Duration(days: state.checkIntervalDays);
     if (!force && !due) return state;
@@ -1067,7 +1092,9 @@ class MultibranchLicenseService {
                 state.checkIntervalDays,
       );
     } on MultibranchLicenseException catch (error) {
-      if (error.statusCode == 401 || error.statusCode == 403) {
+      if (error.statusCode == 401 ||
+          error.statusCode == 403 ||
+          (error.statusCode == 409 && error.code == 'LICENSE_REVOKED')) {
         final revoked = MultibranchLicenseState(
           serverUrl: state.serverUrl,
           activationToken: state.activationToken,
