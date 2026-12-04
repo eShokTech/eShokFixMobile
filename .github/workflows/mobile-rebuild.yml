@@ -224,7 +224,7 @@ jobs:
           echo "Signed update APK validated for in-place update. Hosted runner has no KVM, so emulator installation is not available here."
 
       - name: Upload stable signed APK
-        if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync')
+        if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync')
         uses: actions/upload-artifact@v4
         with:
           name: eShokFix-Mobile-stable
@@ -242,7 +242,7 @@ jobs:
           retention-days: 14
 
       - name: Publish in-app update
-        if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync')
+        if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mobile-${{ github.run_number }}
