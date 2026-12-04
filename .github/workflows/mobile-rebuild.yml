@@ -1,5 +1,6 @@
 name: eShokFix Mobile
 run-name: eShokFix Mobile 0.0.1.015 (${{ github.ref_name }})
+# Test release channel: this branch publishes the signed 0.0.1.015 APK.
 
 on:
   push:
