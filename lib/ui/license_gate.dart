@@ -185,23 +185,32 @@ class _LicenseGateState extends State<LicenseGate>
     final service = MultibranchLicenseService.shared;
     _licenseValidationTimer?.cancel();
     _primaryRequestRetryTimer?.cancel();
-    await _primaryRequestSubscription?.cancel();
+    final requestSubscription = _primaryRequestSubscription;
     _primaryRequestSubscription = null;
-    await service.clearSavedCustomerLicenseKey();
-    final identity = await service.currentDeviceIdentity();
-    if (!mounted) return;
     _serialController.value = const TextEditingValue(
       text: 'ESHK-',
       selection: TextSelection.collapsed(offset: 5),
     );
     _approvalPinController.clear();
+
+    // Lock the app immediately. Secure-storage cleanup and Keystore reads
+    // must never delay the transition back to the activation screen.
     setState(() {
       _license = null;
-      _deviceIdentity = identity;
+      _deviceIdentity = null;
       _licenseStatusMessage = _terminationMessage(state);
       _joining = false;
       _error = null;
     });
+
+    unawaited(requestSubscription?.cancel());
+    await service.clearSavedCustomerLicenseKey();
+    try {
+      final identity = await service.currentDeviceIdentity();
+      if (mounted) setState(() => _deviceIdentity = identity);
+    } catch (_) {
+      // Activation can retry reading the Keystore identity when submitted.
+    }
   }
 
   Future<void> _copyDeviceCode() async {
