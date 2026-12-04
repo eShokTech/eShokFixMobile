@@ -480,7 +480,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
             decoration: const InputDecoration(
               labelText: 'URL HTTPS del gateway',
               hintText: 'https://tu-equipo.tailnet.ts.net',
-              helperText: 'Si cambia el túnel, pega aquí la nueva URL HTTPS y guárdala. Se comprobará la identidad criptográfica antes de aplicarla.',
+              helperText: 'Licenciamiento > Activación empresarial. En la tarjeta Licencia empresarial activa, pega la nueva URL HTTPS y pulsa Probar y guardar conexión. Se validará la misma clave de App Manager antes de guardarla.',
               border: OutlineInputBorder(),
             ),
           ),
