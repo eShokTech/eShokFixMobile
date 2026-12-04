@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/app_update_service.dart';
+import '../data/device_identity.dart';
 import '../data/license_key_formatter.dart';
 import '../data/multibranch_license_service.dart';
 import 'brand_logo.dart';
@@ -40,9 +41,7 @@ class _LicenseGateState extends State<LicenseGate> {
   String? _error;
   String _progressMessage = 'Validando licencia y firma digital…';
   MultibranchLicenseState? _license;
-  DeviceRegistrationSnapshot? _deviceRegistration;
-  bool _registrationBusy = false;
-  String? _registrationMessage;
+  DeviceIdentitySnapshot? _deviceIdentity;
   StreamSubscription<Map<String, dynamic>>? _primaryRequestSubscription;
   Timer? _primaryRequestRetryTimer;
   final Set<String> _notifiedRequestIds = {};
@@ -59,9 +58,9 @@ class _LicenseGateState extends State<LicenseGate> {
       final current = await service.restore();
       final savedKey = await service.savedCustomerLicenseKey();
       final serverUrl = await service.savedServerUrl();
-      final pendingRegistration =
+      final deviceIdentity =
           current == null || !current.signatureValid
-              ? await service.prepareDeviceRegistration()
+              ? await service.currentDeviceIdentity()
               : null;
       if (serverUrl.trim().isNotEmpty) _serverController.text = serverUrl;
       if (!mounted) return;
@@ -76,7 +75,7 @@ class _LicenseGateState extends State<LicenseGate> {
       }
       setState(() {
         _license = current != null && current.signatureValid ? current : null;
-        _deviceRegistration = pendingRegistration;
+        _deviceIdentity = deviceIdentity;
         _ready = true;
       });
       if (current != null && current.signatureValid) {
@@ -94,52 +93,16 @@ class _LicenseGateState extends State<LicenseGate> {
     }
   }
 
-  Future<void> _registerDevice() async {
-    if (_registrationBusy || _busy) return;
-    if (_serverController.text.trim().isEmpty) {
-      setState(() {
-        _error = 'Configura primero la URL HTTPS del gateway App Manager.';
-        _registrationMessage = null;
-      });
-      return;
-    }
-    setState(() {
-      _registrationBusy = true;
-      _error = null;
-      _registrationMessage = 'Enviando identidad segura a App Manager…';
-    });
-    try {
-      final service = MultibranchLicenseService.shared;
-      final serverUrl = await service.saveServerUrl(_serverController.text);
-      final registration = await service.registerDevice(
-        serverUrl: serverUrl,
-        deviceLabel: _deviceController.text,
-      );
-      if (!mounted) return;
-      setState(() {
-        _deviceRegistration = registration;
-        _registrationMessage =
-            'Equipo registrado como pendiente. Comparte este ID con el administrador de App Manager.';
-      });
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _registrationMessage = null;
-          _error = error.toString();
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _registrationBusy = false);
-    }
-  }
-
-  Future<void> _copyDeviceRegistrationCode() async {
-    final registration = _deviceRegistration;
-    if (registration == null) return;
-    await Clipboard.setData(ClipboardData(text: registration.deviceCode));
+  Future<void> _copyDeviceCode() async {
+    final identity = _deviceIdentity;
+    if (identity == null) return;
+    final code = MultibranchLicenseService.deviceCodeForFingerprint(
+      identity.fingerprint,
+    );
+    await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('ID de dispositivo copiado.')),
+      const SnackBar(content: Text('ID del equipo copiado.')),
     );
   }
 
@@ -590,8 +553,8 @@ class _LicenseGateState extends State<LicenseGate> {
   }
 
   Widget _deviceIdentityCard() {
-    final registration = _deviceRegistration;
-    if (registration == null) {
+    final identity = _deviceIdentity;
+    if (identity == null) {
       return Card(
         elevation: 0,
         color: Colors.white,
@@ -609,16 +572,14 @@ class _LicenseGateState extends State<LicenseGate> {
       );
     }
 
-    final metadata = registration.deviceMetadata;
+    final deviceCode = MultibranchLicenseService.deviceCodeForFingerprint(
+      identity.fingerprint,
+    );
+    final metadata = identity.metadata;
     final model = [
       metadata['manufacturer']?.toString(),
       metadata['model']?.toString(),
     ].where((value) => value != null && value.trim().isNotEmpty).join(' · ');
-    final statusLabel = registration.isPending
-        ? 'PENDIENTE DE VINCULACIÓN'
-        : registration.isRegistered
-            ? 'REGISTRO ENVIADO'
-            : 'IDENTIDAD LOCAL GENERADA';
 
     return Card(
       elevation: 0,
@@ -655,9 +616,9 @@ class _LicenseGateState extends State<LicenseGate> {
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(
-                    statusLabel,
-                    style: const TextStyle(
+                  child: const Text(
+                    'ID LISTO',
+                    style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.w800,
                       color: eShokPurple,
@@ -672,7 +633,7 @@ class _LicenseGateState extends State<LicenseGate> {
               style: TextStyle(fontSize: 10, color: Color(0xFF82788E)),
             ),
             SelectableText(
-              registration.deviceCode,
+              deviceCode,
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w900,
@@ -690,58 +651,25 @@ class _LicenseGateState extends State<LicenseGate> {
               style: const TextStyle(fontSize: 10, color: Color(0xFF82788E)),
             ),
             Text(
-              'Huella: ${registration.deviceFingerprint.substring(0, 20)}…',
+              'Huella: ${identity.fingerprint.substring(0, 20)}…',
               style: const TextStyle(fontSize: 10, color: Color(0xFF82788E)),
             ),
             const SizedBox(height: 8),
             const Text(
-              'Este identificador demuestra qué equipo está solicitando el alta. '
-              'Todavía no activa una licencia ni permite entrar al taller.',
+              'Este ID se genera automáticamente y permanece vinculado a la '
+              'identidad segura de este teléfono. Compártelo con nosotros para '
+              'emitir una licencia para este mismo equipo. No necesitas registrar '
+              'el dispositivo previamente.',
               style: TextStyle(fontSize: 10, height: 1.35, color: eShokInk),
             ),
-            if (_registrationMessage != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _registrationMessage!,
-                style: const TextStyle(fontSize: 10, color: eShokPurple),
-              ),
-            ],
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _registrationBusy
-                        ? null
-                        : _copyDeviceRegistrationCode,
-                    icon: const Icon(Icons.copy_rounded, size: 17),
-                    label: const Text('Copiar ID'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _registrationBusy || _busy
-                        ? null
-                        : _registerDevice,
-                    icon: _registrationBusy
-                        ? const SizedBox(
-                            height: 16,
-                            width: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.cloud_upload_outlined, size: 17),
-                    label: Text(
-                      registration.isPending
-                          ? 'Actualizar registro'
-                          : 'Registrar equipo',
-                    ),
-                  ),
-                ),
-              ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: _copyDeviceCode,
+                icon: const Icon(Icons.copy_rounded, size: 17),
+                label: const Text('Copiar ID'),
+              ),
             ),
           ],
         ),
