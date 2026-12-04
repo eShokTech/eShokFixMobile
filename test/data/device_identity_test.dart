@@ -82,6 +82,52 @@ void main() {
     );
   });
 
+  test('separates license expiry from the short device lease expiry', () {
+    final state = MultibranchLicenseState(
+      serverUrl: 'https://app-manager.example',
+      activationToken: 'a' * 40,
+      deviceFingerprint: 'a' * 64,
+      installationId: 'installation-1',
+      publicKeyDerB64: 'public-key',
+      keyId: 'key-id',
+      lease: {
+        'payload': {
+          'expires_at': '2099-01-01T00:00:00Z',
+          'license_expires_at': '2020-01-01T00:00:00Z',
+        },
+      },
+      checkIntervalDays: 8,
+      lastVerifiedAt: DateTime.now().toUtc(),
+      signatureValid: true,
+    );
+
+    expect(state.licenseExpired, isTrue);
+    expect(state.syncAuthorized, isFalse);
+  });
+
+  test('keeps an offline lease distinct from the actual license end date', () {
+    final state = MultibranchLicenseState(
+      serverUrl: 'https://app-manager.example',
+      activationToken: 'b' * 40,
+      deviceFingerprint: 'b' * 64,
+      installationId: 'installation-2',
+      publicKeyDerB64: 'public-key',
+      keyId: 'key-id',
+      lease: {
+        'payload': {
+          'expires_at': '2020-01-01T00:00:00Z',
+          'license_expires_at': '2099-01-01T00:00:00Z',
+        },
+      },
+      checkIntervalDays: 8,
+      lastVerifiedAt: DateTime.now().toUtc(),
+      signatureValid: true,
+    );
+
+    expect(state.licenseExpired, isFalse);
+    expect(state.syncAuthorized, isFalse);
+  });
+
   test('accepts only the EQ code derived from a primary device fingerprint', () {
     final fingerprint = List.filled(64, 'a').join();
     const matchingCode = 'EQ-AAAAAAAAAA-AAAAAAAAAA';
