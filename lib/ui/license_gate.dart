@@ -159,7 +159,11 @@ class _LicenseGateState extends State<LicenseGate>
       }
       final state = await MultibranchLicenseService.shared
           .refreshIfDue(force: true);
-      if (!mounted || state == null) return;
+      if (!mounted) return;
+      if (state == null) {
+        await _terminateLocalLicense(cached!);
+        return;
+      }
       if (state.remoteRevoked || state.licenseExpired) {
         await _terminateLocalLicense(state);
         return;
@@ -169,6 +173,13 @@ class _LicenseGateState extends State<LicenseGate>
         return;
       }
       setState(() => _license = state);
+    } on MultibranchLicenseException catch (error) {
+      if (error.code == 'INVALID_LEASE_SIGNATURE') {
+        final cached = _license;
+        if (cached != null) await _terminateLocalLicense(cached);
+      }
+      // Transport failures are not revocations. Keep local work available and
+      // retry when the tunnel returns.
     } catch (_) {
       // A missing Internet connection or an unavailable tunnel is not a
       // revocation. Keep local work available and retry on the next interval
