@@ -412,6 +412,19 @@ class _MultibranchPageState extends State<MultibranchPage> {
             'Sucursal ${license.branchCode} · Límite ${license.branchLimit} sucursales · ${license.devicesPerBranch} dispositivo(s) por sucursal',
             style: const TextStyle(fontSize: 10, color: Color(0xFF7E7489)),
           ),
+          if (license.deviceBound) ...[
+            const SizedBox(height: 7),
+            Text(
+              license.branchRole == 'primary'
+                  ? 'ID vinculado a este teléfono: ${license.deviceCode}'
+                  : 'ID del dispositivo principal de la licencia: ${license.deviceCode}',
+              style: const TextStyle(
+                fontSize: 10,
+                color: Color(0xFF60429E),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           Text(status, style: TextStyle(
             fontSize: 10,
