@@ -103,7 +103,7 @@ class _LicenseGateState extends State<LicenseGate>
         _deviceIdentity = deviceIdentity;
         _ready = true;
       });
-      if (activeLicense && current != null) {
+      if (activeLicense) {
         _startLicenseValidationMonitor();
         // Do not wait for the server to open the local app. If App Manager is
         // unreachable, retain the last signed authorization and retry later.
