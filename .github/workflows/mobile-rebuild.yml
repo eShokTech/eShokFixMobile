@@ -9,6 +9,7 @@ on:
       - '**'
       - '.github/workflows/mobile-rebuild.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - main
       - 'feature/lectura-eshok-mobile-sync'
