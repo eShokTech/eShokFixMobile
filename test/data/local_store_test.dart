@@ -29,6 +29,36 @@ void main() {
     await deleteDatabase(databasePath);
   });
 
+  test('enterprise empty store reopens without duplicating default settings', () async {
+    await store.close();
+    await deleteDatabase(databasePath);
+
+    // A licensed secondary installation is intentionally empty and must not
+    // get demo clients/users. Reopening it must not insert shop_name again.
+    store = await LocalStore.open(
+      databaseName: databaseName,
+      seedDemo: false,
+    );
+    expect(await store.setting('shop_name'), 'Computech · eShokFix');
+    expect(await store.db.query('clients'), isEmpty);
+    expect(await store.db.query('users'), isEmpty);
+
+    await store.close();
+    store = await LocalStore.open(
+      databaseName: databaseName,
+      seedDemo: false,
+    );
+
+    expect(await store.setting('shop_name'), 'Computech · eShokFix');
+    expect(await store.db.query('clients'), isEmpty);
+    expect(await store.db.query('users'), isEmpty);
+    final duplicateShopName = await store.db.rawQuery(
+      "SELECT COUNT(*) AS total FROM settings WHERE key='shop_name'",
+    );
+    expect(duplicateShopName.single['total'], 1);
+  });
+
+
 
   test('users table supports enterprise identity and deletion tombstones', () async {
     final columns = await store.db.rawQuery('PRAGMA table_info(users)');
