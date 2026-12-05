@@ -1,6 +1,6 @@
 name: eShokFix Mobile
-run-name: eShokFix Mobile 0.0.1.019 (${{ github.ref_name }})
-# Test release channel: this branch publishes the signed 0.0.1.019 APK.
+run-name: eShokFix Mobile 0.0.1.020 (${{ github.ref_name }})
+# Test release channel: this branch publishes the signed 0.0.1.020 APK.
 
 on:
   push:
@@ -167,7 +167,7 @@ jobs:
           retention-days: 14
       - name: Build signed update APK
         if: steps.signing.outputs.ready == 'true'
-        run: flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.019" --dart-define=ESHOKFIX_VERSION="0.0.1.019"
+        run: flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.020" --dart-define=ESHOKFIX_VERSION="0.0.1.020"
 
       - name: Name update APK
         if: steps.signing.outputs.ready == 'true'
@@ -207,7 +207,7 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
-          EXPECTED_VERSION_NAME: 0.0.1.019
+          EXPECTED_VERSION_NAME: 0.0.1.020
           MINIMUM_INSTALLED_VERSION_CODE: 486
         run: |
           set -euo pipefail
@@ -252,8 +252,9 @@ jobs:
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
           name: eShokFix Mobile ${{ github.run_number }}
           body: |
-            Version: 0.0.1.019
+            Version: 0.0.1.020
             - Comprueba la autorización de App Manager al iniciar, al volver a primer plano y cada 60 segundos mientras la app está abierta.
+            - Una revocación recibida tanto por verificación de licencia como por Lectura eShok bloquea el taller y devuelve a Activación empresarial.
             - Si App Manager confirma revocación o fin real de la licencia, bloquea el acceso al taller, vuelve a Activación empresarial y solicita una nueva clave.
             - Si el teléfono pierde Internet o el túnel, conserva el trabajo local y reintenta automáticamente al recuperar conexión.
             - Distingue el vencimiento real de la licencia del lease corto que se renueva al contactar App Manager.
