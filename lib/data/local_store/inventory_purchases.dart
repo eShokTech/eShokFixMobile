@@ -66,6 +66,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
         if (stock > 0) {
           await _recordInventoryMovement(
             tx, itemId, stock, 'IN', 'Existencia inicial', now,
+            publishToLectura: false,
           );
         }
       } else {
