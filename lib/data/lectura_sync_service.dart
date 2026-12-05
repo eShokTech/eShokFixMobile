@@ -721,6 +721,7 @@ class LecturaSyncService {
     final rows = await db.query('sales', where: 'id=?', whereArgs: [saleId], limit: 1);
     if (rows.isEmpty) return null;
     final sale = Map<String, Object?>.from(rows.first)..remove('id');
+    sale.remove('client_id');
     final clientId = rows.first['client_id'];
     final clients = clientId == null
         ? <Map<String, Object?>>[]
@@ -784,6 +785,7 @@ class LecturaSyncService {
     final rows = await db.query('purchases', where: 'id=?', whereArgs: [purchaseId], limit: 1);
     if (rows.isEmpty) return null;
     final purchase = Map<String, Object?>.from(rows.first)..remove('id');
+    purchase.remove('supplier_id');
     final supplierId = rows.first['supplier_id'];
     final suppliers = await db.query('suppliers', where: 'id=?', whereArgs: [supplierId], limit: 1);
     final supplier = suppliers.isEmpty ? null : (Map<String, Object?>.from(suppliers.first)..remove('id'));
