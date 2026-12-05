@@ -1147,13 +1147,22 @@ class MultibranchLicenseService {
           ...proof,
         },
       );
-      final responseCode = result['code']?.toString();
-      final responseStatus = result['status']?.toString();
+      final responseDetail = result['detail'];
+      final responseDetailMap =
+          responseDetail is Map ? responseDetail : const <String, Object?>{};
+      final responseCode = (result['code'] ?? responseDetailMap['code'])?.toString();
+      final responseStatus =
+          (result['status'] ?? responseDetailMap['status'])?.toString();
       final responseMessage = result['message']?.toString() ??
-          result['detail']?.toString();
+          result['reason']?.toString() ??
+          responseDetailMap['message']?.toString() ??
+          (responseDetail is String ? responseDetail : null);
       final explicitRevocation = result['revoked'] == true ||
           result['device_revoked'] == true ||
           result['license_revoked'] == true ||
+          (result.containsKey('authorized') && result['authorized'] == false) ||
+          (result.containsKey('is_authorized') &&
+              result['is_authorized'] == false) ||
           isAppManagerRevocationSignal(
             code: responseCode,
             message: '${responseStatus ?? ''} ${responseMessage ?? ''}',
