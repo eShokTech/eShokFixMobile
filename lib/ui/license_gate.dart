@@ -92,7 +92,7 @@ class _LicenseGateState extends State<LicenseGate>
       final manufacturer = metadata['manufacturer']?.toString().trim() ?? '';
       final model = metadata['model']?.toString().trim() ?? '';
       final deviceName = [manufacturer, model].where((part) => part.isNotEmpty).join(' ');
-      if (deviceName.isNotEmpty) _deviceController.text = deviceName;
+      _deviceController.text = deviceName.isNotEmpty ? deviceName : 'Equipo Android';
       if (licenseTerminated) {
         await service.clearSavedCustomerLicenseKey();
         _licenseStatusMessage = _terminationMessage(current);
@@ -856,13 +856,6 @@ class _LicenseGateState extends State<LicenseGate>
   }
 
   Widget _activationForm() {
-    final metadata = _deviceIdentity?.metadata ?? const <String, Object?>{};
-    final manufacturer = metadata['manufacturer']?.toString().trim() ?? '';
-    final model = metadata['model']?.toString().trim() ?? '';
-    final deviceName = [manufacturer, model].where((part) => part.isNotEmpty).join(' ');
-    if (deviceName.isNotEmpty && _deviceController.text != deviceName) {
-      _deviceController.text = deviceName;
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
