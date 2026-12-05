@@ -723,39 +723,151 @@ class LocalStore {
   String _moneyFolio(String prefix, int id) => '$prefix-${DateTime.now().year.toString().substring(2)}${DateTime.now().month.toString().padLeft(2, '0')}-${id.toString().padLeft(4, '0')}';
 
   Future<void> _seedIfEmpty({bool seedDemo = true}) async {
-    final count = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients')) ?? 0;
-    if (count > 0) return;
+    // Enterprise branches intentionally start without demo clients or users.
+    // Their settings table can therefore remain client-empty across launches.
+    // Use a durable bootstrap marker and ignore existing default keys so every
+    // app restart is safe and never attempts to insert shop_name twice.
+    final initialized = Sqflite.firstIntValue(await db.rawQuery(
+          "SELECT COUNT(*) FROM settings WHERE key='local_store_bootstrap_complete'",
+        )) ??
+        0;
+    if (initialized > 0) return;
+
+    final settingsCount =
+        Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM settings')) ??
+            0;
+    final clientCount =
+        Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients')) ??
+            0;
+    final userCount =
+        Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM users')) ??
+            0;
+    final shouldSeedDemo =
+        seedDemo && settingsCount == 0 && clientCount == 0 && userCount == 0;
+
     await db.transaction((tx) async {
       final now = _now();
-      await tx.insert('settings', {'key': 'shop_name', 'value': 'Computech · eShokFix'});
-      await tx.insert('settings', {'key': 'currency', 'value': 'MXN'});
-      await tx.insert('settings', {'key': 'default_warranty_days', 'value': '30'});
-      await tx.insert('settings', {'key': 'demo_mode', 'value': seedDemo ? '1' : '0'});
-      if (!seedDemo) return;
-      await tx.insert('users', {'username': 'admin', 'display_name': 'Administrador', 'role': 'ADMIN', 'active': 1, 'created_at': now});
-      final clientId = await tx.insert('clients', {
-        'name': 'Cliente de demostración', 'phone': '8990000000',
-        'whatsapp': '8990000000', 'email': 'demo@eshokfix.local',
-        'address': 'Registro de prueba', 'notes': 'Datos ficticios para explorar la aplicación.',
-        'created_at': now, 'updated_at': now, 'is_demo': 1,
-      });
-      final deviceId = await tx.insert('devices', {
-        'client_id': clientId, 'brand': 'Samsung', 'model': 'Galaxy A26 5G',
-        'color': 'Negro', 'imei': '', 'serial': '', 'accessories': 'Equipo solamente',
-        'condition_note': 'Pantalla con marcas de uso', 'notes': 'Dispositivo demo', 'created_at': now,
-      });
-      final orderId = await tx.insert('service_orders', {
-        'folio': 'EF-DEMO-001', 'client_id': clientId, 'device_id': deviceId,
-        'status': 'DIAGNOSTICO', 'failure_description': 'No carga correctamente',
-        'diagnosis': 'Revisar centro de carga y consumo.', 'technician': 'Técnico demo',
-        'received_at': now, 'estimated_delivery_at': DateTime.now().add(const Duration(days: 2)).toIso8601String(),
-        'labor': 350, 'parts_total': 0, 'discount': 0, 'total': 350, 'paid': 100,
-        'deposit': 100, 'warranty_days': 30, 'notes': 'Orden de demostración. No representa un cliente real.', 'is_demo': 1,
-      });
-      await tx.insert('order_events', {'order_id': orderId, 'from_status': null, 'to_status': 'RECIBIDO', 'description': 'Equipo recibido (demo)', 'created_at': now});
-      await tx.insert('order_events', {'order_id': orderId, 'from_status': 'RECIBIDO', 'to_status': 'DIAGNOSTICO', 'description': 'Diagnóstico iniciado (demo)', 'created_at': now});
-      await tx.insert('inventory_items', {'sku': 'DEMO-USB-C', 'name': 'Centro de carga USB-C (demo)', 'category': 'Refacciones', 'stock': 3, 'min_stock': 2, 'cost': 90, 'price': 180, 'location': 'A-01', 'updated_at': now, 'is_demo': 1});
-      await tx.insert('inventory_items', {'sku': 'DEMO-CABLE', 'name': 'Cable USB-C (demo)', 'category': 'Accesorios', 'stock': 8, 'min_stock': 3, 'cost': 35, 'price': 90, 'location': 'B-02', 'updated_at': now, 'is_demo': 1});
+      await tx.insert(
+        'settings',
+        {'key': 'shop_name', 'value': 'Computech · eShokFix'},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await tx.insert(
+        'settings',
+        {'key': 'currency', 'value': 'MXN'},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await tx.insert(
+        'settings',
+        {'key': 'default_warranty_days', 'value': '30'},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await tx.insert(
+        'settings',
+        {'key': 'demo_mode', 'value': seedDemo ? '1' : '0'},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+
+      // Only a genuinely empty, first-run local database receives demo rows.
+      // Existing enterprise branches and restored databases remain untouched.
+      if (shouldSeedDemo) {
+        await tx.insert('users', {
+          'username': 'admin',
+          'display_name': 'Administrador',
+          'role': 'ADMIN',
+          'active': 1,
+          'created_at': now,
+        });
+        final clientId = await tx.insert('clients', {
+          'name': 'Cliente de demostración',
+          'phone': '8990000000',
+          'whatsapp': '8990000000',
+          'email': 'demo@eshokfix.local',
+          'address': 'Registro de prueba',
+          'notes': 'Datos ficticios para explorar la aplicación.',
+          'created_at': now,
+          'updated_at': now,
+          'is_demo': 1,
+        });
+        final deviceId = await tx.insert('devices', {
+          'client_id': clientId,
+          'brand': 'Samsung',
+          'model': 'Galaxy A26 5G',
+          'color': 'Negro',
+          'imei': '',
+          'serial': '',
+          'accessories': 'Equipo solamente',
+          'condition_note': 'Pantalla con marcas de uso',
+          'notes': 'Dispositivo demo',
+          'created_at': now,
+        });
+        final orderId = await tx.insert('service_orders', {
+          'folio': 'EF-DEMO-001',
+          'client_id': clientId,
+          'device_id': deviceId,
+          'status': 'DIAGNOSTICO',
+          'failure_description': 'No carga correctamente',
+          'diagnosis': 'Revisar centro de carga y consumo.',
+          'technician': 'Técnico demo',
+          'received_at': now,
+          'estimated_delivery_at':
+              DateTime.now().add(const Duration(days: 2)).toIso8601String(),
+          'labor': 350,
+          'parts_total': 0,
+          'discount': 0,
+          'total': 350,
+          'paid': 100,
+          'deposit': 100,
+          'warranty_days': 30,
+          'notes':
+              'Orden de demostración. No representa un cliente real.',
+          'is_demo': 1,
+        });
+        await tx.insert('order_events', {
+          'order_id': orderId,
+          'from_status': null,
+          'to_status': 'RECIBIDO',
+          'description': 'Equipo recibido (demo)',
+          'created_at': now,
+        });
+        await tx.insert('order_events', {
+          'order_id': orderId,
+          'from_status': 'RECIBIDO',
+          'to_status': 'DIAGNOSTICO',
+          'description': 'Diagnóstico iniciado (demo)',
+          'created_at': now,
+        });
+        await tx.insert('inventory_items', {
+          'sku': 'DEMO-USB-C',
+          'name': 'Centro de carga USB-C (demo)',
+          'category': 'Refacciones',
+          'stock': 3,
+          'min_stock': 2,
+          'cost': 90,
+          'price': 180,
+          'location': 'A-01',
+          'updated_at': now,
+          'is_demo': 1,
+        });
+        await tx.insert('inventory_items', {
+          'sku': 'DEMO-CABLE',
+          'name': 'Cable USB-C (demo)',
+          'category': 'Accesorios',
+          'stock': 8,
+          'min_stock': 3,
+          'cost': 35,
+          'price': 90,
+          'location': 'B-02',
+          'updated_at': now,
+          'is_demo': 1,
+        });
+      }
+
+      await tx.insert(
+        'settings',
+        {'key': 'local_store_bootstrap_complete', 'value': '1'},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
     });
   }
 
