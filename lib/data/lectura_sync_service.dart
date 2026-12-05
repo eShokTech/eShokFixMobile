@@ -192,6 +192,7 @@ class LecturaSyncService {
       }
       await _ensureScope(store.db, scope);
       await _queueInitialSnapshot(store.db, license, scope);
+      await _normalizeLegacyOutbox(store.db);
       client = _clientFactory(
         baseUrl: _gatewayUrl(license.serverUrl),
         activationToken: license.activationToken,
@@ -898,6 +899,76 @@ class LecturaSyncService {
       'file_name': filePath.split(RegExp(r'[/\\]')).last,
       'has_file': filePath.isNotEmpty && File(filePath).existsSync(),
     };
+  }
+
+  Future<void> _normalizeLegacyOutbox(Database db) async {
+    final legacyRows = await db.query(
+      'sync_outbox',
+      where: "sync_state='LOCAL_ONLY' AND entity IN ('sale_return','purchase_return','evidence')",
+      orderBy: 'id ASC',
+      limit: 500,
+    );
+    if (legacyRows.isEmpty) return;
+
+    await db.transaction((tx) async {
+      for (final row in legacyRows) {
+        final payloadRaw = row['payload']?.toString() ?? '{}';
+        Map<String, Object?> payload;
+        try {
+          final decoded = jsonDecode(payloadRaw);
+          payload = decoded is Map
+              ? Map<String, Object?>.from(
+                  decoded.map((key, value) => MapEntry(key.toString(), value)),
+                )
+              : <String, Object?>{};
+        } on FormatException {
+          payload = <String, Object?>{};
+        }
+
+        final legacyEntity = row['entity']?.toString() ?? '';
+        final parentEntity = switch (legacyEntity) {
+          'sale_return' => 'sale',
+          'purchase_return' => 'purchase',
+          'evidence' => 'service_order',
+          _ => '',
+        };
+        final parentIdValue = switch (legacyEntity) {
+          'sale_return' => payload['sale_id'],
+          'purchase_return' => payload['purchase_id'],
+          'evidence' => payload['order_id'],
+          _ => null,
+        };
+        final parentId = parentIdValue is num
+            ? parentIdValue.toInt()
+            : int.tryParse(parentIdValue?.toString() ?? '');
+        if (parentEntity.isNotEmpty && parentId != null && parentId > 0) {
+          final pendingParent = await tx.query(
+            'sync_outbox',
+            columns: ['id'],
+            where: "entity=? AND entity_id=? AND sync_state='LOCAL_ONLY'",
+            whereArgs: [parentEntity, parentId],
+            limit: 1,
+          );
+          if (pendingParent.isEmpty) {
+            await tx.insert('sync_outbox', {
+              'entity': parentEntity,
+              'entity_id': parentId,
+              'operation': 'UPDATE',
+              'payload': '{}',
+              'created_at': row['created_at'] ??
+                  DateTime.now().toUtc().toIso8601String(),
+              'sync_state': 'LOCAL_ONLY',
+            });
+          }
+        }
+        await tx.update(
+          'sync_outbox',
+          {'sync_state': 'OBSOLETE'},
+          where: 'id=?',
+          whereArgs: [row['id']],
+        );
+      }
+    });
   }
 
   Future<void> _queueInitialSnapshot(
