@@ -292,7 +292,8 @@ jobs:
             - Conexión HTTPS remota permanente con eShok App Manager, sin USB/ADB, y actualización desde Activación empresarial antes de activar la licencia.
             - Lectura eShok comparte clientes, proveedores, productos/inventario y órdenes de servicio con sus equipos, eventos, estados y pagos; el directorio inicial se publica desde el teléfono principal.
             - WebSocket persistente con reconexión y actualización de las pantallas abiertas cuando llega una operación de otra sucursal.
-            - Los tickets POS/ventas, compras y movimientos de caja independientes se incorporarán en una fase posterior.
+            - Sincronización multidispositivo de tickets POS/ventas, devoluciones, compras, recepción, pagos, movimientos de inventario, caja y cortes; los movimientos de stock viajan como deltas compartidos con control de concurrencia por producto.
+            - Las órdenes replican eventos, pagos, garantías, movimientos de caja y metadatos de evidencias. Los archivos binarios de las evidencias todavía requieren una transferencia de adjuntos independiente.
             - La bandeja local conserva operaciones pendientes y conflictos sin sobrescribir silenciosamente los cambios de otro dispositivo.
             - Primera interconexión multisucursal P2P para transferir copia inicial de base SQLite y evidencias entre teléfonos.
             - Sesión P2P persistente al cambiar a WhatsApp o bloquear la pantalla, con notificación y recuperación del estado de ambos teléfonos.
