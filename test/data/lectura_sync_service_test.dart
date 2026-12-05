@@ -676,6 +676,12 @@ void main() {
       cost: 50,
       price: 120,
     );
+    await store.db.insert('lectura_entity_map', {
+      'entity': 'inventory_item',
+      'local_id': itemId,
+      'remote_id': 'remote-product-for-movement',
+      'last_sequence': 1,
+    });
     remoteCursor = 2;
     remoteChange = {
       'sequence': 2,
@@ -683,7 +689,7 @@ void main() {
       'device_id': 'device-remote',
       'operation_id': '00000000-0000-4000-8000-000000000211',
       'entity_type': 'inventory.movement',
-      'entity_id': 'remote-stock-movement-001',
+      'entity_id': 'remote-product-for-movement',
       'action': 'upsert',
       'base_sequence': 1,
       'payload': {
@@ -717,7 +723,7 @@ void main() {
     expect(await store.db.query(
       'lectura_entity_map',
       where: 'entity=? AND remote_id=?',
-      whereArgs: ['inventory_movement', 'remote-stock-movement-001'],
+      whereArgs: ['inventory_item', itemId],
     ), hasLength(1));
   });
 
@@ -806,5 +812,109 @@ void main() {
       whereArgs: ['sale', 'remote-sale-001'],
     ), hasLength(1));
   });
+
+  test('receives remote purchases with supplier, lines and payment history', () async {
+    await store.saveInventoryItem(
+      name: 'Centro de carga',
+      sku: 'SKU-REMOTE-PURCHASE',
+      stock: 4,
+      cost: 35,
+      price: 90,
+    );
+    remoteCursor = 2;
+    remoteChange = {
+      'sequence': 2,
+      'branch_id': 'branch-remote',
+      'device_id': 'device-remote',
+      'operation_id': '00000000-0000-4000-8000-000000000213',
+      'entity_type': 'purchases.order',
+      'entity_id': 'remote-purchase-001',
+      'action': 'upsert',
+      'base_sequence': 1,
+      'payload': {
+        'folio': 'CP-REMOTE-001',
+        'supplier_remote_id': '',
+        'supplier': {
+          'name': 'Proveedor remoto',
+          'phone': '8995556677',
+          'whatsapp': '',
+          'email': '',
+          'tax_id': 'TEST010101AA1',
+          'address': '',
+          'notes': '',
+          'created_at': '2026-12-05T14:00:00.000Z',
+          'updated_at': '2026-12-05T14:00:00.000Z',
+        },
+        'subtotal': 70.0,
+        'discount': 0.0,
+        'total': 70.0,
+        'paid': 35.0,
+        'payment_status': 'PARCIAL',
+        'status': 'RECEIVED',
+        'payment_method': 'EFECTIVO',
+        'notes': 'Compra remota',
+        'received_at': '2026-12-05T14:05:00.000Z',
+        'created_at': '2026-12-05T14:00:00.000Z',
+        'items': [
+          {
+            'sku': 'SKU-REMOTE-PURCHASE',
+            'item_name': 'Centro de carga',
+            'description': 'Centro de carga',
+            'quantity': 2.0,
+            'received_quantity': 2.0,
+            'unit_cost': 35.0,
+            'line_total': 70.0,
+            'returned_quantity': 0.0,
+          },
+        ],
+        'payments': [
+          {
+            'method': 'EFECTIVO',
+            'amount': 35.0,
+            'reference': '',
+            'created_at': '2026-12-05T14:05:00.000Z',
+          },
+        ],
+        'returns': [],
+        'cash_movements': [],
+      },
+      'conflict': false,
+      'conflict_with_sequence': null,
+      'created_at': '2026-12-05T14:05:00.000Z',
+    };
+
+    final result = await service().syncNow(store);
+
+    expect(result.failed, 0);
+    expect(result.unresolved, 0);
+    final purchase = (await store.db.query(
+      'purchases',
+      where: 'folio=?',
+      whereArgs: ['CP-REMOTE-001'],
+    )).single;
+    expect(purchase['total'], 70.0);
+    final purchaseId = purchase['id'] as int;
+    expect(await store.db.query(
+      'purchase_items',
+      where: 'purchase_id=?',
+      whereArgs: [purchaseId],
+    ), hasLength(1));
+    expect(await store.db.query(
+      'purchase_payments',
+      where: 'purchase_id=?',
+      whereArgs: [purchaseId],
+    ), hasLength(1));
+    expect(await store.db.query(
+      'suppliers',
+      where: 'name=?',
+      whereArgs: ['Proveedor remoto'],
+    ), hasLength(1));
+    expect(await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND remote_id=?',
+      whereArgs: ['purchase', 'remote-purchase-001'],
+    ), hasLength(1));
+  });
+
 
 }
