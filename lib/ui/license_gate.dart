@@ -608,7 +608,7 @@ class _LicenseGateState extends State<LicenseGate>
     setState(() {
       _updateBusy = true;
       _updateRelease = null;
-      _updateStatus = 'Consultando las publicaciones de GitHub…';
+      _updateStatus = 'Buscando actualización…';
     });
     try {
       final release = await _updateService.latestRelease();
@@ -617,13 +617,13 @@ class _LicenseGateState extends State<LicenseGate>
       setState(() {
         _updateRelease = release.versionCode > installedVersion ? release : null;
         _updateStatus = release.versionCode > installedVersion
-            ? 'Nueva versión ${release.version} disponible.'
-            : 'eShokFix ya está actualizado (${release.version}).';
+            ? 'Hay una nueva versión disponible.'
+            : 'Tu aplicación está actualizada.';
       });
     } catch (error) {
       if (mounted) {
         setState(() => _updateStatus =
-            'No se pudo buscar la actualización: $error');
+            'No fue posible buscar actualizaciones. Inténtalo de nuevo.');
       }
     } finally {
       if (mounted) setState(() => _updateBusy = false);
@@ -635,7 +635,7 @@ class _LicenseGateState extends State<LicenseGate>
     if (release == null || _updateBusy) return;
     setState(() {
       _updateBusy = true;
-      _updateStatus = 'Descargando ${release.version} desde GitHub…';
+      _updateStatus = 'Preparando la actualización…';
     });
     try {
       final apk = await _updateService.download(release);
@@ -646,7 +646,7 @@ class _LicenseGateState extends State<LicenseGate>
         if (!mounted) return;
         setState(() {
           _updateStatus =
-              'Autoriza a eShokFix en “Instalar apps desconocidas” y vuelve a tocar Instalar actualización.';
+              'Permite la instalación para continuar y vuelve a intentarlo.';
         });
         return;
       }
@@ -656,12 +656,12 @@ class _LicenseGateState extends State<LicenseGate>
     } on PlatformException catch (error) {
       if (mounted) {
         setState(() => _updateStatus =
-            'Android no pudo iniciar la instalación: ${error.message ?? error.code}');
+            'No fue posible iniciar la instalación. Inténtalo nuevamente.');
       }
     } catch (error) {
       if (mounted) {
         setState(() => _updateStatus =
-            'No se pudo preparar la actualización: $error');
+            'No fue posible preparar la actualización. Inténtalo nuevamente.');
       }
     } finally {
       if (mounted) setState(() => _updateBusy = false);
@@ -939,6 +939,14 @@ class _LicenseGateState extends State<LicenseGate>
             child: Text(
               'LICENCIA VENCIDA',
               style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .45, color: Color(0xFF96544C)),
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'Solicita una nueva licencia a soporte.',
+              textAlign: TextAlign.end,
+              style: TextStyle(fontSize: 10, color: Color(0xFF96544C)),
             ),
           ),
         ],
