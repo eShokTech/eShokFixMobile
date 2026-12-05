@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -7,6 +8,28 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'device_identity.dart';
+
+bool isAppManagerRevocationSignal({
+  int? statusCode,
+  String? code,
+  String? message,
+}) {
+  if (statusCode == 401 || statusCode == 403) return true;
+  final normalized = '${code ?? ''} ${message ?? ''}'.toUpperCase();
+  return normalized.contains('REVOK') ||
+      normalized.contains('CADUC') ||
+      normalized.contains('EXPIRED') ||
+      normalized.contains('DEVICE_DISABLED') ||
+      normalized.contains('BRANCH_DISABLED') ||
+      normalized.contains('LICENSE_DISABLED') ||
+      normalized.contains('DEVICE_NOT_AUTHORIZED') ||
+      normalized.contains('AUTHORIZATION_TERMINATED');
+}
+
+bool isAppManagerLicenseExpirySignal({String? code, String? message}) {
+  final normalized = '${code ?? ''} ${message ?? ''}'.toUpperCase();
+  return normalized.contains('CADUC') || normalized.contains('EXPIRED');
+}
 
 class MultibranchLicenseException implements Exception {
   const MultibranchLicenseException(this.message, {this.statusCode, this.code});
@@ -31,6 +54,7 @@ class MultibranchLicenseState {
     required this.checkIntervalDays,
     required this.lastVerifiedAt,
     this.remoteRevoked = false,
+    this.remoteLicenseExpired = false,
     this.signatureValid = false,
   });
 
@@ -44,6 +68,7 @@ class MultibranchLicenseState {
   final int checkIntervalDays;
   final DateTime lastVerifiedAt;
   final bool remoteRevoked;
+  final bool remoteLicenseExpired;
   final bool signatureValid;
 
   Map<String, dynamic> get payload =>
@@ -75,6 +100,7 @@ class MultibranchLicenseState {
   }
 
   bool get licenseExpired {
+    if (remoteLicenseExpired) return true;
     final expiry = licenseExpiresAt;
     return expiry != null && !expiry.isAfter(DateTime.now().toUtc());
   }
@@ -99,6 +125,7 @@ class MultibranchLicenseState {
         'checkIntervalDays': checkIntervalDays,
         'lastVerifiedAt': lastVerifiedAt.toUtc().toIso8601String(),
         'remoteRevoked': remoteRevoked,
+        'remoteLicenseExpired': remoteLicenseExpired,
       };
 }
 
@@ -107,6 +134,12 @@ class MultibranchLicenseService {
 
   static final MultibranchLicenseService shared =
       MultibranchLicenseService._();
+
+  static final StreamController<MultibranchLicenseState> _revocationEvents =
+      StreamController<MultibranchLicenseState>.broadcast();
+
+  static Stream<MultibranchLicenseState> get revocationEvents =>
+      _revocationEvents.stream;
 
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static const String _stateKey = 'eshokfix.multibranch.license.v1';
@@ -177,6 +210,7 @@ class MultibranchLicenseService {
       checkIntervalDays: current.checkIntervalDays,
       lastVerifiedAt: current.lastVerifiedAt,
       remoteRevoked: current.remoteRevoked,
+      remoteLicenseExpired: current.remoteLicenseExpired,
       signatureValid: current.signatureValid,
     );
     await _storage.write(key: _serverUrlKey, value: normalized);
@@ -355,11 +389,13 @@ class MultibranchLicenseService {
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final detail = decoded['detail'];
+        final detailMap = detail is Map ? detail : decoded;
+        final code = (detailMap['code'] ?? decoded['code'])?.toString();
         final message = detail is Map
-            ? (detail['message'] ?? detail['detail'] ?? detail['code'])
-                ?.toString()
-            : detail?.toString();
-        final code = detail is Map ? detail['code']?.toString() : null;
+            ? (detail['message'] ?? detail['detail'] ?? detail['message_es'] ?? detail['code'])?.toString()
+            : detail?.toString() ??
+                decoded['message']?.toString() ??
+                decoded['error']?.toString();
         throw MultibranchLicenseException(
           message ??
               'eShok App Manager respondió HTTP ${response.statusCode}.',
@@ -383,6 +419,39 @@ class MultibranchLicenseService {
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<MultibranchLicenseState?> markCurrentLicenseRevoked({
+    String? reason,
+  }) async {
+    final current = await restore();
+    if (current == null) return null;
+    return _persistRevokedState(current, reason: reason);
+  }
+
+  Future<MultibranchLicenseState> _persistRevokedState(
+    MultibranchLicenseState current, {
+    String? reason,
+  }) async {
+    final expired = current.remoteLicenseExpired ||
+        isAppManagerLicenseExpirySignal(message: reason);
+    final revoked = MultibranchLicenseState(
+      serverUrl: current.serverUrl,
+      activationToken: current.activationToken,
+      deviceFingerprint: current.deviceFingerprint,
+      installationId: current.installationId,
+      publicKeyDerB64: current.publicKeyDerB64,
+      keyId: current.keyId,
+      lease: current.lease,
+      checkIntervalDays: current.checkIntervalDays,
+      lastVerifiedAt: current.lastVerifiedAt,
+      remoteRevoked: true,
+      remoteLicenseExpired: expired,
+      signatureValid: current.signatureValid,
+    );
+    await _storage.write(key: _stateKey, value: jsonEncode(revoked.toJson()));
+    _revocationEvents.add(revoked);
+    return revoked;
   }
 
   Future<Map<String, dynamic>> _getPublicKey(String baseUrl) async {
@@ -563,6 +632,7 @@ class MultibranchLicenseService {
                   )?.toUtc() ??
                   DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
               remoteRevoked: value['remoteRevoked'] == true,
+              remoteLicenseExpired: value['remoteLicenseExpired'] == true,
               signatureValid: true,
             );
           }
@@ -602,6 +672,7 @@ class MultibranchLicenseService {
             )?.toUtc() ??
             DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
         remoteRevoked: value['remoteRevoked'] == true,
+        remoteLicenseExpired: value['remoteLicenseExpired'] == true,
         signatureValid: signatureValid,
       );
     } catch (_) {
@@ -1076,7 +1147,32 @@ class MultibranchLicenseService {
           ...proof,
         },
       );
-      final lease = Map<String, dynamic>.from(result['lease'] as Map);
+      final responseCode = result['code']?.toString();
+      final responseStatus = result['status']?.toString();
+      final responseMessage = result['message']?.toString() ??
+          result['detail']?.toString();
+      final explicitRevocation = result['revoked'] == true ||
+          result['device_revoked'] == true ||
+          result['license_revoked'] == true ||
+          isAppManagerRevocationSignal(
+            code: responseCode,
+            message: '${responseStatus ?? ''} ${responseMessage ?? ''}',
+          );
+      if (explicitRevocation) {
+        throw MultibranchLicenseException(
+          responseMessage ?? 'App Manager informó que este dispositivo fue revocado.',
+          statusCode: 403,
+          code: responseCode ?? responseStatus ?? 'DEVICE_REVOKED',
+        );
+      }
+      final rawLease = result['lease'];
+      if (rawLease is! Map) {
+        throw MultibranchLicenseException(
+          'App Manager no devolvió un lease válido durante la verificación.',
+          code: 'INVALID_VERIFY_RESPONSE',
+        );
+      }
+      final lease = Map<String, dynamic>.from(rawLease);
       return await _saveAndRestore(
         serverUrl: state.serverUrl,
         activationToken: state.activationToken,
@@ -1092,24 +1188,15 @@ class MultibranchLicenseService {
                 state.checkIntervalDays,
       );
     } on MultibranchLicenseException catch (error) {
-      if (error.statusCode == 401 ||
-          error.statusCode == 403 ||
-          (error.statusCode == 409 && error.code == 'LICENSE_REVOKED')) {
-        final revoked = MultibranchLicenseState(
-          serverUrl: state.serverUrl,
-          activationToken: state.activationToken,
-          deviceFingerprint: state.deviceFingerprint,
-          installationId: state.installationId,
-          publicKeyDerB64: state.publicKeyDerB64,
-          keyId: state.keyId,
-          lease: state.lease,
-          checkIntervalDays: state.checkIntervalDays,
-          lastVerifiedAt: state.lastVerifiedAt,
-          remoteRevoked: true,
-          signatureValid: state.signatureValid,
+      if (isAppManagerRevocationSignal(
+        statusCode: error.statusCode,
+        code: error.code,
+        message: error.message,
+      )) {
+        return await _persistRevokedState(
+          state,
+          reason: '${error.code ?? ''} ${error.message}',
         );
-        await _storage.write(key: _stateKey, value: jsonEncode(revoked.toJson()));
-        return revoked;
       }
       if (force) rethrow;
       return state;
