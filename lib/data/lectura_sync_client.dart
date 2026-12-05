@@ -174,7 +174,7 @@ class LecturaSyncClient {
     }));
     try {
       await for (final message in socket) {
-        if (message is! String) continue;
+        if (message is! String || message == 'pong' || message == 'ping') continue;
         final decoded = jsonDecode(message);
         if (decoded is Map) {
           yield decoded.map((key, value) => MapEntry(key.toString(), value));

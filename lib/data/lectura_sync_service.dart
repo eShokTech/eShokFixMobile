@@ -238,7 +238,6 @@ class LecturaSyncService {
         });
 
       for (final row in pendingRows) {
-        final entity = row['entity']?.toString() ?? '';
         try {
           final response = await _pushOutboxRow(store.db, client, row);
           if (response == 'sent') {

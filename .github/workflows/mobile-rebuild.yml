@@ -290,7 +290,9 @@ jobs:
             - Las invitaciones pueden incluir automáticamente la URL HTTPS temporal del gateway App Manager para sucursales remotas.
             - Renovación de autorización cada 8 días, con lease de 9 días para permitir la renovación antes de vencer; el acceso a datos locales se conserva sin Internet.
             - Conexión HTTPS remota permanente con eShok App Manager, sin USB/ADB, y actualización desde Activación empresarial antes de activar la licencia.
-            - Lectura eShok: sincronización de operaciones para clientes, proveedores y productos/inventario; ventas, compras, órdenes de servicio y caja quedan para las siguientes fases.
+            - Lectura eShok comparte clientes, proveedores, productos/inventario y órdenes de servicio con sus equipos, eventos, estados y pagos; el directorio inicial se publica desde el teléfono principal.
+            - WebSocket persistente con reconexión y actualización de las pantallas abiertas cuando llega una operación de otra sucursal.
+            - Los tickets POS/ventas, compras y movimientos de caja independientes se incorporarán en una fase posterior.
             - La bandeja local conserva operaciones pendientes y conflictos sin sobrescribir silenciosamente los cambios de otro dispositivo.
             - Primera interconexión multisucursal P2P para transferir copia inicial de base SQLite y evidencias entre teléfonos.
             - Sesión P2P persistente al cambiar a WhatsApp o bloquear la pantalla, con notificación y recuperación del estado de ambos teléfonos.
