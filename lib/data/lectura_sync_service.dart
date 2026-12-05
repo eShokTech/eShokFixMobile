@@ -371,7 +371,12 @@ class LecturaSyncService {
     // by a local DELETE while offline must not generate a phantom remote record.
     final payload = action == 'delete'
         ? <String, Object?>{}
-        : await _snapshot(db, syncEntity, localId);
+        : await _snapshot(
+            db,
+            syncEntity,
+            localId,
+            includeStock: entity == 'inventory_item' && operationName == 'STOCK_ADJUST',
+          );
     if (action == 'upsert' && payload == null) {
       await db.update('sync_outbox', {'sync_state': 'OBSOLETE'},
           where: 'id=?', whereArgs: [outboxId]);
@@ -522,8 +527,9 @@ class LecturaSyncService {
   Future<Map<String, Object?>?> _snapshot(
     Database db,
     String entity,
-    int localId,
-  ) async {
+    int localId, {
+    bool includeStock = false,
+  }) async {
     if (entity == 'sale') return _snapshotSale(db, localId);
     if (entity == 'purchase') return _snapshotPurchase(db, localId);
     if (entity == 'cash_movement') return _snapshotCashMovement(db, localId);
@@ -672,7 +678,7 @@ class LecturaSyncService {
     result.remove('is_demo');
     if (entity == 'inventory_item') {
       final mapping = await _findMapping(db, entity, localId);
-      if (mapping != null) result.remove('stock');
+      if (mapping != null && !includeStock) result.remove('stock');
     }
     return result;
   }
@@ -945,6 +951,13 @@ class LecturaSyncService {
             "AND concept NOT LIKE 'Abono a compra %' "
             "AND concept NOT LIKE 'Reembolso de proveedor %'",
         [],
+      );
+      // Legacy return rows are now represented by the complete parent sale /
+      // purchase snapshot. Retire their old unsupported child outbox entries.
+      await tx.update(
+        'sync_outbox',
+        {'sync_state': 'OBSOLETE'},
+        where: "entity IN ('sale_return','purchase_return') AND sync_state='LOCAL_ONLY'",
       );
       await tx.insert(
         'lectura_sync_state',
