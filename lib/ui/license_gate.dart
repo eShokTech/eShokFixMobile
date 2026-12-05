@@ -27,13 +27,12 @@ class _LicenseGateState extends State<LicenseGate>
   final _serialController = TextEditingController(text: 'ESHK-')
     ..selection = const TextSelection.collapsed(offset: 5);
   final _branchController = TextEditingController(text: 'Sucursal principal');
-  final _deviceController = TextEditingController(text: 'Dispositivo principal');
+  final _deviceController = TextEditingController();
   final _approvalPinController = TextEditingController();
   final _serverController = TextEditingController();
   final AppUpdateService _updateService = AppUpdateService();
   AppUpdateRelease? _updateRelease;
-  String _updateStatus =
-      'Consulta directamente las publicaciones de GitHub. No depende de App Manager.';
+  String _updateStatus = 'Consulta si hay una nueva versión disponible.';
   bool _updateBusy = false;
 
   bool _ready = false;
@@ -89,6 +88,11 @@ class _LicenseGateState extends State<LicenseGate>
           : await service.currentDeviceIdentity();
 
       if (serverUrl.trim().isNotEmpty) _serverController.text = serverUrl;
+      final metadata = deviceIdentity?.metadata ?? const <String, Object?>{};
+      final manufacturer = metadata['manufacturer']?.toString().trim() ?? '';
+      final model = metadata['model']?.toString().trim() ?? '';
+      final deviceName = [manufacturer, model].where((part) => part.isNotEmpty).join(' ');
+      _deviceController.text = deviceName.isNotEmpty ? deviceName : 'Equipo Android';
       if (licenseTerminated) {
         await service.clearSavedCustomerLicenseKey();
         _licenseStatusMessage = _terminationMessage(current);
@@ -125,16 +129,8 @@ class _LicenseGateState extends State<LicenseGate>
     }
   }
 
-  String _terminationMessage(MultibranchLicenseState? state) {
-    if (state?.licenseExpired == true) {
-      return 'Tu licencia empresarial ha caducado. Para continuar usando '
-          'eShokFix, solicita o ingresa una nueva licencia emitida desde '
-          'eShok App Manager y vinculada a este teléfono.';
-    }
-    return 'App Manager revocó la autorización de este dispositivo. El acceso '
-        'al taller se ha detenido. Para continuar, ingresa una nueva licencia '
-        'emitida desde eShok App Manager y vinculada a este teléfono.';
-  }
+  String _terminationMessage(MultibranchLicenseState? state) =>
+      'Tu acceso no está disponible. Contacta a soporte para obtener una nueva licencia.';
 
   void _startLicenseValidationMonitor() {
     _licenseValidationTimer?.cancel();
@@ -488,6 +484,108 @@ class _LicenseGateState extends State<LicenseGate>
     }
   }
 
+  Future<void> _openGatewaySettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Conexión de soporte')),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                const Text(
+                  'Configuración de conexión',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: eShokInk),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Configura la conexión indicada por soporte.',
+                  style: TextStyle(color: Color(0xFF82788E), fontSize: 13),
+                ),
+                const SizedBox(height: 20),
+                _field(
+                  'Dirección de conexión',
+                  _serverController,
+                  hint: 'https://...',
+                  keyboardType: TextInputType.url,
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _saveConnection,
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Guardar conexión'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openUpdatePage() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Actualizar eShokFix')),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: eShokBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Icon(Icons.system_update_alt_rounded, color: eShokPurple, size: 34),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Mantén tu aplicación al día',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: eShokInk),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _updateStatus,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13, height: 1.45, color: Color(0xFF82788E)),
+                      ),
+                      const SizedBox(height: 18),
+                      FilledButton.icon(
+                        onPressed: _updateBusy
+                            ? null
+                            : _updateRelease != null ? _installUpdate : _checkForUpdate,
+                        icon: _updateBusy
+                            ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                            : Icon(_updateRelease != null ? Icons.download_rounded : Icons.refresh_rounded),
+                        label: Text(_updateBusy
+                            ? 'Un momento…'
+                            : _updateRelease != null ? 'Instalar actualización' : 'Buscar actualización'),
+                      ),
+                      if (_updateRelease != null) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: _updateBusy ? null : _checkForUpdate,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Buscar de nuevo'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _saveConnection() async {
     try {
       final saved = await MultibranchLicenseService.shared
@@ -510,7 +608,7 @@ class _LicenseGateState extends State<LicenseGate>
     setState(() {
       _updateBusy = true;
       _updateRelease = null;
-      _updateStatus = 'Consultando las publicaciones de GitHub…';
+      _updateStatus = 'Buscando actualización…';
     });
     try {
       final release = await _updateService.latestRelease();
@@ -519,13 +617,13 @@ class _LicenseGateState extends State<LicenseGate>
       setState(() {
         _updateRelease = release.versionCode > installedVersion ? release : null;
         _updateStatus = release.versionCode > installedVersion
-            ? 'Nueva versión ${release.version} disponible.'
-            : 'eShokFix ya está actualizado (${release.version}).';
+            ? 'Hay una nueva versión disponible.'
+            : 'Tu aplicación está actualizada.';
       });
     } catch (error) {
       if (mounted) {
         setState(() => _updateStatus =
-            'No se pudo buscar la actualización: $error');
+            'No fue posible buscar actualizaciones. Inténtalo de nuevo.');
       }
     } finally {
       if (mounted) setState(() => _updateBusy = false);
@@ -537,7 +635,7 @@ class _LicenseGateState extends State<LicenseGate>
     if (release == null || _updateBusy) return;
     setState(() {
       _updateBusy = true;
-      _updateStatus = 'Descargando ${release.version} desde GitHub…';
+      _updateStatus = 'Preparando la actualización…';
     });
     try {
       final apk = await _updateService.download(release);
@@ -548,113 +646,26 @@ class _LicenseGateState extends State<LicenseGate>
         if (!mounted) return;
         setState(() {
           _updateStatus =
-              'Autoriza a eShokFix en “Instalar apps desconocidas” y vuelve a tocar Instalar actualización.';
+              'Permite la instalación para continuar y vuelve a intentarlo.';
         });
         return;
       }
       setState(() => _updateStatus =
           'Descarga completa. Abriendo el instalador de Android…');
       await _updateService.install(apk);
-    } on PlatformException catch (error) {
+    } on PlatformException {
       if (mounted) {
         setState(() => _updateStatus =
-            'Android no pudo iniciar la instalación: ${error.message ?? error.code}');
+            'No fue posible iniciar la instalación. Inténtalo nuevamente.');
       }
     } catch (error) {
       if (mounted) {
         setState(() => _updateStatus =
-            'No se pudo preparar la actualización: $error');
+            'No fue posible preparar la actualización. Inténtalo nuevamente.');
       }
     } finally {
       if (mounted) setState(() => _updateBusy = false);
     }
-  }
-
-  Widget _updateCard() {
-    final release = _updateRelease;
-    final available = release != null;
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: eShokBorder),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(17),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.system_update_alt, color: eShokPurple, size: 22),
-                SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    'Actualizar eShokFix',
-                    style: TextStyle(
-                      color: eShokInk,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 7),
-            const Text(
-              'La actualización se consulta directamente en GitHub y no requiere activar la licencia ni conectar App Manager.',
-              style: TextStyle(
-                fontSize: 11,
-                height: 1.4,
-                color: Color(0xFF82788E),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(_updateStatus, style: const TextStyle(fontSize: 11, height: 1.4)),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _updateBusy
-                  ? null
-                  : available
-                      ? _installUpdate
-                      : _checkForUpdate,
-              icon: _updateBusy
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(available ? Icons.download : Icons.refresh),
-              label: Text(
-                _updateBusy
-                    ? 'Procesando…'
-                    : available
-                        ? 'Descargar e instalar ${release.version}'
-                        : 'Buscar actualización',
-              ),
-            ),
-            if (available) ...[
-              const SizedBox(height: 7),
-              OutlinedButton.icon(
-                onPressed: _updateBusy ? null : _checkForUpdate,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Buscar de nuevo'),
-              ),
-            ],
-            const SizedBox(height: 6),
-            const Text(
-              'Android solicitará confirmar la instalación. Los datos locales se conservan al actualizar con el mismo paquete y certificado.',
-              style: TextStyle(
-                fontSize: 10,
-                color: Color(0xFF82788E),
-                height: 1.35,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -706,124 +717,53 @@ class _LicenseGateState extends State<LicenseGate>
   Widget _deviceIdentityCard() {
     final identity = _deviceIdentity;
     if (identity == null) {
-      return Card(
-        elevation: 0,
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: eShokBorder),
-        ),
-        child: const Padding(
-          padding: EdgeInsets.all(13),
-          child: Text(
-            'Preparando la identidad segura del dispositivo…',
-            style: TextStyle(fontSize: 12, color: Color(0xFF82788E)),
-          ),
-        ),
-      );
+      return const SizedBox.shrink();
     }
-
-    final deviceCode = MultibranchLicenseService.deviceCodeForFingerprint(
-      identity.fingerprint,
-    );
-    final metadata = identity.metadata;
-    final model = [
-      metadata['manufacturer']?.toString(),
-      metadata['model']?.toString(),
-    ].where((value) => value != null && value.trim().isNotEmpty).join(' · ');
-
-    return Card(
-      elevation: 0,
-      color: const Color(0xFFF4EFFB),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: eShokBorder),
+    final deviceCode = MultibranchLicenseService.deviceCodeForFingerprint(identity.fingerprint);
+    return Container(
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F3FC),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE9E0F4)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.fingerprint_rounded, color: eShokPurple),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'Identidad de este dispositivo',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: eShokInk,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    'ID LISTO',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      color: eShokPurple,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 9),
-            const Text(
-              'ID del equipo',
-              style: TextStyle(fontSize: 10, color: Color(0xFF82788E)),
-            ),
-            SelectableText(
-              deviceCode,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 1.1,
-                color: eShokInk,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38, height: 38,
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                child: const Icon(Icons.phonelink_lock_rounded, color: eShokPurple),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              [
-                if (model.isNotEmpty) model,
-                if ((metadata['os_version']?.toString() ?? '').isNotEmpty)
-                  'Android ${metadata['os_version']}',
-              ].join(' · '),
-              style: const TextStyle(fontSize: 10, color: Color(0xFF82788E)),
-            ),
-            Text(
-              'Huella: ${identity.fingerprint.substring(0, 20)}…',
-              style: const TextStyle(fontSize: 10, color: Color(0xFF82788E)),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Este ID se genera automáticamente y permanece vinculado a la '
-              'identidad segura de este teléfono. Compártelo con nosotros para '
-              'emitir una licencia para este mismo equipo. No necesitas registrar '
-              'el dispositivo previamente.',
-              style: TextStyle(fontSize: 10, height: 1.35, color: eShokInk),
-            ),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: _copyDeviceCode,
-                icon: const Icon(Icons.copy_rounded, size: 17),
-                label: const Text('Copiar ID'),
+              const SizedBox(width: 11),
+              const Expanded(
+                child: Text('Identificación del equipo', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: eShokInk)),
               ),
+              const Icon(Icons.verified_rounded, color: Color(0xFF31966C), size: 19),
+            ],
+          ),
+          const SizedBox(height: 13),
+          SelectableText(
+            deviceCode,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: .8, color: eShokInk),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Este código identifica tu equipo. Compártelo con soporte para recibir tu licencia.',
+            style: TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF746B80)),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton.icon(
+              onPressed: _copyDeviceCode,
+              icon: const Icon(Icons.copy_rounded, size: 17),
+              label: const Text('Copiar ID'),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -832,278 +772,168 @@ class _LicenseGateState extends State<LicenseGate>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _field(
-          'Conexión del gateway App Manager',
-          _serverController,
-          hint: 'https://tu-pc.tailnet.ts.net o http://192.168.1.20:8788',
-          keyboardType: TextInputType.url,
-          helperText: 'Usa la URL HTTPS estable del gateway remoto o la IP de tu PC en el puerto 8788 dentro de tu red local.',
-        ),
-        const SizedBox(height: 7),
-        OutlinedButton.icon(
-          onPressed: _busy || _updateBusy ? null : _saveConnection,
-          icon: const Icon(Icons.cloud_done_outlined),
-          label: const Text('Guardar conexión de App Manager'),
-        ),
-        const SizedBox(height: 12),
-        _deviceIdentityCard(),
-        const SizedBox(height: 12),
         SegmentedButton<bool>(
           segments: const [
-            ButtonSegment<bool>(
-              value: false,
-              label: Text('Dispositivo 1'),
-              icon: Icon(Icons.home_work_outlined),
-            ),
-            ButtonSegment<bool>(
-              value: true,
-              label: Text('Sucursal secundaria'),
-              icon: Icon(Icons.store_outlined),
-            ),
+            ButtonSegment<bool>(value: false, label: Text('Servidor'), icon: Icon(Icons.dns_outlined)),
+            ButtonSegment<bool>(value: true, label: Text('Sucursal'), icon: Icon(Icons.storefront_outlined)),
           ],
           selected: {_joining},
-          onSelectionChanged: _busy
-              ? null
-              : (selection) {
-                  setState(() {
-                    _joining = selection.first;
-                    _branchController.text = _joining
-                        ? 'Sucursal secundaria'
-                        : 'Sucursal principal';
-                    _error = null;
-                  });
-                },
+          onSelectionChanged: _busy ? null : (selection) {
+            setState(() {
+              _joining = selection.first;
+              _branchController.text = _joining ? '' : 'Sucursal principal';
+              _error = null;
+            });
+          },
         ),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF4EFFB),
-            borderRadius: BorderRadius.circular(13),
-          ),
-          child: const Row(
-            children: [
-              Icon(Icons.verified_user_outlined, color: eShokPurple, size: 20),
-              SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  'Administrado por eShok App Manager. Conexión remota HTTPS; el teléfono no necesita USB ni ADB.',
-                  style: TextStyle(fontSize: 11, height: 1.4, color: eShokInk),
-                ),
-              ),
-            ],
+        const SizedBox(height: 18),
+        TextField(
+          controller: _deviceController,
+          readOnly: true,
+          decoration: const InputDecoration(
+            labelText: 'Modelo del equipo',
+            prefixIcon: Icon(Icons.phone_android_rounded),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 13),
         _field(
-          'Nombre de este dispositivo',
-          _deviceController,
-          hint: 'Ej. Computech principal',
-        ),
-        const SizedBox(height: 12),
-        _field(
-          'Clave de licencia empresarial',
+          'Clave empresarial',
           _serialController,
           hint: 'ESHK-XXXX-XXXX-XXXX-XXXX',
-          helperText: 'La misma clave ESHK se utiliza para vincular el principal y solicitar un equipo secundario.',
           inputFormatters: const [EshkLicenseKeyInputFormatter()],
           textCapitalization: TextCapitalization.characters,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 13),
         _field(
           'Nombre de la sucursal',
           _branchController,
-          hint: _joining ? 'Ej. Sucursal centro' : 'Sucursal principal',
+          hint: 'Ej. Sucursal Centro',
         ),
         if (!_joining) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 13),
           _field(
-            'PIN para aprobar nuevos dispositivos',
+            'PIN de administrador',
             _approvalPinController,
-            hint: 'Seis dígitos',
+            hint: '6 dígitos',
             obscure: true,
             keyboardType: TextInputType.number,
           ),
-          const SizedBox(height: 5),
-          const Text(
-            'Guarda este PIN. El dispositivo principal lo necesitará para autorizar otros teléfonos.',
-            style: TextStyle(fontSize: 10, color: Color(0xFF82788E), height: 1.35),
-          ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         FilledButton.icon(
           onPressed: _busy ? null : (_joining ? _joinBranch : _activatePrimary),
-          icon: Icon(_joining ? Icons.pending_actions_outlined : Icons.verified_user_outlined),
-          label: Text(_joining ? 'Solicitar acceso a la empresa' : 'Activar dispositivo principal'),
+          icon: Icon(_joining ? Icons.login_rounded : Icons.verified_user_outlined),
+          label: Text(_joining ? 'Continuar como sucursal' : 'Activar servidor'),
         ),
         if (_busy) ...[
           const SizedBox(height: 14),
           const LinearProgressIndicator(),
-          const SizedBox(height: 6),
-          Text(
-            _progressMessage,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF82788E)),
-          ),
+          const SizedBox(height: 7),
+          Text(_progressMessage, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Color(0xFF82788E))),
         ],
       ],
     );
   }
 
   Widget _licenseStatusCard() {
-    final message = _licenseStatusMessage;
-    if (message == null) return const SizedBox.shrink();
-    final expired = message.startsWith('Tu licencia empresarial ha caducado');
-    return Card(
-      elevation: 0,
-      color: const Color(0xFFFFF1F1),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE8B9BE)),
+    if (_licenseStatusMessage == null) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4F1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFF0D2CB)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              expired ? Icons.event_busy_rounded : Icons.gpp_bad_rounded,
-              color: const Color(0xFFB34B58),
+      child: const Row(
+        children: [
+          Icon(Icons.info_outline_rounded, size: 18, color: Color(0xFFAD6258)),
+          SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              'LICENCIA VENCIDA',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .45, color: Color(0xFF96544C)),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    expired ? 'LICENCIA CADUCADA' : 'LICENCIA REVOCADA',
-                    style: const TextStyle(
-                      color: Color(0xFF963E49),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    message,
-                    style: const TextStyle(
-                      color: Color(0xFF963E49),
-                      fontSize: 11,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  const Text(
-                    'Introduce una nueva clave empresarial para volver a activar este equipo.',
-                    style: TextStyle(
-                      color: Color(0xFF963E49),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
+          ),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Solicita una nueva licencia a soporte.',
+              textAlign: TextAlign.end,
+              style: TextStyle(fontSize: 10, color: Color(0xFF96544C)),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _content() {
-    if (_license != null &&
-        !_license!.remoteRevoked &&
-        !_license!.licenseExpired) {
+    if (_license != null && !_license!.remoteRevoked && !_license!.licenseExpired) {
       return widget.licensedBuilder(context);
     }
-
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5FA),
+      backgroundColor: const Color(0xFFF8F7FB),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
-              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 26),
               children: [
-                const Center(child: SizedBox(height: 72, child: BrandLogo())),
-                const SizedBox(height: 18),
+                const Center(child: SizedBox(height: 58, child: BrandLogo())),
+                const SizedBox(height: 12),
                 const Text(
                   'Activación empresarial',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 23,
-                    fontWeight: FontWeight.w900,
-                    color: eShokInk,
-                  ),
+                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: eShokInk),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
                 const Text(
-                  'Una licencia para la empresa y sus sucursales. '
-                  'Activa aquí el dispositivo principal o solicita acceso como sucursal secundaria.',
+                  'Activa tu equipo para comenzar a trabajar.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.5,
-                    color: Color(0xFF82788E),
-                  ),
+                  style: TextStyle(fontSize: 12, color: Color(0xFF82788E)),
                 ),
-                const SizedBox(height: 22),
-                _licenseStatusCard(),
-                if (_licenseStatusMessage != null)
-                  const SizedBox(height: 10),
+                if (_licenseStatusMessage != null) ...[
+                  const SizedBox(height: 15),
+                  _licenseStatusCard(),
+                ],
+                const SizedBox(height: 17),
+                _deviceIdentityCard(),
+                const SizedBox(height: 14),
                 Card(
                   elevation: 0,
                   color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: const BorderSide(color: eShokBorder),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: eShokBorder)),
                   child: Padding(
                     padding: const EdgeInsets.all(17),
                     child: _activationForm(),
                   ),
                 ),
-                const SizedBox(height: 12),
-                _updateCard(),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Card(
-                    elevation: 0,
-                    color: const Color(0xFFFFF1F1),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.error_outline, color: Color(0xFFB34B58)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _error!,
-                              style: const TextStyle(
-                                color: Color(0xFF963E49),
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: const Color(0xFFFFF1F1), borderRadius: BorderRadius.circular(12)),
+                    child: Text(_error!, style: const TextStyle(color: Color(0xFF963E49), fontSize: 12)),
                   ),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: 18),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _openUpdatePage,
+                  icon: const Icon(Icons.system_update_alt_rounded),
+                  label: const Text('Actualizar eShokFix'),
+                ),
+                const SizedBox(height: 7),
+                TextButton.icon(
+                  onPressed: _busy ? null : _openGatewaySettings,
+                  icon: const Icon(Icons.tune_rounded, size: 17),
+                  label: const Text('Configuración de conexión'),
+                ),
+                const SizedBox(height: 9),
                 const Text(
-                  'La licencia se valida en línea al activarse y queda vinculada a la identidad segura de este teléfono. '
-                  'eShokFix conserva los datos locales si no hay Internet; la renovación y Lectura usan el gateway seguro de App Manager.',
+                  'Servicio de activación empresarial eShok.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Color(0xFF968DA0),
-                    fontSize: 10,
-                    height: 1.45,
-                  ),
+                  style: TextStyle(fontSize: 10, color: Color(0xFFAAA2B2)),
                 ),
               ],
             ),

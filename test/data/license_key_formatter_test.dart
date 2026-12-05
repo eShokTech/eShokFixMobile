@@ -15,6 +15,13 @@ void main() {
       expect(EshkLicenseKeyInputFormatter.format(canonicalKey), canonicalKey);
     });
 
+    test('removes duplicated prefix when pasted over the prefilled ESHK prefix', () {
+      expect(
+        EshkLicenseKeyInputFormatter.format('ESHK-ESHK-SD8B-DMGH-EMHS-274C'),
+        canonicalKey,
+      );
+    });
+
     test('normalizes lower-case compact keys', () {
       expect(
         EshkLicenseKeyInputFormatter.format('sd8bdmghemhs274c'),
