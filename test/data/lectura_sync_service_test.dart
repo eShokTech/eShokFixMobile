@@ -917,4 +917,46 @@ void main() {
   });
 
 
+  test('publishes a purchase with remote supplier and item identities', () async {
+    final supplierId = await store.saveSupplier(
+      name: 'Proveedor local',
+      phone: '8991110099',
+    );
+    final itemId = await store.saveInventoryItem(
+      name: 'Conector de carga',
+      sku: 'SKU-PURCHASE-OUT',
+      stock: 1,
+      cost: 20,
+      price: 80,
+    );
+    await store.createPurchase(
+      supplierId: supplierId,
+      items: [
+        {
+          'item_id': itemId,
+          'quantity': 3.0,
+          'unit_cost': 20.0,
+        },
+      ],
+      receiveImmediately: false,
+    );
+
+    final result = await service().syncNow(store);
+
+    expect(result.failed, 0);
+    expect(result.unresolved, 0);
+    final operations = pushedOperations
+        .map((row) => row['operation'] as Map)
+        .toList();
+    final purchaseOperation = operations.singleWhere(
+      (operation) => operation['entity_type'] == 'purchases.order',
+    );
+    final payload = purchaseOperation['payload'] as Map;
+    expect(payload['supplier_remote_id'], isA<String>());
+    expect(payload['supplier_id'], isNull);
+    expect(payload['items'], hasLength(1));
+    expect((payload['items'] as List).single['sku'], 'SKU-PURCHASE-OUT');
+  });
+
+
 }
