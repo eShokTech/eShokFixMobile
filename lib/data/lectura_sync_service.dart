@@ -524,6 +524,13 @@ class LecturaSyncService {
     String entity,
     int localId,
   ) async {
+    if (entity == 'sale') return _snapshotSale(db, localId);
+    if (entity == 'purchase') return _snapshotPurchase(db, localId);
+    if (entity == 'cash_movement') return _snapshotCashMovement(db, localId);
+    if (entity == 'cash_cut') return _snapshotCashCut(db, localId);
+    if (entity == 'inventory_movement') return _snapshotInventoryMovement(db, localId);
+    if (entity == 'evidence') return _snapshotEvidence(db, localId);
+
     if (entity == 'service_order') {
       final orderRows = await db.query(
         'service_orders',
@@ -590,6 +597,18 @@ class LecturaSyncService {
       final warrantyRows = await db.query(
         'warranties', where: 'order_id=?', whereArgs: [localId], limit: 1,
       );
+      final cashRows = await db.query(
+        'cash_movements',
+        where: 'related_order_id=?',
+        whereArgs: [localId],
+        orderBy: 'id ASC',
+      );
+      final evidenceRows = await db.query(
+        'evidences',
+        where: 'order_id=?',
+        whereArgs: [localId],
+        orderBy: 'id ASC',
+      );
 
       return {
         ...order,
@@ -619,6 +638,21 @@ class LecturaSyncService {
             : (Map<String, Object?>.from(warrantyRows.first)
               ..remove('id')
               ..remove('order_id')),
+        'cash_movements': cashRows.map((row) {
+          final value = Map<String, Object?>.from(row)..remove('id');
+          value.remove('related_order_id');
+          return value;
+        }).toList(),
+        'evidences': evidenceRows.map((row) {
+          final filePath = row['file_path']?.toString() ?? '';
+          return <String, Object?>{
+            'caption': row['caption'] ?? '',
+            'kind': row['kind'] ?? 'photo',
+            'created_at': row['created_at'],
+            'file_name': filePath.split(RegExp(r'[/\\]')).last,
+            'has_file': filePath.isNotEmpty && File(filePath).existsSync(),
+          };
+        }).toList(),
       };
     }
 
@@ -636,7 +670,200 @@ class LecturaSyncService {
     if (rows.isEmpty) return null;
     final result = Map<String, Object?>.from(rows.first)..remove('id');
     result.remove('is_demo');
+    if (entity == 'inventory_item') {
+      final mapping = await _findMapping(db, entity, localId);
+      if (mapping != null) result.remove('stock');
+    }
     return result;
+  }
+
+  Future<String?> _remoteIdFor(
+    Database db,
+    String entity,
+    Object? localId,
+  ) async {
+    if (localId == null) return null;
+    final rows = await db.query(
+      'lectura_entity_map',
+      columns: ['remote_id'],
+      where: 'entity=? AND local_id=?',
+      whereArgs: [entity, localId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['remote_id']?.toString();
+  }
+
+  Future<Map<String, Object?>?> _snapshotSale(Database db, int saleId) async {
+    final rows = await db.query('sales', where: 'id=?', whereArgs: [saleId], limit: 1);
+    if (rows.isEmpty) return null;
+    final sale = Map<String, Object?>.from(rows.first)..remove('id');
+    final clientId = rows.first['client_id'];
+    final clients = clientId == null
+        ? <Map<String, Object?>>[]
+        : await db.query('clients', where: 'id=?', whereArgs: [clientId], limit: 1);
+    Map<String, Object?>? client;
+    if (clients.isNotEmpty) {
+      client = Map<String, Object?>.from(clients.first)..remove('id');
+      client.remove('is_demo');
+    }
+    final itemRows = await db.rawQuery('''
+      SELECT si.*, i.sku, i.name item_name
+      FROM sale_items si LEFT JOIN inventory_items i ON i.id=si.item_id
+      WHERE si.sale_id=? ORDER BY si.id ASC
+    ''', [saleId]);
+    final itemIndexes = <int, int>{};
+    final items = <Map<String, Object?>>[];
+    for (var index = 0; index < itemRows.length; index++) {
+      final row = Map<String, Object?>.from(itemRows[index]);
+      final id = row.remove('id');
+      row.remove('sale_id');
+      row.remove('item_id');
+      if (id is int) itemIndexes[id] = index;
+      items.add(row);
+    }
+    final payments = await db.query('sale_payments', where: 'sale_id=?', whereArgs: [saleId], orderBy: 'id ASC');
+    final returnRows = await db.query('sale_returns', where: 'sale_id=?', whereArgs: [saleId], orderBy: 'id ASC');
+    final returns = <Map<String, Object?>>[];
+    for (final returnRow in returnRows) {
+      final returnId = returnRow['id'];
+      final value = Map<String, Object?>.from(returnRow)..remove('id');
+      value.remove('sale_id');
+      final rawItems = await db.query('sale_return_items', where: 'return_id=?', whereArgs: [returnId], orderBy: 'id ASC');
+      value['items'] = rawItems.map((item) => <String, Object?>{
+        'sale_item_index': itemIndexes[item['sale_item_id']] ?? -1,
+        'quantity': item['quantity'],
+        'amount': item['amount'],
+      }).toList();
+      returns.add(value);
+    }
+    final cash = await db.query('cash_movements', where: 'related_sale_id=?', whereArgs: [saleId], orderBy: 'id ASC');
+    return {
+      ...sale,
+      'client_remote_id': await _remoteIdFor(db, 'client', clientId),
+      'client': client,
+      'items': items,
+      'payments': payments.map((row) {
+        final value = Map<String, Object?>.from(row)..remove('id');
+        value.remove('sale_id');
+        return value;
+      }).toList(),
+      'returns': returns,
+      'cash_movements': cash.map((row) {
+        final value = Map<String, Object?>.from(row)..remove('id');
+        value.remove('related_sale_id');
+        return value;
+      }).toList(),
+    };
+  }
+
+  Future<Map<String, Object?>?> _snapshotPurchase(Database db, int purchaseId) async {
+    final rows = await db.query('purchases', where: 'id=?', whereArgs: [purchaseId], limit: 1);
+    if (rows.isEmpty) return null;
+    final purchase = Map<String, Object?>.from(rows.first)..remove('id');
+    final supplierId = rows.first['supplier_id'];
+    final suppliers = await db.query('suppliers', where: 'id=?', whereArgs: [supplierId], limit: 1);
+    final supplier = suppliers.isEmpty ? null : (Map<String, Object?>.from(suppliers.first)..remove('id'));
+    final itemRows = await db.rawQuery('''
+      SELECT pi.*, i.sku, i.name item_name
+      FROM purchase_items pi LEFT JOIN inventory_items i ON i.id=pi.item_id
+      WHERE pi.purchase_id=? ORDER BY pi.id ASC
+    ''', [purchaseId]);
+    final itemIndexes = <int, int>{};
+    final items = <Map<String, Object?>>[];
+    for (var index = 0; index < itemRows.length; index++) {
+      final row = Map<String, Object?>.from(itemRows[index]);
+      final id = row.remove('id');
+      row.remove('purchase_id');
+      row.remove('item_id');
+      if (id is int) itemIndexes[id] = index;
+      items.add(row);
+    }
+    final payments = await db.query('purchase_payments', where: 'purchase_id=?', whereArgs: [purchaseId], orderBy: 'id ASC');
+    final returnRows = await db.query('purchase_returns', where: 'purchase_id=?', whereArgs: [purchaseId], orderBy: 'id ASC');
+    final returns = <Map<String, Object?>>[];
+    for (final returnRow in returnRows) {
+      final returnId = returnRow['id'];
+      final value = Map<String, Object?>.from(returnRow)..remove('id');
+      value.remove('purchase_id');
+      final rawItems = await db.query('purchase_return_items', where: 'return_id=?', whereArgs: [returnId], orderBy: 'id ASC');
+      value['items'] = rawItems.map((item) => <String, Object?>{
+        'purchase_item_index': itemIndexes[item['purchase_item_id']] ?? -1,
+        'sku': item['item_id'] == null ? null : null,
+        'quantity': item['quantity'],
+        'unit_cost': item['unit_cost'],
+        'line_total': item['line_total'],
+      }).toList();
+      returns.add(value);
+    }
+    final cash = await db.query(
+      'cash_movements',
+      where: 'concept LIKE ?',
+      whereArgs: ['%\${rows.first['folio']}%'],
+      orderBy: 'id ASC',
+    );
+    return {
+      ...purchase,
+      'supplier_remote_id': await _remoteIdFor(db, 'supplier', supplierId),
+      'supplier': supplier,
+      'items': items,
+      'payments': payments.map((row) {
+        final value = Map<String, Object?>.from(row)..remove('id');
+        value.remove('purchase_id');
+        return value;
+      }).toList(),
+      'returns': returns,
+      'cash_movements': cash.map((row) {
+        final value = Map<String, Object?>.from(row)..remove('id');
+        value.remove('related_order_id');
+        value.remove('related_sale_id');
+        return value;
+      }).toList(),
+    };
+  }
+
+  Future<Map<String, Object?>?> _snapshotCashMovement(Database db, int movementId) async {
+    final rows = await db.query('cash_movements', where: 'id=?', whereArgs: [movementId], limit: 1);
+    if (rows.isEmpty) return null;
+    final value = Map<String, Object?>.from(rows.first)..remove('id');
+    final orderId = value.remove('related_order_id');
+    final saleId = value.remove('related_sale_id');
+    value['order_remote_id'] = await _remoteIdFor(db, 'service_order', orderId);
+    value['sale_remote_id'] = await _remoteIdFor(db, 'sale', saleId);
+    return value;
+  }
+
+  Future<Map<String, Object?>?> _snapshotCashCut(Database db, int cashCutId) async {
+    final rows = await db.query('cash_cuts', where: 'id=?', whereArgs: [cashCutId], limit: 1);
+    if (rows.isEmpty) return null;
+    return Map<String, Object?>.from(rows.first)..remove('id');
+  }
+
+  Future<Map<String, Object?>?> _snapshotInventoryMovement(Database db, int movementId) async {
+    final rows = await db.rawQuery('''
+      SELECT m.*, i.sku, i.name item_name
+      FROM inventory_movements m JOIN inventory_items i ON i.id=m.item_id
+      WHERE m.id=? LIMIT 1
+    ''', [movementId]);
+    if (rows.isEmpty) return null;
+    final value = Map<String, Object?>.from(rows.first)..remove('id');
+    value.remove('item_id');
+    value.remove('related_order_id');
+    return value;
+  }
+
+  Future<Map<String, Object?>?> _snapshotEvidence(Database db, int evidenceId) async {
+    final rows = await db.query('evidences', where: 'id=?', whereArgs: [evidenceId], limit: 1);
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    final filePath = row['file_path']?.toString() ?? '';
+    return {
+      'order_remote_id': await _remoteIdFor(db, 'service_order', row['order_id']),
+      'caption': row['caption'] ?? '',
+      'kind': row['kind'] ?? 'photo',
+      'created_at': row['created_at'],
+      'file_name': filePath.split(RegExp(r'[/\\]')).last,
+      'has_file': filePath.isNotEmpty && File(filePath).existsSync(),
+    };
   }
 
   Future<void> _queueInitialSnapshot(
