@@ -10,6 +10,7 @@ void main() {
 
   late LocalStore store;
   late String databasePath;
+  const databaseName = 'eshokfix_mobile_local_store_test.db';
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -17,9 +18,9 @@ void main() {
   });
 
   setUp(() async {
-    databasePath = p.join(await getDatabasesPath(), 'eshokfix_mobile_v1.db');
+    databasePath = p.join(await getDatabasesPath(), databaseName);
     await deleteDatabase(databasePath);
-    store = await LocalStore.open();
+    store = await LocalStore.open(databaseName: databaseName);
     store.setAuthenticatedUser(const AuthUser(id: 1, username: 'test-admin', displayName: 'Administrador de pruebas', role: 'ADMIN'));
   });
 
