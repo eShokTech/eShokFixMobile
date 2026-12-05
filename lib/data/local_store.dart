@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'auth_service.dart';
 import 'dart:io';
 import 'database_backup_service.dart';
+import 'enterprise_identity_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../domain/workflow.dart';
@@ -237,6 +238,13 @@ class LocalStore {
   final Database db;
   AuthUser? _authenticatedUser;
   DateTime? _lastActivityAt;
+  EnterpriseIdentityService? _enterpriseIdentity;
+
+  EnterpriseIdentityService? get enterpriseIdentity => _enterpriseIdentity;
+
+  void setEnterpriseIdentityService(EnterpriseIdentityService? service) {
+    _enterpriseIdentity = service;
+  }
   AuthUser? get authenticatedUser => _authenticatedUser;
 
   void setAuthenticatedUser(AuthUser? user) {
@@ -275,7 +283,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 14,
+      version: 15,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -355,6 +363,7 @@ class LocalStore {
           id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL,
           display_name TEXT NOT NULL, role TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
           password_salt TEXT DEFAULT '', password_hash TEXT DEFAULT '',
+          enterprise_user_id TEXT, enterprise_deleted INTEGER NOT NULL DEFAULT 0,
           failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until TEXT,
           last_login_at TEXT, created_at TEXT NOT NULL)''');
         batch.execute('''CREATE TABLE auth_sessions(
@@ -363,6 +372,7 @@ class LocalStore {
           last_seen_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT,
           FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE)''');
         batch.execute('CREATE INDEX idx_auth_sessions_user ON auth_sessions(user_id, revoked_at)');
+        batch.execute('CREATE UNIQUE INDEX idx_users_enterprise_id ON users(enterprise_user_id) WHERE enterprise_user_id IS NOT NULL');
         batch.execute('''CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)''');
         batch.execute('''CREATE TABLE audit_log(
           id INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, entity_id INTEGER,
@@ -461,6 +471,11 @@ class LocalStore {
         }
         if (oldVersion < 14) {
           await _createLecturaTables(db);
+        }
+        if (oldVersion < 15) {
+          await db.execute('ALTER TABLE users ADD COLUMN enterprise_user_id TEXT');
+          await db.execute('ALTER TABLE users ADD COLUMN enterprise_deleted INTEGER NOT NULL DEFAULT 0');
+          await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_enterprise_id ON users(enterprise_user_id) WHERE enterprise_user_id IS NOT NULL');
         }
       },
     );

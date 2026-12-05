@@ -29,6 +29,33 @@ void main() {
     await deleteDatabase(databasePath);
   });
 
+
+  test('users table supports enterprise identity and deletion tombstones', () async {
+    final columns = await store.db.rawQuery('PRAGMA table_info(users)');
+    final names = columns.map((row) => row['name']).toSet();
+    expect(names, contains('enterprise_user_id'));
+    expect(names, contains('enterprise_deleted'));
+    await store.db.insert('users', {
+      'username': 'shared-user',
+      'display_name': 'Usuario compartido',
+      'role': 'TECNICO',
+      'active': 1,
+      'password_salt': 'salt',
+      'password_hash': 'hash',
+      'enterprise_user_id': 'enterprise-user-123',
+      'enterprise_deleted': 0,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+    final user = await store.db.query(
+      'users',
+      where: 'username=?',
+      whereArgs: ['shared-user'],
+      limit: 1,
+    );
+    expect(user.single['enterprise_user_id'], 'enterprise-user-123');
+    expect(user.single['enterprise_deleted'], 0);
+  });
+
   test('sale split payments, partial returns and full cancellation stay consistent', () async {
     final itemId = await store.saveInventoryItem(
       name: 'Pantalla de prueba',
