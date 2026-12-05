@@ -30,7 +30,7 @@ concurrency:
 jobs:
   verify-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -41,41 +41,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle.kts
+            android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.0'
           cache: true
-
-      - name: Reclaim unused runner space for Android builds
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Disk space before cleanup:"
-          df -h "$GITHUB_WORKSPACE"
-
-          # The workflow does not use emulators, .NET, Haskell or Boost.
-          # Keep Android platforms, build-tools, NDK and the Flutter SDK intact.
-          sudo rm -rf \
-            /usr/share/dotnet \
-            /usr/local/share/boost \
-            /opt/ghc \
-            /usr/local/.ghcup \
-            /usr/local/lib/android/sdk/emulator \
-            /usr/local/lib/android/sdk/system-images
-
-          # This workflow does not use Docker. Skip image pruning to avoid
-          # spending runner time on unrelated container cleanup.
-
-          echo "Runner cleanup completed; verifying available storage before Gradle starts."
-          echo "Disk space after cleanup:"
-          df -h "$GITHUB_WORKSPACE"
-          available_kb="$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')"
-          if [ "$available_kb" -lt 6000000 ]; then
-            echo "::error::Less than 6 GB remain after cleanup; refusing to start Android packaging on a nearly full runner."
-            exit 1
-          fi
 
       - name: Validate Flutter package version
         shell: bash
@@ -155,7 +130,22 @@ jobs:
           done
           echo "Applied the approved eShokFix logo centered on a pure white square canvas."
       - name: Build debug APK
-        run: flutter build apk --debug --no-pub --build-number "${GITHUB_RUN_NUMBER}"
+        shell: bash
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3 4; do
+            echo "Debug APK build attempt $attempt/4"
+            if flutter build apk --debug --no-pub --build-number "${GITHUB_RUN_NUMBER}"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              delay=$((15 * (2 ** (attempt - 1))))
+              echo "Gradle build failed; retrying in $delay seconds (covers transient Maven Central throttling)."
+              sleep "$delay"
+            fi
+          done
+          echo "::error::Debug APK build failed after four attempts."
+          exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -166,7 +156,22 @@ jobs:
           retention-days: 14
       - name: Build signed update APK
         if: steps.signing.outputs.ready == 'true'
-        run: flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0024" --dart-define=ESHOKFIX_VERSION="0.0.1.0024"
+        shell: bash
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3 4; do
+            echo "Signed release APK build attempt $attempt/4"
+            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0024" --dart-define=ESHOKFIX_VERSION="0.0.1.0024"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              delay=$((15 * (2 ** (attempt - 1))))
+              echo "Gradle build failed; retrying in $delay seconds (covers transient Maven Central throttling)."
+              sleep "$delay"
+            fi
+          done
+          echo "::error::Signed release APK build failed after four attempts."
+          exit 1
 
       - name: Name update APK
         if: steps.signing.outputs.ready == 'true'
