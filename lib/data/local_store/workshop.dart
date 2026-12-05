@@ -591,7 +591,9 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final now = _now();
     final id = await db.insert('evidences', {'order_id': orderId, 'file_path': path, 'caption': caption, 'kind': 'photo', 'created_at': now});
     await _audit('evidence', id, 'CREATE', caption);
-    await _outbox('evidence', id, 'CREATE', {'order_id': orderId, 'file_path': path, 'caption': caption});
+    // Evidence metadata travels with the immutable service-order aggregate.
+    // File bytes are handled by the dedicated attachment transfer phase.
+    await _outbox('service_order', orderId, 'UPDATE', {'evidence_added': id});
   }
   Future<void> addOrderPayment(
     int orderId,
