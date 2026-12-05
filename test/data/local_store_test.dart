@@ -29,6 +29,84 @@ void main() {
     await deleteDatabase(databasePath);
   });
 
+  test('enterprise empty store reopens without duplicating default settings', () async {
+    await store.close();
+    await deleteDatabase(databasePath);
+
+    // A licensed secondary installation is intentionally empty and must not
+    // get demo clients/users. Reopening it must not insert shop_name again.
+    store = await LocalStore.open(
+      databaseName: databaseName,
+      seedDemo: false,
+    );
+    var shopNameRows = await store.db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['shop_name'],
+      limit: 1,
+    );
+    expect(shopNameRows.single['value'], 'Computech · eShokFix');
+    expect(await store.db.query('clients'), isEmpty);
+    expect(await store.db.query('users'), isEmpty);
+
+    // Simulate the existing branch database created by the previous release:
+    // settings already exist, but the new bootstrap marker does not.
+    await store.db.delete(
+      'settings',
+      where: 'key=?',
+      whereArgs: ['local_store_bootstrap_complete'],
+    );
+    await store.close();
+    store = await LocalStore.open(
+      databaseName: databaseName,
+      seedDemo: false,
+    );
+
+    shopNameRows = await store.db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['shop_name'],
+      limit: 1,
+    );
+    expect(shopNameRows.single['value'], 'Computech · eShokFix');
+    expect(await store.db.query('clients'), isEmpty);
+    expect(await store.db.query('users'), isEmpty);
+    final duplicateShopName = await store.db.rawQuery(
+      "SELECT COUNT(*) AS total FROM settings WHERE key='shop_name'",
+    );
+    expect(duplicateShopName.single['total'], 1);
+  });
+
+
+
+  test('users table supports enterprise identity and deletion tombstones', () async {
+    final columns = await store.db.rawQuery('PRAGMA table_info(users)');
+    final names = columns.map((row) => row['name']).toSet();
+    expect(names, contains('enterprise_user_id'));
+    expect(names, contains('enterprise_deleted'));
+    await store.db.insert('users', {
+      'username': 'shared-user',
+      'display_name': 'Usuario compartido',
+      'role': 'TECNICO',
+      'active': 1,
+      'password_salt': 'salt',
+      'password_hash': 'hash',
+      'enterprise_user_id': 'enterprise-user-123',
+      'enterprise_deleted': 0,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+    final user = await store.db.query(
+      'users',
+      where: 'username=?',
+      whereArgs: ['shared-user'],
+      limit: 1,
+    );
+    expect(user.single['enterprise_user_id'], 'enterprise-user-123');
+    expect(user.single['enterprise_deleted'], 0);
+  });
+
   test('sale split payments, partial returns and full cancellation stay consistent', () async {
     final itemId = await store.saveInventoryItem(
       name: 'Pantalla de prueba',

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -94,7 +96,8 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final _password = TextEditingController();
-  late final Future<List<Map<String, Object?>>> _loginOptionsFuture;
+  late Future<List<Map<String, Object?>>> _loginOptionsFuture;
+  Timer? _loginOptionsTimer;
   String? _selectedUsername;
   bool _busy = false;
   bool _showPassword = false;
@@ -108,7 +111,10 @@ class _LoginPageState extends State<LoginPage> {
   @override
   void initState() {
     super.initState();
-    _loginOptionsFuture = widget.auth.loginOptions();
+    _loginOptionsFuture = widget.auth.refreshEnterpriseDirectory().then((_) => widget.auth.loginOptions());
+    _loginOptionsTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() => _loginOptionsFuture = widget.auth.loginOptions());
+    });
     _checkBiometric();
   }
 
@@ -135,6 +141,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
+    _loginOptionsTimer?.cancel();
     _password.dispose();
     super.dispose();
   }
@@ -154,7 +161,8 @@ class _LoginPageState extends State<LoginPage> {
         (account) => account['username'] == username,
         orElse: () => <String, Object?>{},
       );
-      final isPrimaryAdmin = (selectedAccount['is_primary_admin'] as num?)?.toInt() == 1;
+      final isPrimaryAdmin = (selectedAccount['is_primary_admin'] as num?)?.toInt() == 1 &&
+          widget.auth.canManageEnterpriseUsers;
       if (isPrimaryAdmin) {
         await _secure.write(key: 'eshokfix.biometric.username', value: username);
         await _secure.write(key: 'eshokfix.biometric.pin', value: _password.text);
@@ -182,7 +190,8 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _loginWithBiometrics() async {
     final selectedUsername = _selectedUsername;
-    if (selectedUsername == null || selectedUsername != _biometricUsername) {
+    if (!widget.auth.canManageEnterpriseUsers ||
+        selectedUsername == null || selectedUsername != _biometricUsername) {
       setState(() => _error = 'Selecciona la cuenta administradora para usar la huella.');
       return;
     }
@@ -295,6 +304,7 @@ class _LoginPageState extends State<LoginPage> {
       const SizedBox(height: 20),
       FilledButton(onPressed: _busy || _selectedUsername == null ? null : _login, child: _busy ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Iniciar sesión')),
       if (_biometricAvailable &&
+          widget.auth.canManageEnterpriseUsers &&
           _selectedIsPrimaryAdmin) ...[
         const SizedBox(height: 10),
         OutlinedButton.icon(
@@ -306,6 +316,7 @@ class _LoginPageState extends State<LoginPage> {
         ),
       ],
       if (_biometricAvailable &&
+          widget.auth.canManageEnterpriseUsers &&
           _selectedIsPrimaryAdmin &&
           _biometricUsername != _selectedUsername) ...[
         const SizedBox(height: 8),
@@ -360,4 +371,75 @@ class _ErrorText extends StatelessWidget {
     decoration: BoxDecoration(color: const Color(0xFFFFEEEE), borderRadius: BorderRadius.circular(10)),
     child: Text(message, style: const TextStyle(color: Color(0xFFAA3944), fontSize: 12)),
   );
+}
+
+
+class WaitingForPrimaryAdminPage extends StatefulWidget {
+  const WaitingForPrimaryAdminPage({
+    super.key,
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String? message;
+  final Future<void> Function() onRetry;
+
+  @override
+  State<WaitingForPrimaryAdminPage> createState() =>
+      _WaitingForPrimaryAdminPageState();
+}
+
+class _WaitingForPrimaryAdminPageState
+    extends State<WaitingForPrimaryAdminPage> {
+  bool _busy = false;
+
+  Future<void> _retry() async {
+    setState(() => _busy = true);
+    try {
+      await widget.onRetry();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _AuthScaffold(
+        title: 'Sucursal autorizada',
+        subtitle:
+            'Este dispositivo utilizará los usuarios de la empresa. No necesitas crear otra cuenta administradora.',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Icon(Icons.sync_rounded, size: 42, color: eShokPurple),
+            const SizedBox(height: 12),
+            const Text(
+              'Esperando la configuración del teléfono principal',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              widget.message ??
+                  'Cuando el administrador principal cree la cuenta de la empresa, aparecerá aquí automáticamente.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFF81778D),
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: _busy ? null : _retry,
+              child: _busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Volver a intentar'),
+            ),
+          ],
+        ),
+      );
 }

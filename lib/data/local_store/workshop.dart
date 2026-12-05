@@ -6,16 +6,16 @@ extension LocalStoreWorkshopOperations on LocalStore {
     
     
 
-    final active = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM service_orders WHERE status NOT IN ('ENTREGADO','CANCELADO')")) ?? 0;
-    final ready = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM service_orders WHERE status='LISTO'")) ?? 0;
-    final clients = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients')) ?? 0;
-    final lowStock = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM inventory_items WHERE stock <= min_stock')) ?? 0;
+    final active = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM service_orders WHERE COALESCE(is_demo,0)=0 AND status NOT IN ('ENTREGADO','CANCELADO')")) ?? 0;
+    final ready = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM service_orders WHERE COALESCE(is_demo,0)=0 AND status='LISTO'")) ?? 0;
+    final clients = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients WHERE COALESCE(is_demo,0)=0')) ?? 0;
+    final lowStock = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM inventory_items WHERE COALESCE(is_demo,0)=0 AND stock <= min_stock')) ?? 0;
     final today = DateTime.now().toIso8601String().substring(0, 10);
     final sales = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM sales WHERE substr(created_at,1,10)=?', [today])) ?? 0;
     final income = await db.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM cash_movements WHERE movement_type='IN' AND substr(created_at,1,10)=?", [today]);
     final recent = await db.rawQuery('''SELECT o.*, c.name client_name, d.brand, d.model
       FROM service_orders o JOIN clients c ON c.id=o.client_id
-      LEFT JOIN devices d ON d.id=o.device_id ORDER BY o.id DESC LIMIT 6''');
+      LEFT JOIN devices d ON d.id=o.device_id WHERE COALESCE(o.is_demo,0)=0 ORDER BY o.id DESC LIMIT 6''');
     final pending = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM sync_outbox WHERE sync_state='LOCAL_ONLY'")) ?? 0;
     return {'active': active, 'ready': ready, 'clients': clients, 'low_stock': lowStock,
       'sales_today': sales, 'income_today': (income.first['total'] as num?)?.toDouble() ?? 0.0,
@@ -29,7 +29,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final q = '%${query.trim()}%';
     return db.rawQuery('''SELECT c.*, (SELECT COUNT(*) FROM devices d WHERE d.client_id=c.id) device_count,
       (SELECT COUNT(*) FROM service_orders o WHERE o.client_id=c.id) order_count
-      FROM clients c WHERE c.name LIKE ? OR COALESCE(c.phone,'') LIKE ? OR COALESCE(c.whatsapp,'') LIKE ?
+      FROM clients c WHERE COALESCE(c.is_demo,0)=0 AND (c.name LIKE ? OR COALESCE(c.phone,'') LIKE ? OR COALESCE(c.whatsapp,'') LIKE ?)
       ORDER BY c.name COLLATE NOCASE''', [q, q, q]);
   }
   Future<int> saveClient({int? id, required String name, String phone = '', String whatsapp = '', String email = '', String address = '', String notes = ''}) async {
@@ -112,7 +112,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     
 
 
-    final filters = <String>[];
+    final filters = <String>['COALESCE(o.is_demo,0)=0'];
     final args = <Object?>[];
     if (query.trim().isNotEmpty) {
       filters.add('(o.folio LIKE ? OR c.name LIKE ? OR COALESCE(c.phone,\'\') LIKE ? OR COALESCE(d.model,\'\') LIKE ?)');

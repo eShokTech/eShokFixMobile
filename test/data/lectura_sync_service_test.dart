@@ -124,6 +124,7 @@ void main() {
     lease: {
       'payload': {
         'organization_id': 'test-organization',
+        'device_role': 'primary',
         'expires_at': DateTime.now().toUtc().add(const Duration(days: 7)).toIso8601String(),
       },
     },
@@ -280,6 +281,176 @@ void main() {
       whereArgs: ['supplier', supplierId],
     );
     expect(mapping, hasLength(1));
+  });
+
+  test('queues legacy primary clients into the first enterprise snapshot', () async {
+    await store.removeDemoDataForEnterprise();
+    final clientId = await store.saveClient(
+      name: 'Cliente histórico',
+      phone: '8991112233',
+    );
+    // Simulate a record created before Lectura outbox events were introduced.
+    await store.db.delete(
+      'sync_outbox',
+      where: 'entity=? AND entity_id=?',
+      whereArgs: ['client', clientId],
+    );
+
+    final result = await service().syncNow(store);
+
+    expect(result.pushed, 1);
+    final operation = pushedOperations.single['operation'] as Map;
+    expect(operation['entity_type'], 'crm.client');
+    expect((operation['payload'] as Map)['name'], 'Cliente histórico');
+    final mapping = await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND local_id=?',
+      whereArgs: ['client', clientId],
+    );
+    expect(mapping, hasLength(1));
+  });
+
+  test('publishes complete service order snapshots with client and device details', () async {
+    await store.removeDemoDataForEnterprise();
+    final clientId = await store.saveClient(
+      name: 'Cliente de orden',
+      phone: '8992223344',
+    );
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      brand: 'Samsung',
+      model: 'Galaxy A26 5G',
+      failure: 'No carga',
+      condition: 'Pantalla sin daños',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico principal',
+      labor: 350,
+      deposit: 100,
+    );
+
+    final result = await service().syncNow(store);
+
+    expect(result.pushed, 2);
+    final serviceOperations = pushedOperations
+        .map((row) => row['operation'] as Map)
+        .where((operation) => operation['entity_type'] == 'service.order')
+        .toList();
+    expect(serviceOperations, hasLength(1));
+    final payload = serviceOperations.single['payload'] as Map;
+    expect(payload['status'], 'RECIBIDO');
+    expect(payload['client_remote_id'], isA<String>());
+    expect((payload['client'] as Map)['name'], 'Cliente de orden');
+    expect((payload['device'] as Map)['brand'], 'Samsung');
+    expect((payload['device'] as Map)['model'], 'Galaxy A26 5G');
+    expect(payload['events'], isA<List>());
+    expect(payload['payments'], isA<List>());
+    expect((payload['payments'] as List), hasLength(1));
+    final mapping = await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND local_id=?',
+      whereArgs: ['service_order', orderId],
+    );
+    expect(mapping, hasLength(1));
+  });
+
+  test('applies remote service orders with device, events and payments', () async {
+    await store.removeDemoDataForEnterprise();
+    remoteChange = {
+      'sequence': 2,
+      'branch_id': 'branch-primary',
+      'device_id': 'device-primary',
+      'operation_id': '00000000-0000-4000-8000-000000000099',
+      'entity_type': 'service.order',
+      'entity_id': 'remote-order-uuid',
+      'action': 'upsert',
+      'base_sequence': 0,
+      'payload': {
+        'folio': 'EF-2612-0099',
+        'status': 'DIAGNOSTICO',
+        'failure_description': 'No carga',
+        'diagnosis': 'Centro de carga',
+        'technician': 'Técnico principal',
+        'received_at': '2026-12-05T12:00:00.000Z',
+        'estimated_delivery_at': null,
+        'delivered_at': null,
+        'labor': 350,
+        'parts_total': 0,
+        'discount': 0,
+        'total': 350,
+        'paid': 100,
+        'deposit': 100,
+        'refunded_total': 0,
+        'warranty_days': 30,
+        'notes': '',
+        'authorization_status': 'APPROVED',
+        'authorized_at': '2026-12-05T12:05:00.000Z',
+        'authorized_by': 'Titular',
+        'authorization_method': 'WHATSAPP',
+        'authorization_note': '',
+        'client_remote_id': 'remote-client-order-uuid',
+        'client': {
+          'name': 'Cliente desde principal',
+          'phone': '8993334455',
+          'whatsapp': '',
+          'email': '',
+          'address': '',
+          'notes': '',
+          'created_at': '2026-12-05T11:55:00.000Z',
+          'updated_at': '2026-12-05T11:55:00.000Z',
+        },
+        'device': {
+          'brand': 'Motorola',
+          'model': 'Edge 50',
+          'color': 'Azul',
+          'imei': '123456789012345',
+          'serial': 'SERIAL-001',
+          'accessories': 'Caja',
+          'condition_note': 'Pantalla intacta',
+          'notes': '',
+          'created_at': '2026-12-05T12:00:00.000Z',
+        },
+        'events': [
+          {
+            'from_status': 'RECIBIDO',
+            'to_status': 'DIAGNOSTICO',
+            'description': 'Diagnóstico iniciado',
+            'created_at': '2026-12-05T12:05:00.000Z',
+            'actor': 'Técnico',
+          },
+        ],
+        'payments': [
+          {
+            'amount': 100,
+            'method': 'EFECTIVO',
+            'reference': '',
+            'notes': 'Anticipo',
+            'created_at': '2026-12-05T12:01:00.000Z',
+          },
+        ],
+        'refunds': [],
+        'parts': [],
+        'warranty': null,
+      },
+      'conflict': false,
+      'conflict_with_sequence': null,
+      'created_at': '2026-12-05T12:05:00.000Z',
+    };
+
+    final result = await service().syncNow(store);
+
+    expect(result.pulled, 1);
+    expect(result.unresolved, 0);
+    final orders = await store.orders();
+    final order = orders.singleWhere((row) => row['folio'] == 'EF-2612-0099');
+    expect(order['status'], 'DIAGNOSTICO');
+    expect(order['client_name'], 'Cliente desde principal');
+    expect(order['brand'], 'Motorola');
+    expect(order['model'], 'Edge 50');
+    final clientId = order['client_id'] as int;
+    final orderId = order['id'] as int;
+    expect(await store.clientDevices(clientId), hasLength(1));
+    expect(await store.orderEvents(orderId), hasLength(1));
+    expect(await store.orderPayments(orderId), hasLength(1));
   });
 
   test('preserves a pending local edit when a remote update targets the same row', () async {

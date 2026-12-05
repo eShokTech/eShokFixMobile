@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -48,6 +49,9 @@ class LecturaSyncService {
   final LecturaClientFactory _clientFactory;
   final Random _random = Random.secure();
   bool _running = false;
+  bool _liveEnabled = false;
+  int _liveGeneration = 0;
+  LecturaSyncClient? _liveClient;
 
   static LecturaSyncClient _createClient({
     required String baseUrl,
@@ -93,6 +97,80 @@ class LecturaSyncService {
     );
   }
 
+  void startLiveSync(LocalStore store) {
+    if (_liveEnabled) return;
+    _liveEnabled = true;
+    final generation = ++_liveGeneration;
+    unawaited(_runLiveSync(store, generation));
+  }
+
+  Future<void> stopLiveSync() async {
+    _liveEnabled = false;
+    _liveGeneration++;
+    final client = _liveClient;
+    _liveClient = null;
+    await client?.close();
+  }
+
+  Future<void> _runLiveSync(LocalStore store, int generation) async {
+    var retrySeconds = 2;
+    while (_liveEnabled && generation == _liveGeneration) {
+      LecturaSyncClient? listener;
+      try {
+        final license = await _licenseLoader();
+        if (license == null || !license.syncAuthorized) {
+          await Future.delayed(Duration(seconds: retrySeconds));
+          retrySeconds = (retrySeconds * 2).clamp(2, 30);
+          continue;
+        }
+        final listenerClient = _clientFactory(
+          baseUrl: _gatewayUrl(license.serverUrl),
+          activationToken: license.activationToken,
+          installationId: license.installationId,
+        );
+        listener = listenerClient;
+        _liveClient = listenerClient;
+        await for (final message in listenerClient.listen()) {
+          if (!_liveEnabled || generation != _liveGeneration) break;
+          final type = message['type']?.toString() ?? '';
+          if (type == 'error') {
+            throw LecturaSyncException(
+              message['code']?.toString() ?? 'LIVE_AUTHORIZATION_ERROR',
+              statusCode: 403,
+            );
+          }
+          if (type != 'noise') continue;
+
+          // A notification is only a hint. The durable change log remains the
+          // source of truth, so reconnects and missed socket messages recover.
+          for (var attempt = 0; attempt < 3; attempt++) {
+            try {
+              await syncNow(store);
+              break;
+            } on StateError catch (error) {
+              if (!error.toString().contains('ya está sincronizando') ||
+                  attempt == 2) {
+                rethrow;
+              }
+              await Future.delayed(const Duration(milliseconds: 500));
+            }
+          }
+          store.notifyDataChanged();
+        }
+        retrySeconds = 2;
+      } catch (error) {
+        await _notifyRevocationIfNeeded(error);
+        retrySeconds = (retrySeconds * 2).clamp(2, 30);
+      } finally {
+        if (identical(_liveClient, listener)) _liveClient = null;
+        await listener?.close();
+      }
+      if (_liveEnabled && generation == _liveGeneration) {
+        await Future.delayed(Duration(seconds: retrySeconds));
+      }
+    }
+  }
+
   Future<LecturaSyncResult> syncNow(LocalStore store) async {
     if (_running) throw StateError('Lectura ya está sincronizando.');
     _running = true;
@@ -113,6 +191,7 @@ class LecturaSyncService {
         throw StateError('La autorización no contiene un identificador de empresa para Lectura.');
       }
       await _ensureScope(store.db, scope);
+      await _queueInitialSnapshot(store.db, license, scope);
       client = _clientFactory(
         baseUrl: _gatewayUrl(license.serverUrl),
         activationToken: license.activationToken,
@@ -126,9 +205,40 @@ class LecturaSyncService {
         limit: 100,
       );
 
+      // Collapse several edits of the same record into its latest full snapshot.
+      final latestPending = <String, Map<String, Object?>>{};
       for (final row in pending) {
         final entity = row['entity']?.toString() ?? '';
-        if (!_supported(entity)) continue;
+        final localId = row['entity_id']?.toString() ?? '';
+        if (!_supported(entity) || localId.isEmpty) continue;
+        final key = '$entity:$localId';
+        final previous = latestPending[key];
+        if (previous != null) {
+          await store.db.update(
+            'sync_outbox',
+            {'sync_state': 'OBSOLETE'},
+            where: 'id=?',
+            whereArgs: [previous['id']],
+          );
+        }
+        latestPending[key] = row;
+      }
+      final pendingRows = latestPending.values.toList()
+        ..sort((a, b) {
+          int priority(Map<String, Object?> row) => switch (row['entity']) {
+            'client' => 0,
+            'supplier' => 1,
+            'inventory_item' => 2,
+            'service_order' => 3,
+            _ => 9,
+          };
+          final byEntity = priority(a).compareTo(priority(b));
+          return byEntity != 0
+              ? byEntity
+              : (a['id'] as num).compareTo(b['id'] as num);
+        });
+
+      for (final row in pendingRows) {
         try {
           final response = await _pushOutboxRow(store.db, client, row);
           if (response == 'sent') {
@@ -181,6 +291,7 @@ class LecturaSyncService {
         }
       }
 
+      if (pulled > 0) store.notifyDataChanged();
       final counts = await _counts(store.db);
       return LecturaSyncResult(
         pushed: pushed,
@@ -201,14 +312,15 @@ class LecturaSyncService {
   }
 
   bool _supported(String entity) =>
-      entity == 'client' || entity == 'inventory_item' || entity == 'supplier';
+      entity == 'client' || entity == 'inventory_item' ||
+      entity == 'supplier' || entity == 'service_order';
 
-  String _entityType(String entity) =>
-      entity == 'client'
-          ? 'crm.client'
-          : entity == 'supplier'
-              ? 'crm.supplier'
-              : 'catalog.product';
+  String _entityType(String entity) => switch (entity) {
+    'client' => 'crm.client',
+    'supplier' => 'crm.supplier',
+    'service_order' => 'service.order',
+    _ => 'catalog.product',
+  };
 
   Future<String> _pushOutboxRow(
     Database db,
@@ -383,6 +495,104 @@ class LecturaSyncService {
     String entity,
     int localId,
   ) async {
+    if (entity == 'service_order') {
+      final orderRows = await db.query(
+        'service_orders',
+        where: 'id=? AND is_demo=0',
+        whereArgs: [localId],
+        limit: 1,
+      );
+      if (orderRows.isEmpty) return null;
+      final order = Map<String, Object?>.from(orderRows.first)..remove('id');
+      order.remove('client_id');
+      order.remove('device_id');
+
+      final clientRows = await db.query(
+        'clients',
+        where: 'id=?',
+        whereArgs: [orderRows.first['client_id']],
+        limit: 1,
+      );
+      if (clientRows.isEmpty) return null;
+      final client = Map<String, Object?>.from(clientRows.first)..remove('id');
+      client.remove('is_demo');
+      final clientMappings = await db.query(
+        'lectura_entity_map',
+        columns: ['remote_id'],
+        where: 'entity=? AND local_id=?',
+        whereArgs: ['client', orderRows.first['client_id']],
+        limit: 1,
+      );
+
+      Map<String, Object?>? device;
+      final deviceId = orderRows.first['device_id'];
+      if (deviceId != null) {
+        final deviceRows = await db.query(
+          'devices',
+          where: 'id=?',
+          whereArgs: [deviceId],
+          limit: 1,
+        );
+        if (deviceRows.isNotEmpty) {
+          device = Map<String, Object?>.from(deviceRows.first)..remove('id');
+          device.remove('client_id');
+        }
+      }
+
+      final events = await db.query(
+        'order_events', where: 'order_id=?', whereArgs: [localId],
+        orderBy: 'id ASC',
+      );
+      final payments = await db.query(
+        'payments', where: 'order_id=?', whereArgs: [localId],
+        orderBy: 'id ASC',
+      );
+      final refunds = await db.query(
+        'order_refunds', where: 'order_id=?', whereArgs: [localId],
+        orderBy: 'id ASC',
+      );
+      final parts = await db.rawQuery('''
+        SELECT op.description, op.quantity, op.unit_cost, op.unit_price,
+               op.line_total, op.created_at, i.sku, i.name item_name
+        FROM order_parts op
+        LEFT JOIN inventory_items i ON i.id=op.item_id
+        WHERE op.order_id=? ORDER BY op.id ASC
+      ''', [localId]);
+      final warrantyRows = await db.query(
+        'warranties', where: 'order_id=?', whereArgs: [localId], limit: 1,
+      );
+
+      return {
+        ...order,
+        'client_remote_id': clientMappings.isEmpty
+            ? null
+            : clientMappings.first['remote_id'],
+        'client': client,
+        'device': device,
+        'events': events.map((row) {
+          final value = Map<String, Object?>.from(row)..remove('id');
+          value.remove('order_id');
+          return value;
+        }).toList(),
+        'payments': payments.map((row) {
+          final value = Map<String, Object?>.from(row)..remove('id');
+          value.remove('order_id');
+          return value;
+        }).toList(),
+        'refunds': refunds.map((row) {
+          final value = Map<String, Object?>.from(row)..remove('id');
+          value.remove('order_id');
+          return value;
+        }).toList(),
+        'parts': parts,
+        'warranty': warrantyRows.isEmpty
+            ? null
+            : (Map<String, Object?>.from(warrantyRows.first)
+              ..remove('id')
+              ..remove('order_id')),
+      };
+    }
+
     final table = entity == 'client'
         ? 'clients'
         : entity == 'supplier'
@@ -400,6 +610,72 @@ class LecturaSyncService {
     return result;
   }
 
+  Future<void> _queueInitialSnapshot(
+    Database db,
+    MultibranchLicenseState license,
+    String scope,
+  ) async {
+    if (!license.isPrimaryDevice) return;
+
+    const markerKey = 'initial_snapshot_v1';
+    final marker = await db.query(
+      'lectura_sync_state',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: [markerKey],
+      limit: 1,
+    );
+    if (marker.isNotEmpty && marker.first['value'] == scope) return;
+
+    await db.transaction((tx) async {
+      Future<void> enqueue(
+        String entity,
+        String table,
+        String where,
+        List<Object?> args,
+      ) async {
+        final rows = await tx.query(table, columns: ['id'], where: where, whereArgs: args);
+        for (final row in rows) {
+          final id = (row['id'] as num).toInt();
+          final mapped = await tx.query(
+            'lectura_entity_map',
+            columns: ['local_id'],
+            where: 'entity=? AND local_id=?',
+            whereArgs: [entity, id],
+            limit: 1,
+          );
+          if (mapped.isNotEmpty) continue;
+          final pending = await tx.query(
+            'sync_outbox',
+            columns: ['id'],
+            where: "entity=? AND entity_id=? AND sync_state IN ('LOCAL_ONLY','CONFLICT')",
+            whereArgs: [entity, id],
+            limit: 1,
+          );
+          if (pending.isNotEmpty) continue;
+          await tx.insert('sync_outbox', {
+            'entity': entity,
+            'entity_id': id,
+            'operation': 'CREATE',
+            'payload': '{}',
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+            'sync_state': 'LOCAL_ONLY',
+          });
+        }
+      }
+
+      // Dependencies are inserted first so service orders can reference clients.
+      await enqueue('client', 'clients', 'COALESCE(is_demo,0)=0', []);
+      await enqueue('supplier', 'suppliers', '1=1', []);
+      await enqueue('inventory_item', 'inventory_items', 'COALESCE(is_demo,0)=0', []);
+      await enqueue('service_order', 'service_orders', 'COALESCE(is_demo,0)=0', []);
+      await tx.insert(
+        'lectura_sync_state',
+        {'key': markerKey, 'value': scope},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+  }
   Future<void> _recordOutboxFailure(Database db, int outboxId, Object error) async {
     final rows = await db.query(
       'lectura_outbox_state',
@@ -437,6 +713,9 @@ class LecturaSyncService {
     final conflict = change['conflict'] == true;
     if (sequence <= 0 || remoteId.isEmpty || operationId.isEmpty) {
       throw const LecturaSyncException('INVALID_CHANGE');
+    }
+    if (entityType == 'service.order') {
+      return _applyRemoteOrderChange(db, change);
     }
     if (entityType != 'crm.client' &&
         entityType != 'crm.supplier' &&
@@ -547,17 +826,48 @@ class LecturaSyncService {
             'updated_at': data['updated_at'] ?? DateTime.now().toIso8601String(),
           };
           if (localId == null) {
-            final newId = await tx.insert('clients', {
-              ...values,
-              'created_at': data['created_at'] ?? values['updated_at'],
-              'is_demo': 0,
-            });
-            await tx.insert('lectura_entity_map', {
-              'entity': entity,
-              'local_id': newId,
-              'remote_id': remoteId,
-              'last_sequence': sequence,
-            });
+            final matches = await tx.query(
+              'clients',
+              columns: ['id'],
+              where: "name=? AND COALESCE(phone,'')=?",
+              whereArgs: [name, data['phone']?.toString() ?? ''],
+              limit: 1,
+            );
+            final matchedId = matches.isEmpty
+                ? null
+                : (matches.first['id'] as num).toInt();
+            if (matchedId != null) {
+              final pendingLocal = await tx.query(
+                'sync_outbox',
+                columns: ['id'],
+                where: "entity='client' AND entity_id=? AND sync_state IN ('LOCAL_ONLY','CONFLICT')",
+                whereArgs: [matchedId],
+                limit: 1,
+              );
+              if (pendingLocal.isNotEmpty) {
+                throw StateError('LOCAL_PENDING_CHANGE');
+              }
+              await tx.update('clients', values,
+                  where: 'id=?', whereArgs: [matchedId]);
+              await tx.insert('lectura_entity_map', {
+                'entity': entity,
+                'local_id': matchedId,
+                'remote_id': remoteId,
+                'last_sequence': sequence,
+              });
+            } else {
+              final newId = await tx.insert('clients', {
+                ...values,
+                'created_at': data['created_at'] ?? values['updated_at'],
+                'is_demo': 0,
+              });
+              await tx.insert('lectura_entity_map', {
+                'entity': entity,
+                'local_id': newId,
+                'remote_id': remoteId,
+                'last_sequence': sequence,
+              });
+            }
           } else {
             await tx.update('clients', values, where: 'id=?', whereArgs: [localId]);
             await tx.update(
@@ -604,7 +914,8 @@ class LecturaSyncService {
           final name = data['name']?.toString().trim() ?? '';
           if (name.isEmpty) throw StateError('INVALID_REMOTE_PRODUCT');
           final sku = data['sku']?.toString();
-          if (localId == null && sku != null && sku.isNotEmpty) {
+          var productLocalId = localId;
+          if (productLocalId == null && sku != null && sku.isNotEmpty) {
             final duplicate = await tx.query(
               'inventory_items',
               columns: ['id'],
@@ -612,7 +923,19 @@ class LecturaSyncService {
               whereArgs: [sku],
               limit: 1,
             );
-            if (duplicate.isNotEmpty) throw StateError('LOCAL_SKU_COLLISION');
+            if (duplicate.isNotEmpty) {
+              productLocalId = (duplicate.first['id'] as num).toInt();
+              final pendingLocal = await tx.query(
+                'sync_outbox',
+                columns: ['id'],
+                where: "entity='inventory_item' AND entity_id=? AND sync_state IN ('LOCAL_ONLY','CONFLICT')",
+                whereArgs: [productLocalId],
+                limit: 1,
+              );
+              if (pendingLocal.isNotEmpty) {
+                throw StateError('LOCAL_PENDING_CHANGE');
+              }
+            }
           }
           final values = <String, Object?>{
             'sku': sku,
@@ -626,7 +949,7 @@ class LecturaSyncService {
             'location': data['location'] ?? '',
             'updated_at': data['updated_at'] ?? DateTime.now().toIso8601String(),
           };
-          if (localId == null) {
+          if (productLocalId == null) {
             final newId = await tx.insert('inventory_items', {
               ...values,
               'is_demo': 0,
@@ -638,14 +961,368 @@ class LecturaSyncService {
               'last_sequence': sequence,
             });
           } else {
-            await tx.update('inventory_items', values, where: 'id=?', whereArgs: [localId]);
-            await tx.update(
-              'lectura_entity_map',
-              {'last_sequence': sequence},
-              where: 'entity=? AND local_id=?',
-              whereArgs: [entity, localId],
-            );
+            await tx.update('inventory_items', values,
+                where: 'id=?', whereArgs: [productLocalId]);
+            await tx.insert('lectura_entity_map', {
+              'entity': entity,
+              'local_id': productLocalId,
+              'remote_id': remoteId,
+              'last_sequence': sequence,
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
+        }
+      });
+      return 'applied';
+    } catch (error) {
+      await _saveInbox(db, change, error.toString());
+      return 'unresolved';
+    }
+  }
+
+  Future<String> _applyRemoteOrderChange(
+    Database db,
+    Map<String, Object?> change,
+  ) async {
+    final sequenceValue = change['sequence'];
+    final remoteId = change['entity_id']?.toString() ?? '';
+    final operationId = change['operation_id']?.toString() ?? '';
+    final action = change['action']?.toString() ?? '';
+    final payload = change['payload'];
+    if (sequenceValue is! num || sequenceValue <= 0 ||
+        remoteId.isEmpty || operationId.isEmpty ||
+        (action != 'upsert' && action != 'delete') ||
+        (action == 'upsert' && payload is! Map)) {
+      throw const LecturaSyncException('INVALID_SERVICE_ORDER_CHANGE');
+    }
+    final sequence = sequenceValue.toInt();
+    final mapped = await db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND remote_id=?',
+      whereArgs: ['service_order', remoteId],
+      limit: 1,
+    );
+    final localOrderId = mapped.isEmpty
+        ? null
+        : (mapped.first['local_id'] as num).toInt();
+
+    if (change['conflict'] == true) {
+      await _saveInbox(db, change, 'SERVER_CONFLICT');
+      return 'conflict';
+    }
+    if (localOrderId != null) {
+      final pending = await db.query(
+        'sync_outbox',
+        columns: ['id'],
+        where: "entity='service_order' AND entity_id=? AND sync_state IN ('LOCAL_ONLY','CONFLICT')",
+        whereArgs: [localOrderId],
+        limit: 1,
+      );
+      if (pending.isNotEmpty) {
+        await _saveInbox(db, change, 'LOCAL_PENDING_CHANGE');
+        return 'unresolved';
+      }
+    }
+
+    try {
+      if (action == 'delete') {
+        if (localOrderId != null) {
+          await db.transaction((tx) async {
+            await tx.delete('order_refunds', where: 'order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('warranties', where: 'order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('whatsapp_events', where: 'order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('payments', where: 'order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('cash_movements', where: 'related_order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('order_events', where: 'order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('evidences', where: 'order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('service_orders', where: 'id=?', whereArgs: [localOrderId]);
+            await tx.delete('lectura_entity_map',
+              where: 'entity=? AND local_id=?',
+              whereArgs: ['service_order', localOrderId]);
+          });
+        }
+        return 'applied';
+      }
+
+      final data = Map<String, Object?>.from(
+        (payload as Map).map((key, value) => MapEntry(key.toString(), value)),
+      );
+      final clientDataRaw = data['client'];
+      if (clientDataRaw is! Map) throw StateError('REMOTE_ORDER_WITHOUT_CLIENT');
+      final clientData = Map<String, Object?>.from(
+        clientDataRaw.map((key, value) => MapEntry(key.toString(), value)),
+      );
+      final clientName = clientData['name']?.toString().trim() ?? '';
+      if (clientName.isEmpty) throw StateError('INVALID_REMOTE_ORDER_CLIENT');
+
+      await db.transaction((tx) async {
+        final clientRemoteId = data['client_remote_id']?.toString() ?? '';
+        int? clientId;
+        if (clientRemoteId.isNotEmpty) {
+          final clientMap = await tx.query(
+            'lectura_entity_map',
+            columns: ['local_id'],
+            where: 'entity=? AND remote_id=?',
+            whereArgs: ['client', clientRemoteId],
+            limit: 1,
+          );
+          if (clientMap.isNotEmpty) {
+            clientId = (clientMap.first['local_id'] as num).toInt();
+          }
+        }
+        if (clientId == null) {
+          final name = clientData['name']?.toString() ?? '';
+          final phone = clientData['phone']?.toString() ?? '';
+          final candidates = await tx.query(
+            'clients',
+            columns: ['id'],
+            where: "name=? AND COALESCE(phone,'')=?",
+            whereArgs: [name, phone],
+            limit: 1,
+          );
+          if (candidates.isNotEmpty) clientId = (candidates.first['id'] as num).toInt();
+        }
+        final clientValues = <String, Object?>{
+          'name': clientData['name'],
+          'phone': clientData['phone'] ?? '',
+          'whatsapp': clientData['whatsapp'] ?? '',
+          'email': clientData['email'] ?? '',
+          'address': clientData['address'] ?? '',
+          'notes': clientData['notes'] ?? '',
+          'updated_at': clientData['updated_at'] ??
+              DateTime.now().toUtc().toIso8601String(),
+        };
+        if (clientId == null) {
+          clientId = await tx.insert('clients', {
+            ...clientValues,
+            'created_at': clientData['created_at'] ?? clientValues['updated_at'],
+            'is_demo': 0,
+          });
+        } else if (clientRemoteId.isEmpty) {
+          // Without a client mapping the order snapshot is the only known
+          // source for this record. Once mapped, crm.client owns later edits.
+          await tx.update('clients', clientValues,
+              where: 'id=?', whereArgs: [clientId]);
+        }
+        if (clientRemoteId.isNotEmpty) {
+          await tx.insert('lectura_entity_map', {
+            'entity': 'client',
+            'local_id': clientId,
+            'remote_id': clientRemoteId,
+            'last_sequence': sequence,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+
+        final deviceDataRaw = data['device'];
+        final deviceData = deviceDataRaw is Map
+            ? Map<String, Object?>.from(
+                deviceDataRaw.map((key, value) => MapEntry(key.toString(), value)),
+              )
+            : <String, Object?>{};
+        int? deviceId;
+        if (localOrderId != null) {
+          final oldOrder = await tx.query(
+            'service_orders',
+            columns: ['device_id'],
+            where: 'id=?',
+            whereArgs: [localOrderId],
+            limit: 1,
+          );
+          if (oldOrder.isNotEmpty && oldOrder.first['device_id'] != null) {
+            deviceId = (oldOrder.first['device_id'] as num).toInt();
+          }
+        }
+        if (deviceData.isNotEmpty) {
+          final deviceValues = <String, Object?>{
+            'client_id': clientId,
+            'brand': deviceData['brand'] ?? '',
+            'model': deviceData['model'] ?? '',
+            'color': deviceData['color'] ?? '',
+            'imei': deviceData['imei'] ?? '',
+            'serial': deviceData['serial'] ?? '',
+            'accessories': deviceData['accessories'] ?? '',
+            'condition_note': deviceData['condition_note'] ?? '',
+            'notes': deviceData['notes'] ?? '',
+          };
+          if (deviceId == null) {
+            deviceId = await tx.insert('devices', {
+              ...deviceValues,
+              'created_at': deviceData['created_at'] ??
+                  DateTime.now().toUtc().toIso8601String(),
+            });
+          } else {
+            await tx.update('devices', deviceValues,
+                where: 'id=?', whereArgs: [deviceId]);
+          }
+        }
+
+        final rawFolio = data['folio']?.toString().trim() ?? '';
+        if (rawFolio.isEmpty) throw StateError('INVALID_REMOTE_ORDER_FOLIO');
+        var localFolio = rawFolio;
+        final folioRows = await tx.query(
+          'service_orders',
+          columns: ['id'],
+          where: 'folio=?',
+          whereArgs: [localFolio],
+          limit: 1,
+        );
+        if (localOrderId == null && folioRows.isNotEmpty) {
+          localFolio = '$rawFolio-\${remoteId.substring(0, remoteId.length < 6 ? remoteId.length : 6)}';
+        }
+        final orderValues = <String, Object?>{
+          'folio': localFolio,
+          'client_id': clientId,
+          'device_id': deviceId,
+          'status': data['status'] ?? 'RECIBIDO',
+          'failure_description': data['failure_description'] ?? '',
+          'diagnosis': data['diagnosis'] ?? '',
+          'technician': data['technician'] ?? '',
+          'received_at': data['received_at'] ??
+              DateTime.now().toUtc().toIso8601String(),
+          'estimated_delivery_at': data['estimated_delivery_at'],
+          'delivered_at': data['delivered_at'],
+          'labor': (data['labor'] as num?)?.toDouble() ?? 0,
+          'parts_total': (data['parts_total'] as num?)?.toDouble() ?? 0,
+          'discount': (data['discount'] as num?)?.toDouble() ?? 0,
+          'total': (data['total'] as num?)?.toDouble() ?? 0,
+          'paid': (data['paid'] as num?)?.toDouble() ?? 0,
+          'deposit': (data['deposit'] as num?)?.toDouble() ?? 0,
+          'refunded_total': (data['refunded_total'] as num?)?.toDouble() ?? 0,
+          'warranty_days': (data['warranty_days'] as num?)?.toInt() ?? 30,
+          'notes': data['notes'] ?? '',
+          'authorization_status': data['authorization_status'] ?? 'PENDING',
+          'authorized_at': data['authorized_at'],
+          'authorized_by': data['authorized_by'] ?? '',
+          'authorization_method': data['authorization_method'] ?? '',
+          'authorization_note': data['authorization_note'] ?? '',
+          'is_demo': 0,
+        };
+        int orderId;
+        if (localOrderId == null) {
+          orderId = await tx.insert('service_orders', orderValues);
+          await tx.insert('lectura_entity_map', {
+            'entity': 'service_order',
+            'local_id': orderId,
+            'remote_id': remoteId,
+            'last_sequence': sequence,
+          });
+        } else {
+          orderId = localOrderId;
+          await tx.update('service_orders', orderValues,
+              where: 'id=?', whereArgs: [orderId]);
+          await tx.update(
+            'lectura_entity_map',
+            {'last_sequence': sequence},
+            where: 'entity=? AND local_id=?',
+            whereArgs: ['service_order', orderId],
+          );
+        }
+
+        await tx.delete('payments', where: 'order_id=?', whereArgs: [orderId]);
+        await tx.delete('order_refunds', where: 'order_id=?', whereArgs: [orderId]);
+        await tx.delete('order_events', where: 'order_id=?', whereArgs: [orderId]);
+        await tx.delete('order_parts', where: 'order_id=?', whereArgs: [orderId]);
+        await tx.delete('warranties', where: 'order_id=?', whereArgs: [orderId]);
+        await tx.delete('cash_movements', where: 'related_order_id=?', whereArgs: [orderId]);
+        final rawEvents = data['events'];
+        if (rawEvents is List) {
+          for (final raw in rawEvents) {
+            if (raw is! Map) continue;
+            final event = Map<String, Object?>.from(
+              raw.map((key, value) => MapEntry(key.toString(), value)),
+            );
+            await tx.insert('order_events', {
+              ...event,
+              'order_id': orderId,
+              'actor': event['actor'] ?? 'Sucursal',
+            });
+          }
+        }
+        final rawPayments = data['payments'];
+        if (rawPayments is List) {
+          for (final raw in rawPayments) {
+            if (raw is! Map) continue;
+            final payment = Map<String, Object?>.from(
+              raw.map((key, value) => MapEntry(key.toString(), value)),
+            );
+            await tx.insert('payments', {
+              ...payment,
+              'order_id': orderId,
+            });
+            await tx.insert('cash_movements', {
+              'movement_type': 'IN',
+              'amount': (payment['amount'] as num?)?.toDouble() ?? 0,
+              'concept': 'Pago de reparación $localFolio',
+              'reference': payment['reference'] ?? payment['method'] ?? '',
+              'payment_method': payment['method'] ?? 'EFECTIVO',
+              'related_order_id': orderId,
+              'created_at': payment['created_at'] ??
+                  DateTime.now().toUtc().toIso8601String(),
+            });
+          }
+        }
+        final rawRefunds = data['refunds'];
+        if (rawRefunds is List) {
+          for (final raw in rawRefunds) {
+            if (raw is! Map) continue;
+            final refund = Map<String, Object?>.from(
+              raw.map((key, value) => MapEntry(key.toString(), value)),
+            );
+            await tx.insert('order_refunds', {
+              ...refund,
+              'order_id': orderId,
+            });
+            await tx.insert('cash_movements', {
+              'movement_type': 'OUT',
+              'amount': (refund['amount'] as num?)?.toDouble() ?? 0,
+              'concept': 'Reembolso de orden $localFolio',
+              'reference': refund['method'] ?? '',
+              'payment_method': refund['method'] ?? 'EFECTIVO',
+              'related_order_id': orderId,
+              'created_at': refund['created_at'] ??
+                  DateTime.now().toUtc().toIso8601String(),
+            });
+          }
+        }
+        final rawParts = data['parts'];
+        if (rawParts is List) {
+          for (final raw in rawParts) {
+            if (raw is! Map) continue;
+            final part = Map<String, Object?>.from(
+              raw.map((key, value) => MapEntry(key.toString(), value)),
+            );
+            final sku = part['sku']?.toString() ?? '';
+            final itemName = part['item_name']?.toString() ??
+                part['description']?.toString() ?? '';
+            final inventory = sku.isNotEmpty
+                ? await tx.query('inventory_items', where: 'sku=?',
+                    whereArgs: [sku], limit: 1)
+                : await tx.query('inventory_items', where: 'name=?',
+                    whereArgs: [itemName], limit: 1);
+            if (inventory.isEmpty) {
+              throw StateError('ORDER_PART_INVENTORY_ITEM_MISSING');
+            }
+            await tx.insert('order_parts', {
+              'order_id': orderId,
+              'item_id': inventory.first['id'],
+              'description': part['description'] ?? itemName,
+              'quantity': part['quantity'] ?? 0,
+              'unit_cost': part['unit_cost'] ?? 0,
+              'unit_price': part['unit_price'] ?? 0,
+              'line_total': part['line_total'] ?? 0,
+              'created_at': part['created_at'] ??
+                  DateTime.now().toUtc().toIso8601String(),
+            });
+          }
+        }
+        final warrantyRaw = data['warranty'];
+        if (warrantyRaw is Map) {
+          final warranty = Map<String, Object?>.from(
+            warrantyRaw.map((key, value) => MapEntry(key.toString(), value)),
+          );
+          await tx.insert('warranties', {
+            ...warranty,
+            'order_id': orderId,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       });
       return 'applied';
@@ -728,7 +1405,7 @@ class LecturaSyncService {
     )) ?? 0;
     final unsupported = Sqflite.firstIntValue(await db.rawQuery(
       "SELECT COUNT(*) FROM sync_outbox WHERE sync_state='LOCAL_ONLY' "
-      "AND entity NOT IN ('client','inventory_item','supplier')",
+      "AND entity NOT IN ('client','inventory_item','supplier','service_order','payment','order_part')",
     )) ?? 0;
     return {'unresolved': unresolved, 'unsupported': unsupported};
   }

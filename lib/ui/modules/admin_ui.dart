@@ -9,10 +9,16 @@ class UsersPage extends StatefulWidget {
 }
 
 class _UsersPageState extends State<UsersPage> {
-  late final AuthService _auth = AuthService(widget.store.db);
-  late Future<List<Map<String, Object?>>> _future = _auth.users();
+  late final AuthService _auth = AuthService(
+    widget.store.db,
+    enterpriseIdentity: widget.store.enterpriseIdentity,
+  );
+  late Future<List<Map<String, Object?>>> _future =
+      _canManageUsers ? _auth.users() : Future.value(const <Map<String, Object?>>[]);
 
   void _refresh() => setState(() => _future = _auth.users());
+
+  bool get _canManageUsers => _auth.canManageEnterpriseUsers;
 
   Future<void> _create() async {
     final saved = await showDialog<bool>(
@@ -119,11 +125,26 @@ class _UsersPageState extends State<UsersPage> {
   }
 
   @override
-  Widget build(BuildContext context) => PageFrame(child: Column(children: [
+  Widget build(BuildContext context) {
+    if (!_canManageUsers) {
+      return const PageFrame(child: Center(child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.admin_panel_settings_outlined, color: eShokPurple, size: 42),
+          SizedBox(height: 12),
+          Text('Usuarios de la empresa', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          SizedBox(height: 8),
+          Text('Las cuentas, PIN y permisos se administran desde el teléfono principal. Esta sucursal utiliza el mismo directorio compartido.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Color(0xFF81778D), height: 1.45)),
+        ]),
+      )));
+    }
+    return PageFrame(child: Column(children: [
     SectionHeading(
       'Usuarios y permisos',
-      subtitle: 'Cuentas locales protegidas por contraseña y rol',
-      trailing: FilledButton.tonalIcon(onPressed: _create, icon: const Icon(Icons.person_add_alt, size: 17), label: const Text('Nuevo')),
+      subtitle: 'Usuarios compartidos por toda la empresa',
+      trailing: _canManageUsers
+          ? FilledButton.tonalIcon(onPressed: _create, icon: const Icon(Icons.person_add_alt, size: 17), label: const Text('Nuevo'))
+          : const Text('Administración en el teléfono principal', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
     ),
     const SizedBox(height: 12),
     Expanded(child: FutureBuilder<List<Map<String, Object?>>>(
@@ -151,7 +172,7 @@ class _UsersPageState extends State<UsersPage> {
               Expanded(child: DropdownButton<String>(
                 isExpanded: true,
                 value: _str(user['role']),
-                items: const ['ADMIN','ENCARGADO','TECNICO','CAJA'].map((role) => DropdownMenuItem(value: role, child: Text(role))).toList(),
+                items: (user['role'] == 'ADMIN' ? const ['ADMIN'] : const ['ENCARGADO','TECNICO','CAJA']).map((role) => DropdownMenuItem(value: role, child: Text(role))).toList(),
                 onChanged: isCurrentUser ? null : (role) { if (role != null) _changeUser(user, role: role); },
               )),
               IconButton(tooltip: 'Restablecer contraseña', onPressed: isCurrentUser ? null : () => _resetPassword(user), icon: const Icon(Icons.password_outlined, color: eShokPurple)),
@@ -172,6 +193,7 @@ class _UsersPageState extends State<UsersPage> {
       },
     )),
   ]));
+  }
 }
 
 class UserDialog extends StatefulWidget {
@@ -226,7 +248,7 @@ class _UserDialogState extends State<UserDialog> {
       DropdownButtonFormField<String>(
         initialValue: role,
         decoration: const InputDecoration(labelText: 'Rol'),
-        items: const ['ADMIN','ENCARGADO','TECNICO','CAJA'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+        items: const ['ENCARGADO','TECNICO','CAJA'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
         onChanged: (v) => setState(() => role = v ?? role),
       ),
       const SizedBox(height: 8),

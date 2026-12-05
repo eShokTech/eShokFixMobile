@@ -4,6 +4,8 @@ import 'data/local_store.dart';
 import 'data/auth_service.dart';
 import 'data/multibranch_transfer_service.dart';
 import 'data/lectura_sync_service.dart';
+import 'data/enterprise_identity_service.dart';
+import 'data/multibranch_license_service.dart';
 import 'ui/app.dart';
 import 'ui/auth_ui.dart';
 import 'ui/theme.dart';
@@ -28,13 +30,27 @@ class EShokFixMobileApp extends StatelessWidget {
   }
 }
 
-class StoreGate extends StatelessWidget {
+class StoreGate extends StatefulWidget {
   const StoreGate({super.key});
+
+  @override
+  State<StoreGate> createState() => _StoreGateState();
+}
+
+class _StoreGateState extends State<StoreGate> {
+  late final Future<LocalStore> _storeFuture = _openStore();
+
+  Future<LocalStore> _openStore() async {
+    // Licensed installs must not be populated with the single-device demo shop.
+    // The license is restored before opening SQLite, so new branches start clean.
+    final license = await MultibranchLicenseService.shared.restore();
+    return LocalStore.open(seedDemo: license == null);
+  }
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<LocalStore>(
-      future: LocalStore.open(),
+      future: _storeFuture,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Scaffold(
@@ -76,10 +92,15 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
-  late final AuthService _auth;
+  late AuthService _auth;
   AuthUser? _user;
   bool _loading = true;
   bool _setupRequired = false;
+  bool _waitingForPrimaryAdmin = false;
+  bool _authReady = false;
+  bool _identityRefreshInProgress = false;
+  String? _identityMessage;
+  Timer? _identitySyncTimer;
   Object? _error;
   bool _isForeground = true;
 
@@ -87,25 +108,88 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _auth = AuthService(widget.store.db);
     _restore();
   }
 
   Future<void> _restore() async {
     try {
+      final license = await MultibranchLicenseService.shared.restore();
+      if (license != null) {
+        await widget.store.removeDemoDataForEnterprise();
+      }
+      final identity = license != null && license.syncAuthorized
+          ? EnterpriseIdentityService(db: widget.store.db, license: license)
+          : null;
+      widget.store.setEnterpriseIdentityService(identity);
+      _auth = AuthService(
+        widget.store.db,
+        enterpriseIdentity: identity,
+      );
+      _authReady = true;
+
+      final identityState = await _auth.prepareEnterpriseIdentity();
       final user = await _auth.restoreSession();
       final setup = user == null ? await _auth.needsInitialSetup() : false;
       if (mounted) {
         setState(() {
-        _user = user;
-        widget.store.setAuthenticatedUser(user);
-        _setupRequired = setup;
-        _loading = false;
-      });
+          _user = user;
+          widget.store.setAuthenticatedUser(user);
+          _setupRequired = setup;
+          _waitingForPrimaryAdmin =
+              user == null && identityState?.waitingForPrimaryAdmin == true;
+          _identityMessage = identityState?.message;
+          _loading = false;
+        });
       }
-      if (user != null) unawaited(_syncLecturaBestEffort());
+      _startIdentitySyncMonitor();
+      if (user != null) {
+        LecturaSyncService.shared.startLiveSync(widget.store);
+        unawaited(_syncLecturaBestEffort());
+      }
     } catch (error) {
       if (mounted) setState(() { _error = error; _loading = false; });
+    }
+  }
+
+  void _startIdentitySyncMonitor() {
+    _identitySyncTimer?.cancel();
+    _identitySyncTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) {
+        if (_isForeground && _authReady) {
+          unawaited(_refreshIdentityAndSession());
+        }
+      },
+    );
+  }
+
+  Future<void> _refreshIdentityAndSession() async {
+    if (!_authReady || !_isForeground || _identityRefreshInProgress) return;
+    _identityRefreshInProgress = true;
+    try {
+      final identityState = await _auth.prepareEnterpriseIdentity();
+      final user = await _auth.restoreSession();
+      final setup = user == null ? await _auth.needsInitialSetup() : false;
+      if (!mounted) return;
+      widget.store.setAuthenticatedUser(user);
+      setState(() {
+        _user = user;
+        _setupRequired = setup;
+        _waitingForPrimaryAdmin =
+            user == null && identityState?.waitingForPrimaryAdmin == true;
+        _identityMessage = identityState?.message;
+      });
+      if (user != null) {
+        LecturaSyncService.shared.startLiveSync(widget.store);
+        unawaited(_syncLecturaBestEffort());
+      } else {
+        unawaited(LecturaSyncService.shared.stopLiveSync());
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _identityMessage = error.toString());
+    } finally {
+      _identityRefreshInProgress = false;
     }
   }
 
@@ -114,6 +198,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
+    if (state == AppLifecycleState.paused) {
+      unawaited(LecturaSyncService.shared.stopLiveSync());
+    }
     if (state == AppLifecycleState.paused && _user != null &&
         !_backgroundLogoutInProgress &&
         !MultibranchTransferService.shared.keepAliveRequired) {
@@ -121,11 +208,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       _logout().whenComplete(() => _backgroundLogoutInProgress = false);
       return;
     }
-    if (_isForeground && _user != null) {
-      if (MultibranchTransferService.shared.keepAliveRequired) {
-        _refreshSessionDuringTransfer();
-      } else {
-        _validateSessionOnResume();
+    if (_isForeground && _authReady) {
+      unawaited(_refreshIdentityAndSession());
+      if (_user != null) {
+        LecturaSyncService.shared.startLiveSync(widget.store);
+        unawaited(_syncLecturaBestEffort());
       }
     }
   }
@@ -152,41 +239,23 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _refreshSessionDuringTransfer() async {
-    try {
-      await _auth.touchSessionDuringActiveTransfer();
-      widget.store.setAuthenticatedUser(_user);
-      unawaited(_syncLecturaBestEffort());
-    } catch (_) {
-      if (!mounted) return;
-      widget.store.setAuthenticatedUser(null);
-      setState(() => _user = null);
-    }
-  }
-
-  Future<void> _validateSessionOnResume() async {
-    try {
-      final user = await _auth.restoreSession();
-      if (!mounted) return;
-      widget.store.setAuthenticatedUser(user);
-      setState(() => _user = user);
-      if (user != null) unawaited(_syncLecturaBestEffort());
-    } catch (_) {
-      if (!mounted) return;
-      widget.store.setAuthenticatedUser(null);
-      setState(() => _user = null);
-    }
-  }
-
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _identitySyncTimer?.cancel();
+    unawaited(LecturaSyncService.shared.stopLiveSync());
+    if (_authReady) unawaited(_auth.close());
     super.dispose();
   }
 
   void _authenticated(AuthUser user) {
     widget.store.setAuthenticatedUser(user);
-    setState(() => _user = user);
+    setState(() {
+      _user = user;
+      _waitingForPrimaryAdmin = false;
+      _setupRequired = false;
+    });
+    LecturaSyncService.shared.startLiveSync(widget.store);
     unawaited(_syncLecturaBestEffort());
   }
 
@@ -199,6 +268,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 
   Future<void> _logout() async {
+    await LecturaSyncService.shared.stopLiveSync();
     await _auth.logout();
     widget.store.setAuthenticatedUser(null);
     if (mounted) setState(() => _user = null);
@@ -223,6 +293,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
           authUser: _user!,
           onLogout: _logout,
         ),
+      );
+    }
+    if (_waitingForPrimaryAdmin) {
+      return WaitingForPrimaryAdminPage(
+        message: _identityMessage,
+        onRetry: _refreshIdentityAndSession,
       );
     }
     if (_setupRequired) {

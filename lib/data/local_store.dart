@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'auth_service.dart';
 import 'dart:io';
 import 'database_backup_service.dart';
+import 'enterprise_identity_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../domain/workflow.dart';
@@ -237,6 +239,16 @@ class LocalStore {
   final Database db;
   AuthUser? _authenticatedUser;
   DateTime? _lastActivityAt;
+  EnterpriseIdentityService? _enterpriseIdentity;
+  final ValueNotifier<int> dataRevision = ValueNotifier<int>(0);
+
+  void notifyDataChanged() => dataRevision.value++;
+
+  EnterpriseIdentityService? get enterpriseIdentity => _enterpriseIdentity;
+
+  void setEnterpriseIdentityService(EnterpriseIdentityService? service) {
+    _enterpriseIdentity = service;
+  }
   AuthUser? get authenticatedUser => _authenticatedUser;
 
   void setAuthenticatedUser(AuthUser? user) {
@@ -270,12 +282,13 @@ class LocalStore {
 
   static Future<LocalStore> open({
     String databaseName = 'eshokfix_mobile_v1.db',
+    bool seedDemo = true,
   }) async {
     if (_instance != null) return _instance!;
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 14,
+      version: 15,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -355,6 +368,7 @@ class LocalStore {
           id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL,
           display_name TEXT NOT NULL, role TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
           password_salt TEXT DEFAULT '', password_hash TEXT DEFAULT '',
+          enterprise_user_id TEXT, enterprise_deleted INTEGER NOT NULL DEFAULT 0,
           failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until TEXT,
           last_login_at TEXT, created_at TEXT NOT NULL)''');
         batch.execute('''CREATE TABLE auth_sessions(
@@ -363,6 +377,7 @@ class LocalStore {
           last_seen_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT,
           FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE)''');
         batch.execute('CREATE INDEX idx_auth_sessions_user ON auth_sessions(user_id, revoked_at)');
+        batch.execute('CREATE UNIQUE INDEX idx_users_enterprise_id ON users(enterprise_user_id) WHERE enterprise_user_id IS NOT NULL');
         batch.execute('''CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)''');
         batch.execute('''CREATE TABLE audit_log(
           id INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, entity_id INTEGER,
@@ -462,10 +477,15 @@ class LocalStore {
         if (oldVersion < 14) {
           await _createLecturaTables(db);
         }
+        if (oldVersion < 15) {
+          await db.execute('ALTER TABLE users ADD COLUMN enterprise_user_id TEXT');
+          await db.execute('ALTER TABLE users ADD COLUMN enterprise_deleted INTEGER NOT NULL DEFAULT 0');
+          await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_enterprise_id ON users(enterprise_user_id) WHERE enterprise_user_id IS NOT NULL');
+        }
       },
     );
     _instance = LocalStore._(database);
-    await _instance!._seedIfEmpty();
+    await _instance!._seedIfEmpty(seedDemo: seedDemo);
     return _instance!;
   }
 
@@ -495,6 +515,7 @@ class LocalStore {
   }
 
   Future<void> close() async {
+    dataRevision.dispose();
     await db.close();
     if (identical(_instance, this)) _instance = null;
   }
@@ -701,39 +722,152 @@ class LocalStore {
   String _now() => DateTime.now().toIso8601String();
   String _moneyFolio(String prefix, int id) => '$prefix-${DateTime.now().year.toString().substring(2)}${DateTime.now().month.toString().padLeft(2, '0')}-${id.toString().padLeft(4, '0')}';
 
-  Future<void> _seedIfEmpty() async {
-    final count = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients')) ?? 0;
-    if (count > 0) return;
+  Future<void> _seedIfEmpty({bool seedDemo = true}) async {
+    // Enterprise branches intentionally start without demo clients or users.
+    // Their settings table can therefore remain client-empty across launches.
+    // Use a durable bootstrap marker and ignore existing default keys so every
+    // app restart is safe and never attempts to insert shop_name twice.
+    final initialized = Sqflite.firstIntValue(await db.rawQuery(
+          "SELECT COUNT(*) FROM settings WHERE key='local_store_bootstrap_complete'",
+        )) ??
+        0;
+    if (initialized > 0) return;
+
+    final settingsCount =
+        Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM settings')) ??
+            0;
+    final clientCount =
+        Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients')) ??
+            0;
+    final userCount =
+        Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM users')) ??
+            0;
+    final shouldSeedDemo =
+        seedDemo && settingsCount == 0 && clientCount == 0 && userCount == 0;
+
     await db.transaction((tx) async {
       final now = _now();
-      await tx.insert('settings', {'key': 'shop_name', 'value': 'Computech · eShokFix'});
-      await tx.insert('settings', {'key': 'currency', 'value': 'MXN'});
-      await tx.insert('settings', {'key': 'default_warranty_days', 'value': '30'});
-      await tx.insert('settings', {'key': 'demo_mode', 'value': '1'});
-      await tx.insert('users', {'username': 'admin', 'display_name': 'Administrador', 'role': 'ADMIN', 'active': 1, 'created_at': now});
-      final clientId = await tx.insert('clients', {
-        'name': 'Cliente de demostración', 'phone': '8990000000',
-        'whatsapp': '8990000000', 'email': 'demo@eshokfix.local',
-        'address': 'Registro de prueba', 'notes': 'Datos ficticios para explorar la aplicación.',
-        'created_at': now, 'updated_at': now, 'is_demo': 1,
-      });
-      final deviceId = await tx.insert('devices', {
-        'client_id': clientId, 'brand': 'Samsung', 'model': 'Galaxy A26 5G',
-        'color': 'Negro', 'imei': '', 'serial': '', 'accessories': 'Equipo solamente',
-        'condition_note': 'Pantalla con marcas de uso', 'notes': 'Dispositivo demo', 'created_at': now,
-      });
-      final orderId = await tx.insert('service_orders', {
-        'folio': 'EF-DEMO-001', 'client_id': clientId, 'device_id': deviceId,
-        'status': 'DIAGNOSTICO', 'failure_description': 'No carga correctamente',
-        'diagnosis': 'Revisar centro de carga y consumo.', 'technician': 'Técnico demo',
-        'received_at': now, 'estimated_delivery_at': DateTime.now().add(const Duration(days: 2)).toIso8601String(),
-        'labor': 350, 'parts_total': 0, 'discount': 0, 'total': 350, 'paid': 100,
-        'deposit': 100, 'warranty_days': 30, 'notes': 'Orden de demostración. No representa un cliente real.', 'is_demo': 1,
-      });
-      await tx.insert('order_events', {'order_id': orderId, 'from_status': null, 'to_status': 'RECIBIDO', 'description': 'Equipo recibido (demo)', 'created_at': now});
-      await tx.insert('order_events', {'order_id': orderId, 'from_status': 'RECIBIDO', 'to_status': 'DIAGNOSTICO', 'description': 'Diagnóstico iniciado (demo)', 'created_at': now});
-      await tx.insert('inventory_items', {'sku': 'DEMO-USB-C', 'name': 'Centro de carga USB-C (demo)', 'category': 'Refacciones', 'stock': 3, 'min_stock': 2, 'cost': 90, 'price': 180, 'location': 'A-01', 'updated_at': now, 'is_demo': 1});
-      await tx.insert('inventory_items', {'sku': 'DEMO-CABLE', 'name': 'Cable USB-C (demo)', 'category': 'Accesorios', 'stock': 8, 'min_stock': 3, 'cost': 35, 'price': 90, 'location': 'B-02', 'updated_at': now, 'is_demo': 1});
+      await tx.insert(
+        'settings',
+        {'key': 'shop_name', 'value': 'Computech · eShokFix'},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await tx.insert(
+        'settings',
+        {'key': 'currency', 'value': 'MXN'},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await tx.insert(
+        'settings',
+        {'key': 'default_warranty_days', 'value': '30'},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await tx.insert(
+        'settings',
+        {'key': 'demo_mode', 'value': seedDemo ? '1' : '0'},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+
+      // Only a genuinely empty, first-run local database receives demo rows.
+      // Existing enterprise branches and restored databases remain untouched.
+      if (shouldSeedDemo) {
+        await tx.insert('users', {
+          'username': 'admin',
+          'display_name': 'Administrador',
+          'role': 'ADMIN',
+          'active': 1,
+          'created_at': now,
+        });
+        final clientId = await tx.insert('clients', {
+          'name': 'Cliente de demostración',
+          'phone': '8990000000',
+          'whatsapp': '8990000000',
+          'email': 'demo@eshokfix.local',
+          'address': 'Registro de prueba',
+          'notes': 'Datos ficticios para explorar la aplicación.',
+          'created_at': now,
+          'updated_at': now,
+          'is_demo': 1,
+        });
+        final deviceId = await tx.insert('devices', {
+          'client_id': clientId,
+          'brand': 'Samsung',
+          'model': 'Galaxy A26 5G',
+          'color': 'Negro',
+          'imei': '',
+          'serial': '',
+          'accessories': 'Equipo solamente',
+          'condition_note': 'Pantalla con marcas de uso',
+          'notes': 'Dispositivo demo',
+          'created_at': now,
+        });
+        final orderId = await tx.insert('service_orders', {
+          'folio': 'EF-DEMO-001',
+          'client_id': clientId,
+          'device_id': deviceId,
+          'status': 'DIAGNOSTICO',
+          'failure_description': 'No carga correctamente',
+          'diagnosis': 'Revisar centro de carga y consumo.',
+          'technician': 'Técnico demo',
+          'received_at': now,
+          'estimated_delivery_at':
+              DateTime.now().add(const Duration(days: 2)).toIso8601String(),
+          'labor': 350,
+          'parts_total': 0,
+          'discount': 0,
+          'total': 350,
+          'paid': 100,
+          'deposit': 100,
+          'warranty_days': 30,
+          'notes':
+              'Orden de demostración. No representa un cliente real.',
+          'is_demo': 1,
+        });
+        await tx.insert('order_events', {
+          'order_id': orderId,
+          'from_status': null,
+          'to_status': 'RECIBIDO',
+          'description': 'Equipo recibido (demo)',
+          'created_at': now,
+        });
+        await tx.insert('order_events', {
+          'order_id': orderId,
+          'from_status': 'RECIBIDO',
+          'to_status': 'DIAGNOSTICO',
+          'description': 'Diagnóstico iniciado (demo)',
+          'created_at': now,
+        });
+        await tx.insert('inventory_items', {
+          'sku': 'DEMO-USB-C',
+          'name': 'Centro de carga USB-C (demo)',
+          'category': 'Refacciones',
+          'stock': 3,
+          'min_stock': 2,
+          'cost': 90,
+          'price': 180,
+          'location': 'A-01',
+          'updated_at': now,
+          'is_demo': 1,
+        });
+        await tx.insert('inventory_items', {
+          'sku': 'DEMO-CABLE',
+          'name': 'Cable USB-C (demo)',
+          'category': 'Accesorios',
+          'stock': 8,
+          'min_stock': 3,
+          'cost': 35,
+          'price': 90,
+          'location': 'B-02',
+          'updated_at': now,
+          'is_demo': 1,
+        });
+      }
+
+      await tx.insert(
+        'settings',
+        {'key': 'local_store_bootstrap_complete', 'value': '1'},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
     });
   }
 
