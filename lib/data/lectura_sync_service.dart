@@ -407,12 +407,13 @@ class LecturaSyncService {
           : await _ensureMapping(db, syncEntity, localId);
     }
 
-    if (action == 'delete' && mapping == null) {
+    final resolvedMapping = mapping;
+    if (action == 'delete' && resolvedMapping == null) {
       await db.update('sync_outbox', {'sync_state': 'SYNCED'},
           where: 'id=?', whereArgs: [outboxId]);
       return 'skipped';
     }
-    if (mapping == null) {
+    if (resolvedMapping == null) {
       await db.update('sync_outbox', {'sync_state': 'OBSOLETE'},
           where: 'id=?', whereArgs: [outboxId]);
       return 'skipped';
@@ -421,13 +422,13 @@ class LecturaSyncService {
     final operationMetadata = await _ensureOutboxMetadata(
       db,
       outboxId,
-      (mapping['last_sequence'] as num?)?.toInt() ?? 0,
+      (resolvedMapping['last_sequence'] as num?)?.toInt() ?? 0,
     );
 
     final response = await client.pushOperation({
       'operation_id': operationMetadata['operation_id'],
       'entity_type': _entityType(syncEntity),
-      'entity_id': mapping['remote_id'],
+      'entity_id': resolvedMapping['remote_id'],
       'action': action,
       'base_sequence': operationMetadata['base_sequence'],
       'payload': payload ?? <String, Object?>{},
@@ -444,7 +445,7 @@ class LecturaSyncService {
         await tx.insert('lectura_inbox', {
           'sequence': sequence,
           'entity_type': _entityType(syncEntity),
-          'entity_id': mapping['remote_id'],
+          'entity_id': resolvedMapping['remote_id'],
           'operation_id': operationMetadata['operation_id'],
           'action': action,
           'payload_json': jsonEncode(payload ?? const {}),
