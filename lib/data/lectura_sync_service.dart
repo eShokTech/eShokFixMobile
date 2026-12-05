@@ -383,12 +383,30 @@ class LecturaSyncService {
       return 'skipped';
     }
 
-    final mapping = action == 'delete'
-        ? await _findMapping(db, syncEntity, localId)
-        : await _ensureMapping(db, syncEntity, localId);
+    var mappingEntity = syncEntity;
+    var mappingLocalId = localId;
+    Map<String, Object?>? mapping;
+    if (syncEntity == 'inventory_movement') {
+      // All movements for a product share one Lectura entity identity. This
+      // makes concurrent branch stock deltas contend on the same base sequence.
+      final productLocalId =
+          (payload?['item_local_id'] as num?)?.toInt();
+      if (productLocalId == null) {
+        throw StateError('INVENTORY_MOVEMENT_PRODUCT_ID_MISSING');
+      }
+      mappingEntity = 'inventory_item';
+      mappingLocalId = productLocalId;
+      mapping = await _findMapping(db, mappingEntity, mappingLocalId);
+      if (mapping == null) {
+        throw StateError('INVENTORY_PRODUCT_NOT_YET_PUBLISHED');
+      }
+    } else {
+      mapping = action == 'delete'
+          ? await _findMapping(db, syncEntity, localId)
+          : await _ensureMapping(db, syncEntity, localId);
+    }
 
     if (action == 'delete' && mapping == null) {
-      // This record never reached the server, so there is nothing to delete remotely.
       await db.update('sync_outbox', {'sync_state': 'SYNCED'},
           where: 'id=?', whereArgs: [outboxId]);
       return 'skipped';
@@ -448,7 +466,7 @@ class LecturaSyncService {
         'lectura_entity_map',
         {'last_sequence': sequence},
         where: 'entity=? AND local_id=?',
-        whereArgs: [syncEntity, localId],
+        whereArgs: [mappingEntity, mappingLocalId],
       );
       await tx.update(
         'lectura_outbox_state',
@@ -851,9 +869,17 @@ class LecturaSyncService {
       WHERE m.id=? LIMIT 1
     ''', [movementId]);
     if (rows.isEmpty) return null;
-    final value = Map<String, Object?>.from(rows.first)..remove('id');
+    final movement = rows.first;
+    final productLocalId = (movement['item_id'] as num).toInt();
+    final productMapping = await _findMapping(db, 'inventory_item', productLocalId);
+    if (productMapping == null) {
+      throw StateError('INVENTORY_PRODUCT_NOT_YET_PUBLISHED');
+    }
+    final value = Map<String, Object?>.from(movement)..remove('id');
     value.remove('item_id');
     value.remove('related_order_id');
+    value['item_local_id'] = productLocalId;
+    value['product_remote_id'] = productMapping['remote_id'];
     return value;
   }
 
