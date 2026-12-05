@@ -254,7 +254,7 @@ jobs:
           retention-days: 14
 
       - name: Publish in-app update
-        if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync'))
+        if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/eshokfix-enterprise-identity'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mobile-${{ github.run_number }}
