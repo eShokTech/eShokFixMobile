@@ -50,6 +50,13 @@ void main() {
     expect(await store.db.query('clients'), isEmpty);
     expect(await store.db.query('users'), isEmpty);
 
+    // Simulate the existing branch database created by the previous release:
+    // settings already exist, but the new bootstrap marker does not.
+    await store.db.delete(
+      'settings',
+      where: 'key=?',
+      whereArgs: ['local_store_bootstrap_complete'],
+    );
     await store.close();
     store = await LocalStore.open(
       databaseName: databaseName,
