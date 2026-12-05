@@ -14,6 +14,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   late LocalStore store;
   late String databasePath;
+  const databaseName = 'eshokfix_mobile_lectura_sync_test.db';
   late HttpServer server;
   late StreamSubscription<HttpRequest> subscription;
   late List<Map<String, Object?>> pushedOperations;
@@ -28,9 +29,9 @@ void main() {
   });
 
   setUp(() async {
-    databasePath = p.join(await getDatabasesPath(), 'eshokfix_mobile_v1.db');
+    databasePath = p.join(await getDatabasesPath(), databaseName);
     await deleteDatabase(databasePath);
-    store = await LocalStore.open();
+    store = await LocalStore.open(databaseName: databaseName);
     store.setAuthenticatedUser(const AuthUser(
       id: 1,
       username: 'test-admin',
