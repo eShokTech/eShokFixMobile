@@ -17,6 +17,7 @@ bool isAppManagerRevocationSignal({
   if (statusCode == 401 || statusCode == 403) return true;
   final normalized = '${code ?? ''} ${message ?? ''}'.toUpperCase();
   return normalized.contains('REVOK') ||
+      normalized.contains('REVOC') ||
       normalized.contains('CADUC') ||
       normalized.contains('EXPIRED') ||
       normalized.contains('DEVICE_DISABLED') ||
