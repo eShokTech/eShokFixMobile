@@ -653,7 +653,7 @@ class _LicenseGateState extends State<LicenseGate>
       setState(() => _updateStatus =
           'Descarga completa. Abriendo el instalador de Android…');
       await _updateService.install(apk);
-    } on PlatformException catch (error) {
+    } on PlatformException {
       if (mounted) {
         setState(() => _updateStatus =
             'No fue posible iniciar la instalación. Inténtalo nuevamente.');
@@ -666,93 +666,6 @@ class _LicenseGateState extends State<LicenseGate>
     } finally {
       if (mounted) setState(() => _updateBusy = false);
     }
-  }
-
-  Widget _updateCard() {
-    final release = _updateRelease;
-    final available = release != null;
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: eShokBorder),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(17),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.system_update_alt, color: eShokPurple, size: 22),
-                SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    'Actualizar eShokFix',
-                    style: TextStyle(
-                      color: eShokInk,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 7),
-            const Text(
-              'La actualización se consulta directamente en GitHub y no requiere activar la licencia ni conectar App Manager.',
-              style: TextStyle(
-                fontSize: 11,
-                height: 1.4,
-                color: Color(0xFF82788E),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(_updateStatus, style: const TextStyle(fontSize: 11, height: 1.4)),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _updateBusy
-                  ? null
-                  : available
-                      ? _installUpdate
-                      : _checkForUpdate,
-              icon: _updateBusy
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(available ? Icons.download : Icons.refresh),
-              label: Text(
-                _updateBusy
-                    ? 'Procesando…'
-                    : available
-                        ? 'Descargar e instalar ${release.version}'
-                        : 'Buscar actualización',
-              ),
-            ),
-            if (available) ...[
-              const SizedBox(height: 7),
-              OutlinedButton.icon(
-                onPressed: _updateBusy ? null : _checkForUpdate,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Buscar de nuevo'),
-              ),
-            ],
-            const SizedBox(height: 6),
-            const Text(
-              'Android solicitará confirmar la instalación. Los datos locales se conservan al actualizar con el mismo paquete y certificado.',
-              style: TextStyle(
-                fontSize: 10,
-                color: Color(0xFF82788E),
-                height: 1.35,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -941,8 +854,8 @@ class _LicenseGateState extends State<LicenseGate>
               style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .45, color: Color(0xFF96544C)),
             ),
           ),
-          const SizedBox(width: 8),
-          const Expanded(
+          SizedBox(width: 8),
+          Expanded(
             child: Text(
               'Solicita una nueva licencia a soporte.',
               textAlign: TextAlign.end,
