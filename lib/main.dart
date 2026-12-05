@@ -207,34 +207,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _refreshSessionDuringTransfer() async {
-    try {
-      await _auth.touchSessionDuringActiveTransfer();
-      widget.store.setAuthenticatedUser(_user);
-      unawaited(_syncLecturaBestEffort());
-      unawaited(_refreshIdentityAndSession());
-    } catch (_) {
-      if (!mounted) return;
-      widget.store.setAuthenticatedUser(null);
-      setState(() => _user = null);
-    }
-  }
-
-  Future<void> _validateSessionOnResume() async {
-    try {
-      final user = await _auth.restoreSession();
-      if (!mounted) return;
-      widget.store.setAuthenticatedUser(user);
-      setState(() => _user = user);
-      if (user != null) unawaited(_syncLecturaBestEffort());
-      unawaited(_refreshIdentityAndSession());
-    } catch (_) {
-      if (!mounted) return;
-      widget.store.setAuthenticatedUser(null);
-      setState(() => _user = null);
-    }
-  }
-
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);

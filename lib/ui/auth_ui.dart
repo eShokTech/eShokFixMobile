@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -370,4 +372,75 @@ class _ErrorText extends StatelessWidget {
     decoration: BoxDecoration(color: const Color(0xFFFFEEEE), borderRadius: BorderRadius.circular(10)),
     child: Text(message, style: const TextStyle(color: Color(0xFFAA3944), fontSize: 12)),
   );
+}
+
+
+class WaitingForPrimaryAdminPage extends StatefulWidget {
+  const WaitingForPrimaryAdminPage({
+    super.key,
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String? message;
+  final Future<void> Function() onRetry;
+
+  @override
+  State<WaitingForPrimaryAdminPage> createState() =>
+      _WaitingForPrimaryAdminPageState();
+}
+
+class _WaitingForPrimaryAdminPageState
+    extends State<WaitingForPrimaryAdminPage> {
+  bool _busy = false;
+
+  Future<void> _retry() async {
+    setState(() => _busy = true);
+    try {
+      await widget.onRetry();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _AuthScaffold(
+        title: 'Sucursal autorizada',
+        subtitle:
+            'Este dispositivo utilizará los usuarios de la empresa. No necesitas crear otra cuenta administradora.',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Icon(Icons.sync_rounded, size: 42, color: eShokPurple),
+            const SizedBox(height: 12),
+            const Text(
+              'Esperando la configuración del teléfono principal',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              widget.message ??
+                  'Cuando el administrador principal cree la cuenta de la empresa, aparecerá aquí automáticamente.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFF81778D),
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: _busy ? null : _retry,
+              child: _busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Volver a intentar'),
+            ),
+          ],
+        ),
+      );
 }

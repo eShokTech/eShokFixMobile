@@ -129,7 +129,7 @@ class _UsersPageState extends State<UsersPage> {
     if (!_canManageUsers) {
       return PageFrame(child: Center(child: const Padding(
         padding: EdgeInsets.all(24),
-        child: const Column(mainAxisSize: MainAxisSize.min, children: [
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.admin_panel_settings_outlined, color: eShokPurple, size: 42),
           SizedBox(height: 12),
           Text('Usuarios de la empresa', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
