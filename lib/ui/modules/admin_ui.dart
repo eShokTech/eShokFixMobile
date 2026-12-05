@@ -127,7 +127,7 @@ class _UsersPageState extends State<UsersPage> {
   @override
   Widget build(BuildContext context) {
     if (!_canManageUsers) {
-      return PageFrame(child: Center(child: const Padding(
+      return PageFrame(child: const Center(child: Padding(
         padding: EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.admin_panel_settings_outlined, color: eShokPurple, size: 42),
