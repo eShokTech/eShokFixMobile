@@ -346,7 +346,7 @@ class LecturaSyncService {
     'purchase' => 'purchases.order',
     'cash_movement' => 'cash.movement',
     'cash_cut' => 'cash.cut',
-    'inventory_movement' => 'inventory.movement',
+    'inventory_movement' => 'catalog.stock',
     'evidence' => 'service.evidence',
     _ => 'catalog.product',
   };
@@ -1111,6 +1111,7 @@ class LecturaSyncService {
       'sales.ticket',
       'purchases.order',
       'inventory.movement',
+      'catalog.stock',
       'cash.movement',
       'cash.cut',
       'service.evidence',
@@ -1794,7 +1795,7 @@ class LecturaSyncService {
     final entity = switch (entityType) {
       'sales.ticket' => 'sale',
       'purchases.order' => 'purchase',
-      'inventory.movement' => 'inventory_movement',
+      'inventory.movement' || 'catalog.stock' => 'inventory_movement',
       'cash.movement' => 'cash_movement',
       'cash.cut' => 'cash_cut',
       'service.evidence' => 'evidence',
