@@ -268,11 +268,13 @@ class LocalStore {
 
   static LocalStore? _instance;
 
-  static Future<LocalStore> open() async {
+  static Future<LocalStore> open({
+    String databaseName = 'eshokfix_mobile_v1.db',
+  }) async {
     if (_instance != null) return _instance!;
     final root = await getDatabasesPath();
     final database = await openDatabase(
-      p.join(root, 'eshokfix_mobile_v1.db'),
+      p.join(root, databaseName),
       version: 14,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
