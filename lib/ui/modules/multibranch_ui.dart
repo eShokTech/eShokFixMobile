@@ -31,6 +31,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
   LecturaSyncResult? _lecturaResult;
   String? _lecturaError;
   DateTime? _lecturaCompletedAt;
+  List<Map<String, Object?>> _lecturaPendingInbox = const [];
 
   bool get _isAdmin => widget.currentUser.role.toUpperCase() == 'ADMIN';
 
@@ -72,11 +73,26 @@ class _MultibranchPageState extends State<MultibranchPage> {
       _error = _transfer.sessionError;
       _licenseState = licenseState;
     });
+    await _refreshLecturaInbox();
     if (licenseState?.syncAuthorized == true) {
       unawaited(_runLecturaSync(silent: true));
     }
     if (_transfer.hasIncomingSession && _received == null) {
       unawaited(_watchIncomingTransfer());
+    }
+  }
+
+  Future<void> _refreshLecturaInbox() async {
+    try {
+      final rows = await widget.store.db.query(
+        'lectura_inbox',
+        where: 'resolved_at IS NULL',
+        orderBy: 'sequence DESC',
+        limit: 8,
+      );
+      if (mounted) setState(() => _lecturaPendingInbox = rows);
+    } catch (_) {
+      // Sync status must never block the workshop.
     }
   }
 
@@ -96,6 +112,8 @@ class _MultibranchPageState extends State<MultibranchPage> {
     }
     try {
       final result = await LecturaSyncService.shared.syncNow(widget.store);
+      if (!mounted) return;
+      await _refreshLecturaInbox();
       if (!mounted) return;
       setState(() {
         _lecturaResult = result;
@@ -183,9 +201,45 @@ class _MultibranchPageState extends State<MultibranchPage> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Adaptadores activos en esta entrega: clientes, proveedores e inventario. Órdenes, ventas, compras y caja permanecen locales hasta integrar sus relaciones y resolución segura de conflictos. Los conflictos recibidos no se aplican automáticamente.',
+            'Lectura comparte clientes, proveedores, catálogo, órdenes, ventas, compras, pagos, devoluciones, movimientos de inventario, caja y cortes. Los cambios pendientes se conservan sin sobrescribir operaciones locales; las evidencias incluyen metadatos, mientras el archivo adjunto requiere transferencia propia.',
             style: TextStyle(fontSize: 10, color: Color(0xFF8A8095), height: 1.4),
           ),
+          if (_lecturaPendingInbox.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF5E8),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE7CDA8)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Operaciones que requieren revisión',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF80531D)),
+                  ),
+                  const SizedBox(height: 5),
+                  ..._lecturaPendingInbox.take(5).map((row) => Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(
+                      '${row['entity_type']} · #${row['sequence']} · ${row['reason']}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 10, color: Color(0xFF80531D), height: 1.3),
+                    ),
+                  )),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${_lecturaPendingInbox.length} operación(es) pendientes de revisión local.',
+                    style: const TextStyle(fontSize: 10, color: Color(0xFF80531D), fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
