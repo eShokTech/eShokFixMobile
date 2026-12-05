@@ -11,11 +11,22 @@ class _ClientsPageState extends State<ClientsPage> {
   late Future<List<Map<String, Object?>>> _future;
   int? _selectedClientId;
   @override
-  void initState() { super.initState(); _refresh(); }
+  void initState() {
+    super.initState();
+    _refresh();
+    widget.store.dataRevision.addListener(_onStoreDataChanged);
+  }
+  void _onStoreDataChanged() {
+    if (mounted) setState(_refresh);
+  }
   void _refresh() => _future = widget.store.clients(query: _query.text);
   bool _can(String permission) => AuthService.can(widget.store.authenticatedUser?.role ?? '', permission);
   @override
-  void dispose() { _query.dispose(); super.dispose(); }
+  void dispose() {
+    widget.store.dataRevision.removeListener(_onStoreDataChanged);
+    _query.dispose();
+    super.dispose();
+  }
   Future<void> _edit([Map<String, Object?>? item]) async {
     final result = await Navigator.push<int>(
       context,
@@ -191,12 +202,23 @@ class _InventoryPageState extends State<InventoryPage> {
   late Future<List<Map<String, Object?>>> _future;
   int? _selectedItemId;
   @override
-  void initState() { super.initState(); _refresh(); }
+  void initState() {
+    super.initState();
+    _refresh();
+    widget.store.dataRevision.addListener(_onStoreDataChanged);
+  }
+  void _onStoreDataChanged() {
+    if (mounted) setState(_refresh);
+  }
   void _refresh() => _future = widget.store.inventory(query: _query.text);
   bool _canManage() => AuthService.can(widget.store.authenticatedUser?.role ?? '', 'inventory.manage');
   bool _canViewCost() => AuthService.can(widget.store.authenticatedUser?.role ?? '', 'inventory.cost.view');
   @override
-  void dispose() { _query.dispose(); super.dispose(); }
+  void dispose() {
+    widget.store.dataRevision.removeListener(_onStoreDataChanged);
+    _query.dispose();
+    super.dispose();
+  }
   Future<void> _edit([Map<String, Object?>? item]) async { final r = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => InventoryFormDialog(store: widget.store, item: item))); if (r == true && mounted) setState(_refresh); }
   Future<void> _adjust(Map<String, Object?> item) async { final r = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => StockDialog(store: widget.store, item: item))); if (r == true && mounted) setState(_refresh); }
   Future<void> _history(Map<String, Object?> item) async {

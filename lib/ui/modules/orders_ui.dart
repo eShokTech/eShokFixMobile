@@ -11,11 +11,22 @@ class _OrdersPageState extends State<OrdersPage> {
   String _status = '';
   late Future<List<Map<String, Object?>>> _future;
   @override
-  void initState() { super.initState(); _refresh(); }
+  void initState() {
+    super.initState();
+    _refresh();
+    widget.store.dataRevision.addListener(_onStoreDataChanged);
+  }
+  void _onStoreDataChanged() {
+    if (mounted) setState(_refresh);
+  }
   void _refresh() => _future = widget.store.orders(query: _search.text, status: _status);
   bool _can(String permission) => AuthService.can(widget.store.authenticatedUser?.role ?? '', permission);
   @override
-  void dispose() { _search.dispose(); super.dispose(); }
+  void dispose() {
+    widget.store.dataRevision.removeListener(_onStoreDataChanged);
+    _search.dispose();
+    super.dispose();
+  }
   Future<void> _newOrder() async {
     final created = await showDialog<bool>(context: context, builder: (_) => NewOrderDialog(store: widget.store));
     if (created == true && mounted) {

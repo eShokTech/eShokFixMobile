@@ -120,6 +120,8 @@ class _EShokFixShellState extends State<EShokFixShell> {
   final TextEditingController _globalSearchController = TextEditingController();
   String _globalSearchQuery = '';
   late Future<int> _notificationCountFuture;
+  Timer? _updateCheckTimer;
+  bool _updateCheckInProgress = false;
 
   @override
   void initState() {
@@ -128,9 +130,15 @@ class _EShokFixShellState extends State<EShokFixShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkForNewVersionAfterLogin();
     });
+    // Check releases while the app remains open on either the primary or a branch.
+    _updateCheckTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      if (mounted) unawaited(_checkForNewVersionAfterLogin());
+    });
   }
 
   Future<void> _checkForNewVersionAfterLogin() async {
+    if (_updateCheckInProgress) return;
+    _updateCheckInProgress = true;
     try {
       final service = AppUpdateService();
       final installedVersionCode = await service.installedVersionCode();
@@ -189,6 +197,8 @@ class _EShokFixShellState extends State<EShokFixShell> {
     } catch (_) {
       // Update checks are best-effort. Offline access and sign-in must not
       // be blocked when GitHub is unavailable.
+    } finally {
+      _updateCheckInProgress = false;
     }
   }
 
@@ -219,6 +229,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
 
   @override
   void dispose() {
+    _updateCheckTimer?.cancel();
     _globalSearchController.dispose();
     super.dispose();
   }
@@ -512,8 +523,20 @@ class DashboardPage extends StatefulWidget {
 class _DashboardPageState extends State<DashboardPage> {
   late Future<Map<String, Object?>> _data;
   @override
-  void initState() { super.initState(); _refresh(); }
+  void initState() {
+    super.initState();
+    _refresh();
+    widget.store.dataRevision.addListener(_onStoreDataChanged);
+  }
+  void _onStoreDataChanged() {
+    if (mounted) setState(_refresh);
+  }
   void _refresh() => _data = widget.store.dashboard();
+  @override
+  void dispose() {
+    widget.store.dataRevision.removeListener(_onStoreDataChanged);
+    super.dispose();
+  }
   @override
   Widget build(BuildContext context) => PageFrame(child: FutureBuilder<Map<String, Object?>>(
     future: _data,

@@ -165,6 +165,9 @@ class LecturaSyncClient {
     );
     final socket = await WebSocket.connect(uri.toString()).timeout(_timeout);
     _socket = socket;
+    final heartbeat = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (socket.readyState == WebSocket.open) socket.add('ping');
+    });
     socket.add(jsonEncode({
       'activation_token': activationToken,
       'installation_id': installationId,
@@ -182,6 +185,7 @@ class LecturaSyncClient {
     } on WebSocketException {
       throw const LecturaSyncException('NETWORK_ERROR');
     } finally {
+      heartbeat.cancel();
       if (identical(_socket, socket)) _socket = null;
     }
   }

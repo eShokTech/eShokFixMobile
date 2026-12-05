@@ -159,10 +159,26 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
   }
   Future<void> removeDemoData() async {
     requirePermission('settings.manage');
+    await _removeDemoDataRows();
+  }
+
+  /// Removes only records explicitly marked as demo data on licensed installs.
+  /// It bypasses UI permissions because this is a migration, not a user action.
+  Future<void> removeDemoDataForEnterprise() => _removeDemoDataRows();
+
+  Future<void> _removeDemoDataRows() async {
+
     
     
 
     await db.transaction((tx) async {
+      // The original single-device demo seeded an empty local ADMIN row.
+      // Remove only that unconfigured placeholder; never touch a PIN-protected user.
+      await tx.delete(
+        'users',
+        where: "LOWER(username)='admin' AND COALESCE(password_hash,'')='' AND COALESCE(password_salt,'')=''",
+      );
+
       final demoOrders = await tx.query(
         'service_orders', columns: ['id'], where: 'is_demo=1',
       );

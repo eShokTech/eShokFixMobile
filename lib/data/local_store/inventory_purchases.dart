@@ -5,14 +5,14 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
     requirePermission('inventory.view');
     final term = query.trim();
     if (term.isEmpty) {
-      return db.rawQuery('SELECT * FROM inventory_items ORDER BY name COLLATE NOCASE');
+      return db.rawQuery('SELECT * FROM inventory_items WHERE COALESCE(is_demo,0)=0 ORDER BY name COLLATE NOCASE');
     }
     final q = '%$term%';
     final compact = term.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
     final compactQ = '%$compact%';
     return db.rawQuery('''
       SELECT * FROM inventory_items
-      WHERE name LIKE ? COLLATE NOCASE
+      WHERE COALESCE(is_demo,0)=0 AND name LIKE ? COLLATE NOCASE
         OR COALESCE(sku,'') LIKE ? COLLATE NOCASE
         OR COALESCE(barcode,'') LIKE ?
         OR REPLACE(REPLACE(REPLACE(UPPER(COALESCE(barcode,'')), '-', ''), ' ', ''), '.', '') LIKE ?

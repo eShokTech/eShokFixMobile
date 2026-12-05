@@ -78,6 +78,8 @@ class MultibranchLicenseState {
   String get branchCode => payload['branch_code']?.toString() ?? '';
   String get branchName => payload['branch_name']?.toString() ?? 'Sucursal';
   String get branchRole => payload['branch_role']?.toString() ?? 'secondary';
+  String get deviceRole => payload['device_role']?.toString() ?? 'member';
+  bool get isPrimaryDevice => deviceRole.toLowerCase() == 'primary';
   String get deviceId => payload['device_id']?.toString() ?? '';
   String get deviceCode => payload['device_code']?.toString() ?? '';
   bool get deviceBound => deviceCode.isNotEmpty;

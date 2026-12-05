@@ -30,13 +30,27 @@ class EShokFixMobileApp extends StatelessWidget {
   }
 }
 
-class StoreGate extends StatelessWidget {
+class StoreGate extends StatefulWidget {
   const StoreGate({super.key});
+
+  @override
+  State<StoreGate> createState() => _StoreGateState();
+}
+
+class _StoreGateState extends State<StoreGate> {
+  late final Future<LocalStore> _storeFuture = _openStore();
+
+  Future<LocalStore> _openStore() async {
+    // Licensed installs must not be populated with the single-device demo shop.
+    // The license is restored before opening SQLite, so new branches start clean.
+    final license = await MultibranchLicenseService.shared.restore();
+    return LocalStore.open(seedDemo: license == null);
+  }
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<LocalStore>(
-      future: LocalStore.open(),
+      future: _storeFuture,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Scaffold(
@@ -100,6 +114,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Future<void> _restore() async {
     try {
       final license = await MultibranchLicenseService.shared.restore();
+      if (license != null) {
+        await widget.store.removeDemoDataForEnterprise();
+      }
       final identity = license != null && license.syncAuthorized
           ? EnterpriseIdentityService(db: widget.store.db, license: license)
           : null;
@@ -125,7 +142,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         });
       }
       _startIdentitySyncMonitor();
-      if (user != null) unawaited(_syncLecturaBestEffort());
+      if (user != null) {
+        LecturaSyncService.shared.startLiveSync(widget.store);
+        unawaited(_syncLecturaBestEffort());
+      }
     } catch (error) {
       if (mounted) setState(() { _error = error; _loading = false; });
     }
@@ -159,7 +179,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
             user == null && identityState?.waitingForPrimaryAdmin == true;
         _identityMessage = identityState?.message;
       });
-      if (user != null) unawaited(_syncLecturaBestEffort());
+      if (user != null) {
+        LecturaSyncService.shared.startLiveSync(widget.store);
+        unawaited(_syncLecturaBestEffort());
+      } else {
+        unawaited(LecturaSyncService.shared.stopLiveSync());
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _identityMessage = error.toString());
@@ -173,6 +198,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
+    if (state == AppLifecycleState.paused) {
+      unawaited(LecturaSyncService.shared.stopLiveSync());
+    }
     if (state == AppLifecycleState.paused && _user != null &&
         !_backgroundLogoutInProgress &&
         !MultibranchTransferService.shared.keepAliveRequired) {
@@ -182,6 +210,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
     if (_isForeground && _authReady) {
       unawaited(_refreshIdentityAndSession());
+      if (_user != null) {
+        LecturaSyncService.shared.startLiveSync(widget.store);
+        unawaited(_syncLecturaBestEffort());
+      }
     }
   }
 
@@ -211,6 +243,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _identitySyncTimer?.cancel();
+    unawaited(LecturaSyncService.shared.stopLiveSync());
     if (_authReady) unawaited(_auth.close());
     super.dispose();
   }
@@ -222,6 +255,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       _waitingForPrimaryAdmin = false;
       _setupRequired = false;
     });
+    LecturaSyncService.shared.startLiveSync(widget.store);
     unawaited(_syncLecturaBestEffort());
   }
 
@@ -234,6 +268,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 
   Future<void> _logout() async {
+    await LecturaSyncService.shared.stopLiveSync();
     await _auth.logout();
     widget.store.setAuthenticatedUser(null);
     if (mounted) setState(() => _user = null);

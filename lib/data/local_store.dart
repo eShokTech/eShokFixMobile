@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'auth_service.dart';
 import 'dart:io';
 import 'database_backup_service.dart';
@@ -239,6 +240,9 @@ class LocalStore {
   AuthUser? _authenticatedUser;
   DateTime? _lastActivityAt;
   EnterpriseIdentityService? _enterpriseIdentity;
+  final ValueNotifier<int> dataRevision = ValueNotifier<int>(0);
+
+  void notifyDataChanged() => dataRevision.value++;
 
   EnterpriseIdentityService? get enterpriseIdentity => _enterpriseIdentity;
 
@@ -278,6 +282,7 @@ class LocalStore {
 
   static Future<LocalStore> open({
     String databaseName = 'eshokfix_mobile_v1.db',
+    bool seedDemo = true,
   }) async {
     if (_instance != null) return _instance!;
     final root = await getDatabasesPath();
@@ -480,7 +485,7 @@ class LocalStore {
       },
     );
     _instance = LocalStore._(database);
-    await _instance!._seedIfEmpty();
+    await _instance!._seedIfEmpty(seedDemo: seedDemo);
     return _instance!;
   }
 
@@ -510,6 +515,7 @@ class LocalStore {
   }
 
   Future<void> close() async {
+    dataRevision.dispose();
     await db.close();
     if (identical(_instance, this)) _instance = null;
   }
@@ -716,7 +722,7 @@ class LocalStore {
   String _now() => DateTime.now().toIso8601String();
   String _moneyFolio(String prefix, int id) => '$prefix-${DateTime.now().year.toString().substring(2)}${DateTime.now().month.toString().padLeft(2, '0')}-${id.toString().padLeft(4, '0')}';
 
-  Future<void> _seedIfEmpty() async {
+  Future<void> _seedIfEmpty({bool seedDemo = true}) async {
     final count = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients')) ?? 0;
     if (count > 0) return;
     await db.transaction((tx) async {
@@ -724,7 +730,8 @@ class LocalStore {
       await tx.insert('settings', {'key': 'shop_name', 'value': 'Computech · eShokFix'});
       await tx.insert('settings', {'key': 'currency', 'value': 'MXN'});
       await tx.insert('settings', {'key': 'default_warranty_days', 'value': '30'});
-      await tx.insert('settings', {'key': 'demo_mode', 'value': '1'});
+      await tx.insert('settings', {'key': 'demo_mode', 'value': seedDemo ? '1' : '0'});
+      if (!seedDemo) return;
       await tx.insert('users', {'username': 'admin', 'display_name': 'Administrador', 'role': 'ADMIN', 'active': 1, 'created_at': now});
       final clientId = await tx.insert('clients', {
         'name': 'Cliente de demostración', 'phone': '8990000000',
