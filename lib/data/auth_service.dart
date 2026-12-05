@@ -547,8 +547,14 @@ class AuthService {
 
   void _validateCredentials(String username, String displayName, String password) {
     final normalizedUsername = username.trim();
-    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{2,39}
-    if (displayName.trim().isEmpty) throw ArgumentError('El nombre es obligatorio.');
+    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$').hasMatch(normalizedUsername)) {
+      throw ArgumentError(
+        'El usuario debe tener entre 3 y 40 caracteres y usar letras, números, punto, guion o guion bajo.',
+      );
+    }
+    if (displayName.trim().isEmpty) {
+      throw ArgumentError('El nombre es obligatorio.');
+    }
     _validatePassword(password);
   }
 
@@ -558,51 +564,7 @@ class AuthService {
       throw ArgumentError('El PIN debe contener exactamente 6 dígitos numéricos.');
     }
   }
-  Uint8List _derive(String password, List<int> salt) {
-    final key = utf8.encode(password);
-    final block = Uint8List(salt.length + 4)..setRange(0, salt.length, salt);
-    block[block.length - 1] = 1;
-    final hmac = Hmac(sha256, key);
-    var u = hmac.convert(block).bytes;
-    final output = Uint8List.fromList(u);
-    for (var i = 1; i < passwordIterations; i++) {
-      u = hmac.convert(u).bytes;
-      for (var j = 0; j < output.length; j++) {
-        output[j] ^= u[j];
-      }
-    }
-    return output;
-  }
 
-  bool _constantTimeEquals(List<int> a, List<int> b) {
-    if (a.length != b.length) return false;
-    var difference = 0;
-    for (var i = 0; i < a.length; i++) {
-      difference |= a[i] ^ b[i];
-    }
-    return difference == 0;
-  }
-
-  List<int> _randomBytes(int length) {
-    final random = Random.secure();
-    return List<int>.generate(length, (_) => random.nextInt(256));
-  }
-
-  String _randomToken() => base64UrlEncode(_randomBytes(32));
-}
-).hasMatch(normalizedUsername)) {
-      throw ArgumentError('El usuario debe tener entre 3 y 40 caracteres y usar letras, números, punto, guion o guion bajo.');
-    }
-    if (displayName.trim().isEmpty) throw ArgumentError('El nombre es obligatorio.');
-    _validatePassword(password);
-  }
-
-  void _validatePassword(String password) {
-    if (password.length != 6 ||
-        password.codeUnits.any((digit) => digit < 48 || digit > 57)) {
-      throw ArgumentError('El PIN debe contener exactamente 6 dígitos numéricos.');
-    }
-  }
   Uint8List _derive(String password, List<int> salt) {
     final key = utf8.encode(password);
     final block = Uint8List(salt.length + 4)..setRange(0, salt.length, salt);

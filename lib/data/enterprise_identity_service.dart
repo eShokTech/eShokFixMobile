@@ -1,3 +1,5 @@
+// ignore_for_file: prefer_interpolation_to_compose_strings, use_null_aware_elements
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

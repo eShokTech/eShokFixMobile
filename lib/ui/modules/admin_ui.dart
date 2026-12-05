@@ -127,9 +127,9 @@ class _UsersPageState extends State<UsersPage> {
   @override
   Widget build(BuildContext context) {
     if (!_canManageUsers) {
-      return PageFrame(child: Center(child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(mainAxisSize: MainAxisSize.min, children: const [
+      return PageFrame(child: Center(child: const Padding(
+        padding: EdgeInsets.all(24),
+        child: const Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.admin_panel_settings_outlined, color: eShokPurple, size: 42),
           SizedBox(height: 12),
           Text('Usuarios de la empresa', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -193,6 +193,7 @@ class _UsersPageState extends State<UsersPage> {
       },
     )),
   ]));
+  }
 }
 
 class UserDialog extends StatefulWidget {
