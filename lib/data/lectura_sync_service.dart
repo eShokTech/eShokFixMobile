@@ -997,6 +997,10 @@ class LecturaSyncService {
     }.contains(entityType)) {
       return _applyRemoteAggregateChange(db, change);
     }
+    if (const {'sales.ticket', 'purchases.order', 'inventory.movement',
+      'cash.movement', 'cash.cut', 'service.evidence'}.contains(entityType)) {
+      return _applyRemoteAggregateChange(db, change);
+    }
     if (entityType != 'crm.client' &&
         entityType != 'crm.supplier' &&
         entityType != 'catalog.product') {
@@ -1222,7 +1226,8 @@ class LecturaSyncService {
             'barcode': data['barcode'] ?? '',
             'name': name,
             'category': data['category'] ?? 'General',
-            'stock': (data['stock'] as num?)?.toDouble() ?? 0,
+            if (data.containsKey('stock'))
+              'stock': (data['stock'] as num?)?.toDouble() ?? 0,
             'min_stock': (data['min_stock'] as num?)?.toDouble() ?? 0,
             'cost': (data['cost'] as num?)?.toDouble() ?? 0,
             'price': (data['price'] as num?)?.toDouble() ?? 0,
@@ -2242,7 +2247,8 @@ class LecturaSyncService {
     )) ?? 0;
     final unsupported = Sqflite.firstIntValue(await db.rawQuery(
       "SELECT COUNT(*) FROM sync_outbox WHERE sync_state='LOCAL_ONLY' "
-      "AND entity NOT IN ('client','inventory_item','supplier','service_order','payment','order_part')",
+      "AND entity NOT IN ('client','inventory_item','supplier','service_order','payment','order_part',"
+      "'sale','purchase','cash_movement','cash_cut','inventory_movement','evidence')",
     )) ?? 0;
     return {'unresolved': unresolved, 'unsupported': unsupported};
   }
