@@ -36,10 +36,9 @@ extension LocalStorePurchaseReceivingOperations on LocalStore {
       await tx.update('purchase_items', {
         'received_quantity': received + quantity,
       }, where: 'id=?', whereArgs: [purchaseItemId]);
-      await tx.insert('inventory_movements', {
-        'item_id': itemId, 'movement_type': 'IN', 'quantity': quantity,
-        'reason': 'Recepción de compra ${row['folio']}', 'created_at': now,
-      });
+      await _recordInventoryMovement(
+        tx, itemId, quantity, 'IN', 'Recepción de compra ${row['folio']}', now,
+      );
       final remainingRows = await tx.rawQuery('''SELECT COUNT(*) pending
         FROM purchase_items WHERE purchase_id=?
         AND received_quantity < quantity - 0.000001''', [purchaseId]);
@@ -126,10 +125,10 @@ extension LocalStorePurchaseReceivingOperations on LocalStore {
         where: 'id=?', whereArgs: [purchaseItemId]);
       await tx.update('inventory_items', {'stock': stock - quantity, 'updated_at': now},
         where: 'id=?', whereArgs: [row['item_id']]);
-      await tx.insert('inventory_movements', {
-        'item_id': row['item_id'], 'movement_type': 'OUT', 'quantity': quantity,
-        'reason': 'Devolución a proveedor ${row['folio']}', 'created_at': now,
-      });
+      await _recordInventoryMovement(
+        tx, row['item_id'] as int, quantity, 'OUT',
+        'Devolución a proveedor ${row['folio']}', now,
+      );
       await tx.update('purchases', {
         'total': newTotal, 'paid': newPaid, 'payment_status': PurchaseAccounting.paymentStatus(newTotal, newPaid),
       }, where: 'id=?', whereArgs: [purchaseId]);
@@ -146,9 +145,8 @@ extension LocalStorePurchaseReceivingOperations on LocalStore {
         'created_at': now,
       });
       await tx.insert('sync_outbox', {
-        'entity': 'purchase_return', 'entity_id': returnId, 'operation': 'CREATE',
-        'payload': jsonEncode({'purchase_id': purchaseId, 'purchase_item_id': purchaseItemId,
-          'quantity': quantity, 'amount': amount, 'cash_refund': cashRefund, 'reason': reason.trim()}),
+        'entity': 'purchase', 'entity_id': purchaseId, 'operation': 'RETURN_ITEM',
+        'payload': jsonEncode({'return_id': returnId, 'reason': reason.trim()}),
         'created_at': now,
       });
     });
