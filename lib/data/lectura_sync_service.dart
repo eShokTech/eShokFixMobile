@@ -211,7 +211,7 @@ class LecturaSyncService {
         final entity = row['entity']?.toString() ?? '';
         final localId = row['entity_id']?.toString() ?? '';
         if (!_supported(entity) || localId.isEmpty) continue;
-        final key = '$entity:$localId';
+        final key = '${_canonicalEntity(entity)}:$localId';
         final previous = latestPending[key];
         if (previous != null) {
           await store.db.update(
@@ -225,11 +225,17 @@ class LecturaSyncService {
       }
       final pendingRows = latestPending.values.toList()
         ..sort((a, b) {
-          int priority(Map<String, Object?> row) => switch (row['entity']) {
+          int priority(Map<String, Object?> row) => switch (_canonicalEntity(row['entity']?.toString() ?? '')) {
             'client' => 0,
             'supplier' => 1,
             'inventory_item' => 2,
-            'service_order' => 3,
+            'inventory_movement' => 3,
+            'service_order' => 4,
+            'sale' => 5,
+            'purchase' => 5,
+            'cash_movement' => 6,
+            'cash_cut' => 7,
+            'evidence' => 8,
             _ => 9,
           };
           final byEntity = priority(a).compareTo(priority(b));
@@ -311,14 +317,36 @@ class LecturaSyncService {
     }
   }
 
-  bool _supported(String entity) =>
-      entity == 'client' || entity == 'inventory_item' ||
-      entity == 'supplier' || entity == 'service_order';
+  String _canonicalEntity(String entity) => switch (entity) {
+    'payment' || 'order_part' => 'service_order',
+    _ => entity,
+  };
 
-  String _entityType(String entity) => switch (entity) {
+  bool _supported(String entity) => const {
+    'client',
+    'inventory_item',
+    'supplier',
+    'service_order',
+    'payment',
+    'order_part',
+    'sale',
+    'purchase',
+    'cash_movement',
+    'cash_cut',
+    'inventory_movement',
+    'evidence',
+  }.contains(entity);
+
+  String _entityType(String entity) => switch (_canonicalEntity(entity)) {
     'client' => 'crm.client',
     'supplier' => 'crm.supplier',
     'service_order' => 'service.order',
+    'sale' => 'sales.ticket',
+    'purchase' => 'purchases.order',
+    'cash_movement' => 'cash.movement',
+    'cash_cut' => 'cash.cut',
+    'inventory_movement' => 'inventory.movement',
+    'evidence' => 'service.evidence',
     _ => 'catalog.product',
   };
 
@@ -329,6 +357,7 @@ class LecturaSyncService {
   ) async {
     final outboxId = (row['id'] as num).toInt();
     final entity = row['entity'].toString();
+    final syncEntity = _canonicalEntity(entity);
     final localId = (row['entity_id'] as num?)?.toInt();
     if (localId == null) {
       await db.update('sync_outbox', {'sync_state': 'OBSOLETE'},
@@ -342,7 +371,7 @@ class LecturaSyncService {
     // by a local DELETE while offline must not generate a phantom remote record.
     final payload = action == 'delete'
         ? <String, Object?>{}
-        : await _snapshot(db, entity, localId);
+        : await _snapshot(db, syncEntity, localId);
     if (action == 'upsert' && payload == null) {
       await db.update('sync_outbox', {'sync_state': 'OBSOLETE'},
           where: 'id=?', whereArgs: [outboxId]);
@@ -350,8 +379,8 @@ class LecturaSyncService {
     }
 
     final mapping = action == 'delete'
-        ? await _findMapping(db, entity, localId)
-        : await _ensureMapping(db, entity, localId);
+        ? await _findMapping(db, syncEntity, localId)
+        : await _ensureMapping(db, syncEntity, localId);
 
     if (action == 'delete' && mapping == null) {
       // This record never reached the server, so there is nothing to delete remotely.
@@ -373,7 +402,7 @@ class LecturaSyncService {
 
     final response = await client.pushOperation({
       'operation_id': operationMetadata['operation_id'],
-      'entity_type': _entityType(entity),
+      'entity_type': _entityType(syncEntity),
       'entity_id': mapping['remote_id'],
       'action': action,
       'base_sequence': operationMetadata['base_sequence'],
@@ -390,7 +419,7 @@ class LecturaSyncService {
             where: 'id=?', whereArgs: [outboxId]);
         await tx.insert('lectura_inbox', {
           'sequence': sequence,
-          'entity_type': _entityType(entity),
+          'entity_type': _entityType(syncEntity),
           'entity_id': mapping['remote_id'],
           'operation_id': operationMetadata['operation_id'],
           'action': action,
@@ -414,7 +443,7 @@ class LecturaSyncService {
         'lectura_entity_map',
         {'last_sequence': sequence},
         where: 'entity=? AND local_id=?',
-        whereArgs: [entity, localId],
+        whereArgs: [syncEntity, localId],
       );
       await tx.update(
         'lectura_outbox_state',
