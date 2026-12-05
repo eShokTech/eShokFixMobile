@@ -624,4 +624,187 @@ void main() {
     );
   });
 
+
+  test('publishes a sale and its stock movement as separate idempotent operations', () async {
+    final itemId = await store.saveInventoryItem(
+      name: 'Pantalla compartida',
+      sku: 'SKU-SHARED-SALE',
+      stock: 5,
+      cost: 40,
+      price: 100,
+    );
+    await store.createSaleCart(
+      items: [
+        {
+          'item_id': itemId,
+          'description': 'Pantalla compartida',
+          'quantity': 2.0,
+          'unit_price': 100.0,
+        },
+      ],
+      paymentMethod: 'EFECTIVO',
+    );
+
+    final result = await service().syncNow(store);
+
+    expect(result.failed, 0);
+    expect(result.unresolved, 0);
+    final operations = pushedOperations
+        .map((row) => row['operation'] as Map)
+        .toList();
+    expect(
+      operations.map((operation) => operation['entity_type']),
+      containsAll(['catalog.product', 'inventory.movement', 'sales.ticket']),
+    );
+    final movement = operations.singleWhere(
+      (operation) => operation['entity_type'] == 'inventory.movement',
+    );
+    expect((movement['payload'] as Map)['movement_type'], 'OUT');
+    expect((movement['payload'] as Map)['quantity'], 2.0);
+    final sale = operations.singleWhere(
+      (operation) => operation['entity_type'] == 'sales.ticket',
+    );
+    expect((sale['payload'] as Map)['items'], hasLength(1));
+    expect((sale['payload'] as Map)['payments'], hasLength(1));
+  });
+
+  test('applies remote inventory movements as stock deltas exactly once', () async {
+    final itemId = await store.saveInventoryItem(
+      name: 'Batería compartida',
+      sku: 'SKU-REMOTE-MOVEMENT',
+      stock: 5,
+      cost: 50,
+      price: 120,
+    );
+    remoteCursor = 2;
+    remoteChange = {
+      'sequence': 2,
+      'branch_id': 'branch-remote',
+      'device_id': 'device-remote',
+      'operation_id': '00000000-0000-4000-8000-000000000211',
+      'entity_type': 'inventory.movement',
+      'entity_id': 'remote-stock-movement-001',
+      'action': 'upsert',
+      'base_sequence': 1,
+      'payload': {
+        'sku': 'SKU-REMOTE-MOVEMENT',
+        'item_name': 'Batería compartida',
+        'movement_type': 'OUT',
+        'quantity': 2.0,
+        'reason': 'Venta en sucursal 2',
+        'created_at': '2026-12-05T15:00:00.000Z',
+      },
+      'conflict': false,
+      'conflict_with_sequence': null,
+      'created_at': '2026-12-05T15:00:00.000Z',
+    };
+
+    final result = await service().syncNow(store);
+
+    expect(result.failed, 0);
+    expect(result.unresolved, 0);
+    expect((await store.db.query(
+      'inventory_items',
+      columns: ['stock'],
+      where: 'id=?',
+      whereArgs: [itemId],
+    )).single['stock'], 3.0);
+    expect(await store.db.query(
+      'inventory_movements',
+      where: 'reason=?',
+      whereArgs: ['Venta en sucursal 2'],
+    ), hasLength(1));
+    expect(await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND remote_id=?',
+      whereArgs: ['inventory_movement', 'remote-stock-movement-001'],
+    ), hasLength(1));
+  });
+
+  test('receives a remote sale with optional customer and linked payments', () async {
+    await store.saveInventoryItem(
+      name: 'Cargador USB-C',
+      sku: 'SKU-REMOTE-SALE',
+      stock: 8,
+      cost: 40,
+      price: 150,
+    );
+    remoteCursor = 2;
+    remoteChange = {
+      'sequence': 2,
+      'branch_id': 'branch-remote',
+      'device_id': 'device-remote',
+      'operation_id': '00000000-0000-4000-8000-000000000212',
+      'entity_type': 'sales.ticket',
+      'entity_id': 'remote-sale-001',
+      'action': 'upsert',
+      'base_sequence': 1,
+      'payload': {
+        'folio': 'PV-REMOTE-001',
+        'client_remote_id': null,
+        'client': null,
+        'subtotal': 300.0,
+        'discount': 0.0,
+        'total': 300.0,
+        'payment_method': 'EFECTIVO',
+        'amount_paid': 300.0,
+        'status': 'COMPLETED',
+        'refunded_total': 0.0,
+        'notes': 'Venta realizada en sucursal 2',
+        'created_at': '2026-12-05T15:10:00.000Z',
+        'items': [
+          {
+            'sku': 'SKU-REMOTE-SALE',
+            'item_name': 'Cargador USB-C',
+            'description': 'Cargador USB-C',
+            'quantity': 2.0,
+            'unit_price': 150.0,
+            'line_total': 300.0,
+            'returned_quantity': 0.0,
+          },
+        ],
+        'payments': [
+          {
+            'method': 'EFECTIVO',
+            'amount': 300.0,
+            'reference': '',
+            'created_at': '2026-12-05T15:10:00.000Z',
+          },
+        ],
+        'returns': [],
+        'cash_movements': [],
+      },
+      'conflict': false,
+      'conflict_with_sequence': null,
+      'created_at': '2026-12-05T15:10:00.000Z',
+    };
+
+    final result = await service().syncNow(store);
+
+    expect(result.failed, 0);
+    expect(result.unresolved, 0);
+    final sale = (await store.db.query(
+      'sales',
+      where: 'folio=?',
+      whereArgs: ['PV-REMOTE-001'],
+    )).single;
+    final saleId = sale['id'] as int;
+    expect(sale['total'], 300.0);
+    expect(await store.db.query(
+      'sale_items',
+      where: 'sale_id=?',
+      whereArgs: [saleId],
+    ), hasLength(1));
+    expect(await store.db.query(
+      'sale_payments',
+      where: 'sale_id=?',
+      whereArgs: [saleId],
+    ), hasLength(1));
+    expect(await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND remote_id=?',
+      whereArgs: ['sale', 'remote-sale-001'],
+    ), hasLength(1));
+  });
+
 }
