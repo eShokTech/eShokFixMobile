@@ -124,6 +124,7 @@ void main() {
     lease: {
       'payload': {
         'organization_id': 'test-organization',
+        'device_role': 'primary',
         'expires_at': DateTime.now().toUtc().add(const Duration(days: 7)).toIso8601String(),
       },
     },
