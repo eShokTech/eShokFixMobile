@@ -80,6 +80,19 @@ class LecturaSyncService {
         '${hex.substring(20)}';
   }
 
+  Future<void> _notifyRevocationIfNeeded(Object error) async {
+    final message = error.toString();
+    final revoked = error is LecturaSyncException
+        ? error.isAuthorizationRevoked
+        : message.toUpperCase().contains('REVOK') ||
+            message.toUpperCase().contains('CADUC') ||
+            message.toUpperCase().contains('EXPIRED');
+    if (!revoked) return;
+    await MultibranchLicenseService.shared.markCurrentLicenseRevoked(
+      reason: message,
+    );
+  }
+
   Future<LecturaSyncResult> syncNow(LocalStore store) async {
     if (_running) throw StateError('Lectura ya está sincronizando.');
     _running = true;
@@ -126,6 +139,10 @@ class LecturaSyncService {
         } catch (error) {
           failed++;
           await _recordOutboxFailure(store.db, (row['id'] as num).toInt(), error);
+          await _notifyRevocationIfNeeded(error);
+          if (error is LecturaSyncException && error.isAuthorizationRevoked) {
+            rethrow;
+          }
           break;
         }
       }
@@ -156,6 +173,10 @@ class LecturaSyncService {
         } catch (error) {
           failed++;
           await _writeSyncError(store.db, error.toString());
+          await _notifyRevocationIfNeeded(error);
+          if (error is LecturaSyncException && error.isAuthorizationRevoked) {
+            rethrow;
+          }
           break;
         }
       }
