@@ -142,9 +142,10 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
       if (stock + quantity < 0) throw StateError('No hay existencia suficiente.');
       await tx.update('inventory_items', {'stock': stock + quantity, 'updated_at': _now()}, where: 'id=?', whereArgs: [itemId]);
       final now = _now();
-      await tx.insert('inventory_movements', {'item_id': itemId, 'movement_type': quantity > 0 ? 'IN' : 'OUT', 'quantity': quantity.abs(), 'reason': reason, 'created_at': now});
+      await _recordInventoryMovement(
+        tx, itemId, quantity.abs(), quantity > 0 ? 'IN' : 'OUT', reason, now,
+      );
       await tx.insert('audit_log', {'entity': 'inventory_item', 'entity_id': itemId, 'action': 'STOCK_ADJUST', 'detail': '$quantity · $reason', 'created_at': now});
-      await tx.insert('sync_outbox', {'entity': 'inventory_item', 'entity_id': itemId, 'operation': 'STOCK_ADJUST', 'payload': jsonEncode({'quantity': quantity, 'reason': reason}), 'created_at': now});
     });
   }
   Future<List<Map<String, Object?>>> suppliers({ String query = ''}) {
@@ -322,11 +323,9 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
           'line_total': line['line_total'],
         });
         if (receiveImmediately) {
-          await tx.insert('inventory_movements', {
-            'item_id': itemId, 'movement_type': 'IN',
-            'quantity': quantity, 'reason': 'Compra $folio',
-            'created_at': now,
-          });
+          await _recordInventoryMovement(
+            tx, itemId, quantity, 'IN', 'Compra $folio', now,
+          );
         }
       }
       for (final part in tender) {
