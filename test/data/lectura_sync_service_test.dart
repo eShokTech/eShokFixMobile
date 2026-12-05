@@ -723,7 +723,7 @@ void main() {
     expect(await store.db.query(
       'lectura_entity_map',
       where: 'entity=? AND remote_id=?',
-      whereArgs: ['inventory_item', itemId],
+      whereArgs: ['inventory_item', 'remote-product-for-movement'],
     ), hasLength(1));
   });
 
