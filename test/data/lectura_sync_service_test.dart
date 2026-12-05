@@ -654,10 +654,10 @@ void main() {
         .toList();
     expect(
       operations.map((operation) => operation['entity_type']),
-      containsAll(['catalog.product', 'inventory.movement', 'sales.ticket']),
+      containsAll(['catalog.product', 'catalog.stock', 'sales.ticket']),
     );
     final movement = operations.singleWhere(
-      (operation) => operation['entity_type'] == 'inventory.movement',
+      (operation) => operation['entity_type'] == 'catalog.stock',
     );
     expect((movement['payload'] as Map)['movement_type'], 'OUT');
     expect((movement['payload'] as Map)['quantity'], 2.0);
@@ -688,7 +688,7 @@ void main() {
       'branch_id': 'branch-remote',
       'device_id': 'device-remote',
       'operation_id': '00000000-0000-4000-8000-000000000211',
-      'entity_type': 'inventory.movement',
+      'entity_type': 'catalog.stock',
       'entity_id': 'remote-product-for-movement',
       'action': 'upsert',
       'base_sequence': 1,
