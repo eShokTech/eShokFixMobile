@@ -115,11 +115,9 @@ extension LocalStoreSalesOperations on LocalStore {
         await tx.update('inventory_items', {
           'stock': stock - quantity, 'updated_at': now,
         }, where: 'id=?', whereArgs: [itemId]);
-        await tx.insert('inventory_movements', {
-          'item_id': itemId, 'movement_type': 'OUT',
-          'quantity': quantity, 'reason': 'Venta POS',
-          'created_at': now,
-        });
+        await _recordInventoryMovement(
+          tx, itemId, quantity, 'OUT', 'Venta POS', now,
+        );
       }
 
       final saleId = await tx.insert('sales', {
@@ -240,10 +238,9 @@ extension LocalStoreSalesOperations on LocalStore {
         if (stock == null) throw StateError('El artículo asociado ya no existe.');
         await tx.update('inventory_items', {'stock': stock + quantity, 'updated_at': now},
           where: 'id=?', whereArgs: [itemId]);
-        await tx.insert('inventory_movements', {
-          'item_id': itemId, 'movement_type': 'IN', 'quantity': quantity,
-          'reason': 'Devolución de venta $saleId', 'created_at': now,
-        });
+        await _recordInventoryMovement(
+          tx, itemId, quantity, 'IN', 'Devolución de venta $saleId', now,
+        );
       }
       await tx.update('sale_items', {'returned_quantity': returned + quantity},
         where: 'id=?', whereArgs: [saleItemId]);
@@ -267,9 +264,8 @@ extension LocalStoreSalesOperations on LocalStore {
         'detail': '$quantity · $amount · $method · ${reason.trim()}', 'created_at': now,
       });
       await tx.insert('sync_outbox', {
-        'entity': 'sale_return', 'entity_id': returnId, 'operation': 'CREATE',
-        'payload': jsonEncode({'sale_id': saleId, 'sale_item_id': saleItemId,
-          'quantity': quantity, 'amount': amount, 'method': method, 'reason': reason.trim()}),
+        'entity': 'sale', 'entity_id': saleId, 'operation': 'RETURN_ITEM',
+        'payload': jsonEncode({'return_id': returnId, 'reason': reason.trim()}),
         'created_at': now,
       });
     });
@@ -334,10 +330,10 @@ extension LocalStoreSalesOperations on LocalStore {
           final stock = (itemRows.first['stock'] as num).toDouble();
           await tx.update('inventory_items', {'stock': stock + remaining, 'updated_at': now},
             where: 'id=?', whereArgs: [itemId]);
-          await tx.insert('inventory_movements', {
-            'item_id': itemId, 'movement_type': 'IN', 'quantity': remaining,
-            'reason': 'Cancelación de venta ${sale['folio']}', 'created_at': now,
-          });
+          await _recordInventoryMovement(
+            tx, itemId, remaining, 'IN',
+            'Cancelación de venta ${sale['folio']}', now,
+          );
         }
         await tx.update('sale_items', {'returned_quantity': quantity},
           where: 'id=?', whereArgs: [line['id']]);
