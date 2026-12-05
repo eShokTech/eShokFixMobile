@@ -1736,17 +1736,48 @@ class LecturaSyncService {
       return 'conflict';
     }
 
+    final mappingEntity = entity == 'inventory_movement'
+        ? 'inventory_item'
+        : entity;
     final mappings = await db.query(
       'lectura_entity_map',
       columns: ['local_id'],
       where: 'entity=? AND remote_id=?',
-      whereArgs: [entity, remoteId],
+      whereArgs: [mappingEntity, remoteId],
       limit: 1,
     );
     final localId = mappings.isEmpty
         ? null
         : (mappings.first['local_id'] as num).toInt();
-    if (localId != null) {
+
+    if (entity == 'inventory_movement') {
+      final applied = await db.query(
+        'lectura_inbox',
+        columns: ['sequence'],
+        where: "operation_id=? AND reason='APPLIED' AND resolved_at IS NOT NULL",
+        whereArgs: [change['operation_id']],
+        limit: 1,
+      );
+      if (applied.isNotEmpty) return 'applied';
+      if (localId != null) {
+        final pending = await db.query(
+          'sync_outbox',
+          columns: ['payload_json'],
+          where: "entity='inventory_movement' AND sync_state IN ('LOCAL_ONLY','CONFLICT')",
+        );
+        for (final row in pending) {
+          try {
+            final raw = jsonDecode(row['payload_json']?.toString() ?? '{}');
+            if (raw is Map && (raw['item_id'] as num?)?.toInt() == localId) {
+              await _saveInbox(db, change, 'LOCAL_PENDING_CHANGE');
+              return 'unresolved';
+            }
+          } on FormatException {
+            continue;
+          }
+        }
+      }
+    } else if (localId != null) {
       final pending = await db.query(
         'sync_outbox',
         columns: ['id'],
@@ -1758,7 +1789,7 @@ class LecturaSyncService {
         await _saveInbox(db, change, 'LOCAL_PENDING_CHANGE');
         return 'unresolved';
       }
-      if (const {'inventory_movement', 'cash_movement', 'cash_cut', 'evidence'}.contains(entity)) {
+      if (const {'cash_movement', 'cash_cut', 'evidence'}.contains(entity)) {
         await db.update(
           'lectura_entity_map',
           {'last_sequence': sequence},
@@ -1778,9 +1809,11 @@ class LecturaSyncService {
           await db.transaction((tx) async {
             final sku = data['sku']?.toString().trim() ?? '';
             final name = data['item_name']?.toString().trim() ?? '';
-            final items = sku.isNotEmpty
-                ? await tx.query('inventory_items', where: 'sku=?', whereArgs: [sku], limit: 1)
-                : await tx.query('inventory_items', where: 'name=?', whereArgs: [name], limit: 1);
+            final items = localId != null
+                ? await tx.query('inventory_items', where: 'id=?', whereArgs: [localId], limit: 1)
+                : (sku.isNotEmpty
+                    ? await tx.query('inventory_items', where: 'sku=?', whereArgs: [sku], limit: 1)
+                    : await tx.query('inventory_items', where: 'name=?', whereArgs: [name], limit: 1));
             if (items.isEmpty) throw StateError('INVENTORY_MOVEMENT_PRODUCT_MISSING');
             final itemId = (items.first['id'] as num).toInt();
             final type = data['movement_type']?.toString().toUpperCase() ?? '';
@@ -1791,25 +1824,38 @@ class LecturaSyncService {
             final current = (items.first['stock'] as num).toDouble();
             final next = current + (type == 'IN' ? quantity : -quantity);
             if (next < -0.000001) throw StateError('INSUFFICIENT_SHARED_STOCK');
-            final movementId = await tx.insert('inventory_movements', {
+            final createdAt = data['created_at'] ?? DateTime.now().toUtc().toIso8601String();
+            await tx.insert('inventory_movements', {
               'item_id': itemId,
               'movement_type': type,
               'quantity': quantity,
               'reason': data['reason'] ?? 'Movimiento sincronizado',
-              'created_at': data['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+              'created_at': createdAt,
             });
             await tx.update(
               'inventory_items',
-              {'stock': next < 0 ? 0 : next, 'updated_at': data['created_at'] ?? DateTime.now().toUtc().toIso8601String()},
+              {'stock': next < 0 ? 0 : next, 'updated_at': createdAt},
               where: 'id=?',
               whereArgs: [itemId],
             );
-            await tx.insert('lectura_entity_map', {
-              'entity': entity,
-              'local_id': movementId,
-              'remote_id': remoteId,
-              'last_sequence': sequence,
-            });
+            await tx.update(
+              'lectura_entity_map',
+              {'last_sequence': sequence},
+              where: 'entity=? AND local_id=?',
+              whereArgs: ['inventory_item', itemId],
+            );
+            await tx.insert('lectura_inbox', {
+              'sequence': sequence,
+              'entity_type': entityType,
+              'entity_id': remoteId,
+              'operation_id': change['operation_id']?.toString() ?? '',
+              'action': action,
+              'payload_json': jsonEncode(data),
+              'conflict': 0,
+              'reason': 'APPLIED',
+              'created_at': change['created_at']?.toString() ?? createdAt,
+              'resolved_at': DateTime.now().toUtc().toIso8601String(),
+            }, conflictAlgorithm: ConflictAlgorithm.ignore);
           });
           break;
 
