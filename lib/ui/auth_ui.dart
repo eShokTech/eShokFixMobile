@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -94,7 +95,8 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final _password = TextEditingController();
-  late final Future<List<Map<String, Object?>>> _loginOptionsFuture;
+  late Future<List<Map<String, Object?>>> _loginOptionsFuture;
+  Timer? _loginOptionsTimer;
   String? _selectedUsername;
   bool _busy = false;
   bool _showPassword = false;
@@ -108,7 +110,10 @@ class _LoginPageState extends State<LoginPage> {
   @override
   void initState() {
     super.initState();
-    _loginOptionsFuture = widget.auth.loginOptions();
+    _loginOptionsFuture = widget.auth.refreshEnterpriseDirectory().then((_) => widget.auth.loginOptions());
+    _loginOptionsTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() => _loginOptionsFuture = widget.auth.loginOptions());
+    });
     _checkBiometric();
   }
 
@@ -135,6 +140,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
+    _loginOptionsTimer?.cancel();
     _password.dispose();
     super.dispose();
   }
@@ -154,7 +160,8 @@ class _LoginPageState extends State<LoginPage> {
         (account) => account['username'] == username,
         orElse: () => <String, Object?>{},
       );
-      final isPrimaryAdmin = (selectedAccount['is_primary_admin'] as num?)?.toInt() == 1;
+      final isPrimaryAdmin = (selectedAccount['is_primary_admin'] as num?)?.toInt() == 1 &&
+          widget.auth.canManageEnterpriseUsers;
       if (isPrimaryAdmin) {
         await _secure.write(key: 'eshokfix.biometric.username', value: username);
         await _secure.write(key: 'eshokfix.biometric.pin', value: _password.text);
@@ -182,7 +189,8 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _loginWithBiometrics() async {
     final selectedUsername = _selectedUsername;
-    if (selectedUsername == null || selectedUsername != _biometricUsername) {
+    if (!widget.auth.canManageEnterpriseUsers ||
+        selectedUsername == null || selectedUsername != _biometricUsername) {
       setState(() => _error = 'Selecciona la cuenta administradora para usar la huella.');
       return;
     }
@@ -295,6 +303,7 @@ class _LoginPageState extends State<LoginPage> {
       const SizedBox(height: 20),
       FilledButton(onPressed: _busy || _selectedUsername == null ? null : _login, child: _busy ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Iniciar sesión')),
       if (_biometricAvailable &&
+          widget.auth.canManageEnterpriseUsers &&
           _selectedIsPrimaryAdmin) ...[
         const SizedBox(height: 10),
         OutlinedButton.icon(
@@ -306,6 +315,7 @@ class _LoginPageState extends State<LoginPage> {
         ),
       ],
       if (_biometricAvailable &&
+          widget.auth.canManageEnterpriseUsers &&
           _selectedIsPrimaryAdmin &&
           _biometricUsername != _selectedUsername) ...[
         const SizedBox(height: 8),

@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'enterprise_identity_service.dart';
+
 class AuthUser {
   const AuthUser({
     required this.id,
@@ -28,11 +30,29 @@ class AuthUser {
 }
 
 class AuthService {
-  AuthService(this.db, {FlutterSecureStorage? secureStorage})
-      : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+  AuthService(
+    this.db, {
+    FlutterSecureStorage? secureStorage,
+    this.enterpriseIdentity,
+  }) : _secureStorage = secureStorage ?? const FlutterSecureStorage();
 
   final Database db;
   final FlutterSecureStorage _secureStorage;
+  final EnterpriseIdentityService? enterpriseIdentity;
+
+  bool get canManageEnterpriseUsers =>
+      enterpriseIdentity?.isPrimaryDevice ?? true;
+
+  Future<EnterpriseIdentityPreparation?> prepareEnterpriseIdentity() =>
+      enterpriseIdentity?.synchronize() ?? Future.value(null);
+
+  Future<void> refreshEnterpriseDirectory() async {
+    await enterpriseIdentity?.synchronize();
+  }
+
+  Future<void> close() async {
+    await enterpriseIdentity?.close();
+  }
 
   static const sessionKey = 'eshokfix.auth.session';
   static const passwordIterations = 120000;
@@ -81,6 +101,19 @@ class AuthService {
     required String password,
   }) async {
     _validateCredentials(username, displayName, password);
+    if (enterpriseIdentity != null && !enterpriseIdentity!.isPrimaryDevice) {
+      throw StateError('Una sucursal secundaria no puede crear un administrador. Espera a que el teléfono principal configure el taller.');
+    }
+
+    final salt = _randomBytes(16);
+    final hash = _derive(password, salt);
+    final remoteUserId = await enterpriseIdentity?.bootstrapInitialAdmin(
+      username: username.trim(),
+      displayName: displayName.trim(),
+      pinSalt: base64Encode(salt),
+      pinHash: base64Encode(hash),
+    );
+
     await db.transaction((tx) async {
       final rows = await tx.rawQuery(
         "SELECT COUNT(*) total FROM users WHERE COALESCE(password_hash,'') != ''",
@@ -88,40 +121,42 @@ class AuthService {
       if ((rows.first['total'] as num).toInt() != 0) {
         throw StateError('La configuración inicial ya fue completada.');
       }
-      final existing = await tx.query('users',
-          where: 'username=?', whereArgs: [username.trim()], limit: 1);
-      final salt = _randomBytes(16);
-      final hash = _derive(password, salt);
+      final existing = await tx.query(
+        'users',
+        where: 'username=? COLLATE NOCASE',
+        whereArgs: [username.trim()],
+        limit: 1,
+      );
+      final values = <String, Object?>{
+        'username': username.trim(),
+        'display_name': displayName.trim(),
+        'role': 'ADMIN',
+        'active': 1,
+        'password_salt': base64Encode(salt),
+        'password_hash': base64Encode(hash),
+        'enterprise_user_id': remoteUserId,
+        'failed_attempts': 0,
+        'locked_until': null,
+        'last_login_at': null,
+      };
       if (existing.isEmpty) {
-        await tx.insert('users', {
-          'username': username.trim(),
-          'display_name': displayName.trim(),
-          'role': 'ADMIN',
-          'active': 1,
-          'password_salt': base64Encode(salt),
-          'password_hash': base64Encode(hash),
-          'failed_attempts': 0,
-          'locked_until': null,
-          'last_login_at': null,
-          'created_at': DateTime.now().toIso8601String(),
-        });
+        values['created_at'] = DateTime.now().toIso8601String();
+        await tx.insert('users', values);
       } else {
-        await tx.update('users', {
-          'display_name': displayName.trim(),
-          'role': 'ADMIN',
-          'active': 1,
-          'password_salt': base64Encode(salt),
-          'password_hash': base64Encode(hash),
-          'failed_attempts': 0,
-          'locked_until': null,
-        }, where: 'id=?', whereArgs: [existing.first['id']]);
+        await tx.update(
+          'users',
+          values,
+          where: 'id=?',
+          whereArgs: [existing.first['id']],
+        );
       }
     });
   }
 
   Future<AuthUser?> login(String username, String password) async {
+    await enterpriseIdentity?.synchronize();
     final rows = await db.query('users',
-        where: 'username=?', whereArgs: [username.trim()], limit: 1);
+        where: 'username=? COLLATE NOCASE', whereArgs: [username.trim()], limit: 1);
     if (rows.isEmpty) {
       _derive(password, _randomBytes(16));
       return null;
@@ -310,6 +345,7 @@ class AuthService {
           SELECT id FROM users WHERE UPPER(role)='ADMIN' ORDER BY id ASC LIMIT 1
         ) THEN 1 ELSE 0 END AS protected_admin
       FROM users
+      WHERE COALESCE(users.enterprise_deleted, 0) = 0
       ORDER BY display_name COLLATE NOCASE
     """);
   }
@@ -323,17 +359,27 @@ class AuthService {
     await _requirePermission('users.manage');
     _validateCredentials(username, displayName, password);
     final normalizedRole = role.toUpperCase();
-    if (!rolePermissions.containsKey(normalizedRole)) {
-      throw ArgumentError('Selecciona un rol válido.');
+    if (!rolePermissions.containsKey(normalizedRole) || normalizedRole == 'ADMIN') {
+      throw ArgumentError('Solo existe un administrador principal. Selecciona ENCARGADO, TECNICO o CAJA.');
     }
+
     final salt = _randomBytes(16);
+    final hash = _derive(password, salt);
+    final remoteUser = await enterpriseIdentity?.createUser(
+      username: username.trim(),
+      displayName: displayName.trim(),
+      role: normalizedRole,
+      pinSalt: base64Encode(salt),
+      pinHash: base64Encode(hash),
+    );
     await db.insert('users', {
       'username': username.trim(),
       'display_name': displayName.trim(),
       'role': normalizedRole,
       'active': 1,
       'password_salt': base64Encode(salt),
-      'password_hash': base64Encode(_derive(password, salt)),
+      'password_hash': base64Encode(hash),
+      'enterprise_user_id': remoteUser?['user_id']?.toString(),
       'failed_attempts': 0,
       'locked_until': null,
       'last_login_at': null,
@@ -349,27 +395,44 @@ class AuthService {
   }) async {
     await _requirePermission('users.manage');
     if (displayName.trim().isEmpty) throw ArgumentError('El nombre es obligatorio.');
-    if (!rolePermissions.containsKey(role.toUpperCase())) {
+    final normalizedRole = role.toUpperCase();
+    if (!rolePermissions.containsKey(normalizedRole)) {
       throw ArgumentError('Selecciona un rol válido.');
     }
-    final rows = await db.query('users', columns: ['role'],
-        where: 'id=?', whereArgs: [id], limit: 1);
+    final rows = await db.query(
+      'users',
+      where: 'id=?',
+      whereArgs: [id],
+      limit: 1,
+    );
     if (rows.isEmpty) throw StateError('Usuario no encontrado.');
-    if (rows.first['role'] == 'ADMIN' && (!active || role.toUpperCase() != 'ADMIN')) {
-      final admins = Sqflite.firstIntValue(await db.rawQuery(
-        "SELECT COUNT(*) FROM users WHERE role='ADMIN' AND active=1",
-      )) ?? 0;
-      if (admins <= 1) throw StateError('Debe existir al menos un administrador activo.');
+    final current = rows.first;
+    final currentRole = current['role']?.toString().toUpperCase() ?? '';
+    if (currentRole == 'ADMIN' && (!active || normalizedRole != 'ADMIN')) {
+      throw StateError('La cuenta administradora principal está protegida.');
     }
+    if (currentRole != 'ADMIN' && normalizedRole == 'ADMIN') {
+      throw StateError('No se pueden crear administradores adicionales.');
+    }
+
+    await enterpriseIdentity?.updateUser(
+      remoteUserId: current['enterprise_user_id']?.toString() ?? '',
+      displayName: displayName,
+      role: normalizedRole,
+      active: active,
+    );
     await db.update('users', {
       'display_name': displayName.trim(),
-      'role': role.toUpperCase(),
+      'role': normalizedRole,
       'active': active ? 1 : 0,
     }, where: 'id=?', whereArgs: [id]);
-    if (!active || rows.first['role'] != role.toUpperCase()) {
-      await db.update('auth_sessions',
-          {'revoked_at': DateTime.now().toIso8601String()},
-          where: 'user_id=? AND revoked_at IS NULL', whereArgs: [id]);
+    if (!active || currentRole != normalizedRole) {
+      await db.update(
+        'auth_sessions',
+        {'revoked_at': DateTime.now().toIso8601String()},
+        where: 'user_id=? AND revoked_at IS NULL',
+        whereArgs: [id],
+      );
     }
   }
 
@@ -392,31 +455,22 @@ class AuthService {
     if (userId == currentUserId) {
       throw StateError('No puedes eliminar la cuenta con la que tienes iniciada sesión.');
     }
+    final targets = await db.query(
+      'users',
+      where: 'id=?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    if (targets.isEmpty) throw StateError('Usuario no encontrado.');
+    final target = targets.first;
+    if ((target['role'] as String).toUpperCase() == 'ADMIN') {
+      throw StateError('La cuenta administradora principal está protegida y no se puede eliminar.');
+    }
 
+    await enterpriseIdentity?.deleteUser(
+      remoteUserId: target['enterprise_user_id']?.toString() ?? '',
+    );
     await db.transaction((tx) async {
-      final targets = await tx.query(
-        'users',
-        columns: ['id', 'role', 'username'],
-        where: 'id=?',
-        whereArgs: [userId],
-        limit: 1,
-      );
-      if (targets.isEmpty) throw StateError('Usuario no encontrado.');
-
-      final target = targets.first;
-      if ((target['role'] as String).toUpperCase() == 'ADMIN') {
-        final originalAdmins = await tx.query(
-          'users',
-          columns: ['id'],
-          where: "UPPER(role)='ADMIN'",
-          orderBy: 'id ASC',
-          limit: 1,
-        );
-        if (originalAdmins.isNotEmpty && originalAdmins.first['id'] == userId) {
-          throw StateError('La cuenta administradora original está protegida y no se puede eliminar.');
-        }
-      }
-
       await tx.update(
         'inventory_price_history',
         {'changed_by': null},
@@ -432,21 +486,40 @@ class AuthService {
   Future<void> resetPassword(int userId, String newPassword) async {
     await _requirePermission('users.manage');
     _validatePassword(newPassword);
+    final rows = await db.query('users', where: 'id=?', whereArgs: [userId], limit: 1);
+    if (rows.isEmpty) throw StateError('Usuario no encontrado.');
+    final user = rows.first;
     final salt = _randomBytes(16);
-    final changed = await db.update('users', {
+    final hash = _derive(newPassword, salt);
+
+    await enterpriseIdentity?.updateUser(
+      remoteUserId: user['enterprise_user_id']?.toString() ?? '',
+      displayName: user['display_name']?.toString() ?? '',
+      role: user['role']?.toString() ?? 'TECNICO',
+      active: (user['active'] as num?)?.toInt() == 1,
+      pinSalt: base64Encode(salt),
+      pinHash: base64Encode(hash),
+    );
+    await db.update('users', {
       'password_salt': base64Encode(salt),
-      'password_hash': base64Encode(_derive(newPassword, salt)),
+      'password_hash': base64Encode(hash),
       'failed_attempts': 0,
       'locked_until': null,
     }, where: 'id=?', whereArgs: [userId]);
-    if (changed == 0) throw StateError('Usuario no encontrado.');
-    await db.update('auth_sessions',
-        {'revoked_at': DateTime.now().toIso8601String()},
-        where: 'user_id=? AND revoked_at IS NULL', whereArgs: [userId]);
+    await db.update(
+      'auth_sessions',
+      {'revoked_at': DateTime.now().toIso8601String()},
+      where: 'user_id=? AND revoked_at IS NULL',
+      whereArgs: [userId],
+    );
   }
 
-
   Future<void> _requirePermission(String permission) async {
+    if (permission == 'users.manage' &&
+        enterpriseIdentity != null &&
+        !enterpriseIdentity!.isPrimaryDevice) {
+      throw StateError('Los usuarios de la empresa solo se administran desde el teléfono principal.');
+    }
     final token = await _secureStorage.read(key: sessionKey);
     if (token == null || token.isEmpty) {
       throw StateError('Inicia sesión para administrar usuarios.');
@@ -473,7 +546,53 @@ class AuthService {
   }
 
   void _validateCredentials(String username, String displayName, String password) {
-    if (username.trim().length < 3) throw ArgumentError('El usuario debe tener al menos 3 caracteres.');
+    final normalizedUsername = username.trim();
+    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{2,39}
+    if (displayName.trim().isEmpty) throw ArgumentError('El nombre es obligatorio.');
+    _validatePassword(password);
+  }
+
+  void _validatePassword(String password) {
+    if (password.length != 6 ||
+        password.codeUnits.any((digit) => digit < 48 || digit > 57)) {
+      throw ArgumentError('El PIN debe contener exactamente 6 dígitos numéricos.');
+    }
+  }
+  Uint8List _derive(String password, List<int> salt) {
+    final key = utf8.encode(password);
+    final block = Uint8List(salt.length + 4)..setRange(0, salt.length, salt);
+    block[block.length - 1] = 1;
+    final hmac = Hmac(sha256, key);
+    var u = hmac.convert(block).bytes;
+    final output = Uint8List.fromList(u);
+    for (var i = 1; i < passwordIterations; i++) {
+      u = hmac.convert(u).bytes;
+      for (var j = 0; j < output.length; j++) {
+        output[j] ^= u[j];
+      }
+    }
+    return output;
+  }
+
+  bool _constantTimeEquals(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    var difference = 0;
+    for (var i = 0; i < a.length; i++) {
+      difference |= a[i] ^ b[i];
+    }
+    return difference == 0;
+  }
+
+  List<int> _randomBytes(int length) {
+    final random = Random.secure();
+    return List<int>.generate(length, (_) => random.nextInt(256));
+  }
+
+  String _randomToken() => base64UrlEncode(_randomBytes(32));
+}
+).hasMatch(normalizedUsername)) {
+      throw ArgumentError('El usuario debe tener entre 3 y 40 caracteres y usar letras, números, punto, guion o guion bajo.');
+    }
     if (displayName.trim().isEmpty) throw ArgumentError('El nombre es obligatorio.');
     _validatePassword(password);
   }
