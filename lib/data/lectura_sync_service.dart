@@ -1836,12 +1836,12 @@ class LecturaSyncService {
       if (localId != null) {
         final pending = await db.query(
           'sync_outbox',
-          columns: ['payload_json'],
+          columns: ['payload'],
           where: "entity='inventory_movement' AND sync_state IN ('LOCAL_ONLY','CONFLICT')",
         );
         for (final row in pending) {
           try {
-            final raw = jsonDecode(row['payload_json']?.toString() ?? '{}');
+            final raw = jsonDecode(row['payload']?.toString() ?? '{}');
             if (raw is Map && (raw['item_id'] as num?)?.toInt() == localId) {
               await _saveInbox(db, change, 'LOCAL_PENDING_CHANGE');
               return 'unresolved';
