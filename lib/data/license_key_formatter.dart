@@ -16,7 +16,13 @@ class EshkLicenseKeyInputFormatter extends TextInputFormatter {
     final compact = trimmed.replaceAll(RegExp(r'[^A-Z0-9]'), '');
     final hasPrefix = trimmed.startsWith('ESHK-') ||
         (compact.startsWith('ESHK') && compact.length > 16);
-    final payload = hasPrefix ? compact.substring(4) : compact;
+    var payload = hasPrefix ? compact.substring(4) : compact;
+    // A TextField initialized with "ESHK-" may prepend its fixed prefix
+    // when a customer pastes a complete key that already contains "ESHK-".
+    // Remove that duplicated prefix instead of treating it as key data.
+    if (hasPrefix && payload.startsWith('ESHK')) {
+      payload = payload.substring(4);
+    }
     final limited = payload.length > 16 ? payload.substring(0, 16) : payload;
     if (limited.isEmpty) return 'ESHK-';
 
