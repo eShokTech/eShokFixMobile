@@ -1176,7 +1176,7 @@ class MultibranchLicenseService {
       }
       final rawLease = result['lease'];
       if (rawLease is! Map) {
-        throw MultibranchLicenseException(
+        throw const MultibranchLicenseException(
           'App Manager no devolvió un lease válido durante la verificación.',
           code: 'INVALID_VERIFY_RESPONSE',
         );
