@@ -804,7 +804,7 @@ class LecturaSyncService {
     final cash = await db.query(
       'cash_movements',
       where: 'concept LIKE ?',
-      whereArgs: ['%' + rows.first['folio'].toString() + '%'],
+      whereArgs: ['%${rows.first['folio']}%'],
       orderBy: 'id ASC',
     );
     return {
@@ -1467,7 +1467,7 @@ class LecturaSyncService {
           limit: 1,
         );
         if (localOrderId == null && folioRows.isNotEmpty) {
-          localFolio = '$rawFolio-\${remoteId.substring(0, remoteId.length < 6 ? remoteId.length : 6)}';
+          localFolio = '$rawFolio-${remoteId.substring(0, remoteId.length < 6 ? remoteId.length : 6)}';
         }
         final orderValues = <String, Object?>{
           'folio': localFolio,
