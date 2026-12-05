@@ -116,7 +116,7 @@ extension LocalStoreSalesOperations on LocalStore {
           'stock': stock - quantity, 'updated_at': now,
         }, where: 'id=?', whereArgs: [itemId]);
         await _recordInventoryMovement(
-          tx, itemId, quantity, 'OUT', 'Venta POS', now,
+          tx, itemId as int, quantity, 'OUT', 'Venta POS', now,
         );
       }
 
