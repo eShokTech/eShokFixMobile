@@ -116,7 +116,7 @@ jobs:
 
       - name: Configure stable Android signing key
         id: signing
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024' || github.event.pull_request.head.ref == 'feature/eshokfix-enterprise-identity'))
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync' || github.event.pull_request.head.ref == 'feature/eshokfix-enterprise-identity' || github.event.pull_request.head.ref == 'feature/mobile-total-sync-0024'))
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -226,7 +226,7 @@ jobs:
           echo "Signed update APK validated for in-place update. Hosted runner has no KVM, so emulator installation is not available here."
 
       - name: Upload stable signed APK
-        if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024'))
+        if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync' || github.event.pull_request.head.ref == 'feature/mobile-total-sync-0024')))
         uses: actions/upload-artifact@v4
         with:
           name: eShokFix-Mobile-stable
@@ -245,7 +245,7 @@ jobs:
           retention-days: 14
 
       - name: Upload App Manager integration candidate APK
-        if: steps.signing.outputs.ready == 'true' && github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024'
+        if: steps.signing.outputs.ready == 'true' && github.ref == 'refs/heads/feature/appmanager-secure-activation-sync'
         uses: actions/upload-artifact@v4
         with:
           name: eShokFix-Mobile-appmanager-candidate
@@ -254,7 +254,7 @@ jobs:
           retention-days: 14
 
       - name: Publish in-app update
-        if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/eshokfix-enterprise-identity'))
+        if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync' || github.event.pull_request.head.ref == 'feature/mobile-total-sync-0024' || github.event.pull_request.head.ref == 'feature/eshokfix-enterprise-identity')))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mobile-${{ github.run_number }}
