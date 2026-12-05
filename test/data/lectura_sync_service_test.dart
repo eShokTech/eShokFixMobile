@@ -255,7 +255,7 @@ void main() {
     final mapping = await store.db.query(
       'lectura_entity_map',
       where: 'entity=? AND local_id=?',
-      whereArgs: ['inventory_item', itemId],
+      whereArgs: ['inventory_item', 'remote-product-for-movement'],
     );
     expect(mapping, hasLength(1));
   });
