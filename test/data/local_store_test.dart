@@ -39,7 +39,14 @@ void main() {
       databaseName: databaseName,
       seedDemo: false,
     );
-    expect(await store.setting('shop_name'), 'Computech · eShokFix');
+    var shopNameRows = await store.db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['shop_name'],
+      limit: 1,
+    );
+    expect(shopNameRows.single['value'], 'Computech · eShokFix');
     expect(await store.db.query('clients'), isEmpty);
     expect(await store.db.query('users'), isEmpty);
 
@@ -49,7 +56,14 @@ void main() {
       seedDemo: false,
     );
 
-    expect(await store.setting('shop_name'), 'Computech · eShokFix');
+    shopNameRows = await store.db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['shop_name'],
+      limit: 1,
+    );
+    expect(shopNameRows.single['value'], 'Computech · eShokFix');
     expect(await store.db.query('clients'), isEmpty);
     expect(await store.db.query('users'), isEmpty);
     final duplicateShopName = await store.db.rawQuery(
