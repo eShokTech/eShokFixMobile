@@ -5,6 +5,7 @@ import 'dart:io';
 bool _isRevocationSignalText(String value) {
   final normalized = value.toUpperCase();
   return normalized.contains('REVOK') ||
+      normalized.contains('REVOC') ||
       normalized.contains('CADUC') ||
       normalized.contains('EXPIRED') ||
       normalized.contains('DEVICE_DISABLED') ||
