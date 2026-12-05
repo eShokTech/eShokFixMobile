@@ -333,12 +333,10 @@ extension LocalStoreWorkshopOperations on LocalStore {
       await tx.update('inventory_items', {
         'stock': stock - quantity, 'updated_at': now,
       }, where: 'id=?', whereArgs: [itemId]);
-      await tx.insert('inventory_movements', {
-        'item_id': itemId, 'movement_type': 'OUT',
-        'quantity': quantity,
-        'reason': 'Refacción en orden ${orderRow['folio']}',
-        'related_order_id': orderId, 'created_at': now,
-      });
+      await _recordInventoryMovement(
+        tx, itemId, quantity, 'OUT',
+        'Refacción en orden ${orderRow['folio']}', now,
+      );
       await tx.update('service_orders', {
         'parts_total': FinancialRules.money(newPartsTotal), 'total': FinancialRules.money(newTotal),
       }, where: 'id=?', whereArgs: [orderId]);
