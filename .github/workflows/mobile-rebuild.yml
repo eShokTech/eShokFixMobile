@@ -65,9 +65,8 @@ jobs:
             /usr/local/lib/android/sdk/emulator \
             /usr/local/lib/android/sdk/system-images
 
-          if command -v docker >/dev/null 2>&1; then
-            sudo docker system prune --all --force || true
-          fi
+          # This workflow does not use Docker. Skip image pruning to avoid
+          # spending runner time on unrelated container cleanup.
 
           echo "Runner cleanup completed; verifying available storage before Gradle starts."
           echo "Disk space after cleanup:"
