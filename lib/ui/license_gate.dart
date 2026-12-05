@@ -45,6 +45,7 @@ class _LicenseGateState extends State<LicenseGate>
   DeviceIdentitySnapshot? _deviceIdentity;
   String? _licenseStatusMessage;
   StreamSubscription<Map<String, dynamic>>? _primaryRequestSubscription;
+  StreamSubscription<MultibranchLicenseState>? _revocationSubscription;
   Timer? _primaryRequestRetryTimer;
   Timer? _licenseValidationTimer;
   bool _licenseCheckInProgress = false;
@@ -55,6 +56,10 @@ class _LicenseGateState extends State<LicenseGate>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _revocationSubscription =
+        MultibranchLicenseService.revocationEvents.listen((state) {
+      if (mounted) unawaited(_terminateLocalLicense(state));
+    });
     _initialize();
   }
 
@@ -192,7 +197,9 @@ class _LicenseGateState extends State<LicenseGate>
   Future<void> _terminateLocalLicense(
     MultibranchLicenseState state,
   ) async {
-    if (!mounted) return;
+    if (!mounted || (_license == null && _licenseStatusMessage != null)) {
+      return;
+    }
     final service = MultibranchLicenseService.shared;
     _licenseValidationTimer?.cancel();
     _primaryRequestRetryTimer?.cancel();
@@ -653,6 +660,7 @@ class _LicenseGateState extends State<LicenseGate>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _revocationSubscription?.cancel();
     _licenseValidationTimer?.cancel();
     _primaryRequestRetryTimer?.cancel();
     _primaryRequestSubscription?.cancel();

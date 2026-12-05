@@ -9,9 +9,13 @@ void main() {
   late HttpServer server;
   late StreamSubscription<HttpRequest> subscription;
   late List<Map<String, Object?>> received;
+  int responseStatus = HttpStatus.ok;
+  Object? responseOverride;
 
   setUp(() async {
     received = [];
+    responseStatus = HttpStatus.ok;
+    responseOverride = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     subscription = server.listen((request) async {
       if (request.uri.path == '/api/v1/lectura/listen' &&
@@ -29,6 +33,12 @@ void main() {
       final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
       received.add(body.map((key, value) => MapEntry(key.toString(), value)));
       request.response.headers.contentType = ContentType.json;
+      if (responseOverride != null) {
+        request.response.statusCode = responseStatus;
+        request.response.write(jsonEncode(responseOverride));
+        await request.response.close();
+        return;
+      }
       if (request.uri.path.endsWith('/operations')) {
         request.response.write(jsonEncode({'sequence': 12, 'duplicate': false}));
       } else {
@@ -72,6 +82,95 @@ void main() {
     expect((pulled['changes'] as List).single['entity_id'], 'SKU-1');
     expect(received.first['activation_token'], 'device-token');
     expect(received.last['after'], 4);
+    await client.close();
+  });
+
+  test('recognizes device revocation delivered as a message-only error', () async {
+    responseStatus = HttpStatus.conflict;
+    responseOverride = {
+      'detail': 'APP MANAGER INFORMO QUE ESTE DISPOSITIVO FUE REVOCADO',
+    };
+    final client = LecturaSyncClient(
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      activationToken: 'device-token',
+      installationId: 'installation-1',
+    );
+
+    await expectLater(
+      client.pullChanges(),
+      throwsA(
+        isA<LecturaSyncException>().having(
+          (error) => error.isAuthorizationRevoked,
+          'isAuthorizationRevoked',
+          isTrue,
+        ),
+      ),
+    );
+    await client.close();
+  });
+
+  test('recognizes structured DEVICE_REVOKED and successful revocation payloads', () async {
+    responseStatus = HttpStatus.conflict;
+    responseOverride = {
+      'detail': {'code': 'DEVICE_REVOKED'},
+    };
+    final client = LecturaSyncClient(
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      activationToken: 'device-token',
+      installationId: 'installation-1',
+    );
+    await expectLater(
+      client.pullChanges(),
+      throwsA(
+        isA<LecturaSyncException>().having(
+          (error) => error.isAuthorizationRevoked,
+          'isAuthorizationRevoked',
+          isTrue,
+        ),
+      ),
+    );
+    await client.close();
+
+    responseStatus = HttpStatus.ok;
+    responseOverride = {'device_revoked': true, 'status': 'revoked'};
+    final secondClient = LecturaSyncClient(
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      activationToken: 'device-token',
+      installationId: 'installation-1',
+    );
+    await expectLater(
+      secondClient.pullChanges(),
+      throwsA(
+        isA<LecturaSyncException>().having(
+          (error) => error.isAuthorizationRevoked,
+          'isAuthorizationRevoked',
+          isTrue,
+        ),
+      ),
+    );
+    await secondClient.close();
+  });
+
+  test('does not mistake temporary network errors for revocation', () async {
+    responseStatus = HttpStatus.serviceUnavailable;
+    responseOverride = {
+      'detail': {'code': 'TEMPORARY_UNAVAILABLE'},
+    };
+    final client = LecturaSyncClient(
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      activationToken: 'device-token',
+      installationId: 'installation-1',
+    );
+    await expectLater(
+      client.pullChanges(),
+      throwsA(
+        isA<LecturaSyncException>().having(
+          (error) => error.isAuthorizationRevoked,
+          'isAuthorizationRevoked',
+          isFalse,
+        ),
+      ),
+    );
     await client.close();
   });
 

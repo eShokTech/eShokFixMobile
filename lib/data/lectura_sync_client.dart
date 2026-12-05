@@ -2,6 +2,18 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+bool _isRevocationSignalText(String value) {
+  final normalized = value.toUpperCase();
+  return normalized.contains('REVOK') ||
+      normalized.contains('CADUC') ||
+      normalized.contains('EXPIRED') ||
+      normalized.contains('DEVICE_DISABLED') ||
+      normalized.contains('BRANCH_DISABLED') ||
+      normalized.contains('LICENSE_DISABLED') ||
+      normalized.contains('DEVICE_NOT_AUTHORIZED') ||
+      normalized.contains('AUTHORIZATION_TERMINATED');
+}
+
 /// Transport client for App Manager's Lectura eShok synchronization gateway.
 ///
 /// WebSocket notifications are only hints. Durable operations are recovered
@@ -91,16 +103,42 @@ class LecturaSyncClient {
       }
       final decoded = body.trim().isEmpty ? <String, Object?>{} : jsonDecode(body);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        final detail = decoded is Map ? decoded['detail'] : null;
-        final code = detail is Map ? detail['code'] : null;
+        final detail = decoded is Map ? decoded['detail'] : decoded;
+        final detailMap = detail is Map ? detail : decoded;
+        final code = detailMap is Map
+            ? (detailMap['code'] ?? (decoded is Map ? decoded['code'] : null))
+                ?.toString()
+            : null;
+        final message = detail is Map
+            ? (detail['message'] ?? detail['detail'] ?? detail['code'])?.toString()
+            : detail?.toString();
         throw LecturaSyncException(
-          code is String ? code : 'HTTP_${response.statusCode}',
+          code ?? message ?? 'HTTP_${response.statusCode}',
+          statusCode: response.statusCode,
         );
       }
       if (response.isRedirect || decoded is! Map) {
         throw const LecturaSyncException('INVALID_RESPONSE');
       }
-      return decoded.map((key, value) => MapEntry(key.toString(), value));
+      final responseMap = decoded.map(
+        (key, value) => MapEntry(key.toString(), value),
+      );
+      final responseCode = responseMap['code']?.toString();
+      final responseStatus = responseMap['status']?.toString();
+      final responseMessage = responseMap['message']?.toString() ??
+          responseMap['detail']?.toString();
+      if (responseMap['revoked'] == true ||
+          responseMap['device_revoked'] == true ||
+          responseMap['license_revoked'] == true ||
+          _isRevocationSignalText(
+            '${responseCode ?? ''} ${responseStatus ?? ''} ${responseMessage ?? ''}',
+          )) {
+        throw LecturaSyncException(
+          responseCode ?? responseStatus ?? responseMessage ?? 'DEVICE_REVOKED',
+          statusCode: 403,
+        );
+      }
+      return responseMap;
     } on LecturaSyncException {
       rethrow;
     } on TimeoutException {
@@ -156,8 +194,14 @@ class LecturaSyncClient {
 }
 
 class LecturaSyncException implements Exception {
-  const LecturaSyncException(this.code);
+  const LecturaSyncException(this.code, {this.statusCode});
   final String code;
+  final int? statusCode;
+
+  bool get isAuthorizationRevoked =>
+      statusCode == 401 ||
+      statusCode == 403 ||
+      _isRevocationSignalText(code);
 
   @override
   String toString() => 'LecturaSyncException($code)';
