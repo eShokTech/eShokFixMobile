@@ -24,11 +24,24 @@ Future<void> _recordInventoryMovement(
   String reason,
   String createdAt,
 ) async {
-  await db.insert('inventory_movements', {
+  final movementId = await db.insert('inventory_movements', {
     'item_id': itemId,
     'movement_type': type,
     'quantity': quantity.abs(),
     'reason': reason,
+    'created_at': createdAt,
+  });
+  await db.insert('sync_outbox', {
+    'entity': 'inventory_movement',
+    'entity_id': movementId,
+    'operation': 'CREATE',
+    'payload': jsonEncode({
+      'item_id': itemId,
+      'movement_type': type,
+      'quantity': quantity.abs(),
+      'reason': reason,
+      'created_at': createdAt,
+    }),
     'created_at': createdAt,
   });
 }
