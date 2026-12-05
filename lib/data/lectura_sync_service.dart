@@ -804,7 +804,7 @@ class LecturaSyncService {
     final cash = await db.query(
       'cash_movements',
       where: 'concept LIKE ?',
-      whereArgs: ['%\${rows.first['folio']}%'],
+      whereArgs: ['%' + rows.first['folio'].toString() + '%'],
       orderBy: 'id ASC',
     );
     return {
@@ -1744,7 +1744,7 @@ class LecturaSyncService {
     }
 
     final data = Map<String, Object?>.from(
-      (payload as Map).map((key, value) => MapEntry(key.toString(), value)),
+      payload.map((key, value) => MapEntry(key.toString(), value)),
     );
     try {
       switch (entity) {
