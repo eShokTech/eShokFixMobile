@@ -1525,6 +1525,7 @@ class LecturaSyncService {
             });
           }
         }
+        final hasExplicitCashMovements = data['cash_movements'] is List;
         final rawPayments = data['payments'];
         if (rawPayments is List) {
           for (final raw in rawPayments) {
@@ -1536,16 +1537,18 @@ class LecturaSyncService {
               ...payment,
               'order_id': orderId,
             });
-            await tx.insert('cash_movements', {
-              'movement_type': 'IN',
-              'amount': (payment['amount'] as num?)?.toDouble() ?? 0,
-              'concept': 'Pago de reparación $localFolio',
-              'reference': payment['reference'] ?? payment['method'] ?? '',
-              'payment_method': payment['method'] ?? 'EFECTIVO',
-              'related_order_id': orderId,
-              'created_at': payment['created_at'] ??
-                  DateTime.now().toUtc().toIso8601String(),
-            });
+            if (!hasExplicitCashMovements) {
+              await tx.insert('cash_movements', {
+                'movement_type': 'IN',
+                'amount': (payment['amount'] as num?)?.toDouble() ?? 0,
+                'concept': 'Pago de reparación $localFolio',
+                'reference': payment['reference'] ?? payment['method'] ?? '',
+                'payment_method': payment['method'] ?? 'EFECTIVO',
+                'related_order_id': orderId,
+                'created_at': payment['created_at'] ??
+                    DateTime.now().toUtc().toIso8601String(),
+              });
+            }
           }
         }
         final rawRefunds = data['refunds'];
@@ -1559,15 +1562,30 @@ class LecturaSyncService {
               ...refund,
               'order_id': orderId,
             });
+            if (!hasExplicitCashMovements) {
+              await tx.insert('cash_movements', {
+                'movement_type': 'OUT',
+                'amount': (refund['amount'] as num?)?.toDouble() ?? 0,
+                'concept': 'Reembolso de orden $localFolio',
+                'reference': refund['method'] ?? '',
+                'payment_method': refund['method'] ?? 'EFECTIVO',
+                'related_order_id': orderId,
+                'created_at': refund['created_at'] ??
+                    DateTime.now().toUtc().toIso8601String(),
+              });
+            }
+          }
+        }
+        if (data['cash_movements'] is List) {
+          for (final raw in data['cash_movements'] as List) {
+            if (raw is! Map) continue;
+            final movement = Map<String, Object?>.from(
+              raw.map((key, value) => MapEntry(key.toString(), value)),
+            );
             await tx.insert('cash_movements', {
-              'movement_type': 'OUT',
-              'amount': (refund['amount'] as num?)?.toDouble() ?? 0,
-              'concept': 'Reembolso de orden $localFolio',
-              'reference': refund['method'] ?? '',
-              'payment_method': refund['method'] ?? 'EFECTIVO',
+              ...movement,
               'related_order_id': orderId,
-              'created_at': refund['created_at'] ??
-                  DateTime.now().toUtc().toIso8601String(),
+              'related_sale_id': null,
             });
           }
         }
@@ -1611,6 +1629,36 @@ class LecturaSyncService {
             ...warranty,
             'order_id': orderId,
           }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        final rawEvidence = data['evidences'];
+        if (rawEvidence is List) {
+          for (final raw in rawEvidence) {
+            if (raw is! Map) continue;
+            final evidence = Map<String, Object?>.from(
+              raw.map((key, value) => MapEntry(key.toString(), value)),
+            );
+            final caption = evidence['caption']?.toString() ?? '';
+            final createdAt = evidence['created_at']?.toString() ??
+                DateTime.now().toUtc().toIso8601String();
+            final existingEvidence = await tx.query(
+              'evidences',
+              columns: ['id'],
+              where: 'order_id=? AND caption=? AND created_at=?',
+              whereArgs: [orderId, caption, createdAt],
+              limit: 1,
+            );
+            if (existingEvidence.isNotEmpty) continue;
+            final fileName = evidence['file_name']?.toString() ?? '';
+            await tx.insert('evidences', {
+              'order_id': orderId,
+              'file_path': '',
+              'caption': fileName.isEmpty
+                  ? caption
+                  : '$caption · Archivo pendiente de transferir: $fileName',
+              'kind': evidence['kind'] ?? 'photo',
+              'created_at': createdAt,
+            });
+          }
         }
       });
       return 'applied';
