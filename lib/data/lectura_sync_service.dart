@@ -997,10 +997,6 @@ class LecturaSyncService {
     }.contains(entityType)) {
       return _applyRemoteAggregateChange(db, change);
     }
-    if (const {'sales.ticket', 'purchases.order', 'inventory.movement',
-      'cash.movement', 'cash.cut', 'service.evidence'}.contains(entityType)) {
-      return _applyRemoteAggregateChange(db, change);
-    }
     if (entityType != 'crm.client' &&
         entityType != 'crm.supplier' &&
         entityType != 'catalog.product') {
@@ -1668,6 +1664,15 @@ class LecturaSyncService {
         await _saveInbox(db, change, 'LOCAL_PENDING_CHANGE');
         return 'unresolved';
       }
+      if (const {'inventory_movement', 'cash_movement', 'cash_cut', 'evidence'}.contains(entity)) {
+        await db.update(
+          'lectura_entity_map',
+          {'last_sequence': sequence},
+          where: 'entity=? AND local_id=?',
+          whereArgs: [entity, localId],
+        );
+        return 'applied';
+      }
     }
 
     final data = Map<String, Object?>.from(
@@ -1817,7 +1822,7 @@ class LecturaSyncService {
     }
   }
 
-  Future<int> _resolveRemoteClient(
+  Future<int?> _resolveRemoteClient(
     DatabaseExecutor tx,
     Map<String, Object?>? client,
     String remoteId,
@@ -1831,7 +1836,7 @@ class LecturaSyncService {
         limit: 1);
       if (maps.isNotEmpty) return (maps.first['local_id'] as num).toInt();
     }
-    if (client == null) throw StateError('AGGREGATE_CLIENT_MISSING');
+    if (client == null) return null;
     final name = client['name']?.toString().trim() ?? '';
     if (name.isEmpty) throw StateError('INVALID_AGGREGATE_CLIENT');
     final phone = client['phone']?.toString() ?? '';
@@ -2168,7 +2173,16 @@ class LecturaSyncService {
         for (final raw in rawCash) {
           if (raw is! Map) continue;
           final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
-          await tx.insert('cash_movements', value);
+          final duplicate = await tx.query(
+            'cash_movements',
+            columns: ['id'],
+            where: 'movement_type=? AND amount=? AND concept=? AND created_at=?',
+            whereArgs: [
+              value['movement_type'], value['amount'], value['concept'], value['created_at'],
+            ],
+            limit: 1,
+          );
+          if (duplicate.isEmpty) await tx.insert('cash_movements', value);
         }
       }
     });
