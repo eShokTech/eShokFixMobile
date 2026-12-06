@@ -536,8 +536,11 @@ class _DashboardPageState extends State<DashboardPage> {
     _quoteClock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
       final now = DateTime.now();
-      if (_quoteDayKey(now) != _quoteDayKey(_quoteClockNow)) setState(() => _quoteClockNow = now);
-      else _quoteClockNow = now;
+      if (_quoteDayKey(now) != _quoteDayKey(_quoteClockNow)) {
+        setState(() => _quoteClockNow = now);
+      } else {
+        _quoteClockNow = now;
+      }
     });
   }
   String _quoteDayKey(DateTime value) {
@@ -582,8 +585,8 @@ class _DashboardPageState extends State<DashboardPage> {
             return GlassCard(
               gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Color(0xFFFFFFFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  const Expanded(child: Text('Tu taller, bajo control', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: eShokInk))),
+                const Row(children: [
+                  Expanded(child: Text('Tu taller, bajo control', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: eShokInk))),
                   const SizedBox(width: 8),
                   const SizedBox(width: 106, height: 66, child: BrandLogo(fit: BoxFit.contain)),
                 ]),
@@ -702,8 +705,8 @@ class _DashboardReportsCardState extends State<DashboardReportsCard> {
       return Material(color: Colors.transparent, child: InkWell(
         onTap: widget.onTap, borderRadius: BorderRadius.circular(18),
         child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Expanded(child: SectionHeading('Reportes del taller', subtitle: 'Vista gráfica de los acumulados')),
+          const Row(children: [
+            Expanded(child: SectionHeading('Reportes del taller', subtitle: 'Vista gráfica de los acumulados')),
             const Icon(Icons.arrow_forward_ios, size: 15, color: eShokPurple),
           ]),
           const SizedBox(height: 13),
