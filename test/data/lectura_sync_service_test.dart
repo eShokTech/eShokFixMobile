@@ -228,6 +228,147 @@ void main() {
     expect(inbox.single['conflict'], 1);
   });
 
+  test('primary organization rebind preserves workshop records and rebuilds Lectura metadata', () async {
+    final clientId = await store.saveClient(
+      name: 'Cliente conservado después de re-vincular',
+      phone: '8995550101',
+    );
+    final outboxRows = await store.db.query(
+      'sync_outbox',
+      where: "entity='client' AND entity_id=?",
+      whereArgs: [clientId],
+    );
+    final outboxId = (outboxRows.single['id'] as num).toInt();
+    await store.db.update(
+      'sync_outbox',
+      {'sync_state': 'SYNCED'},
+      where: 'id=?',
+      whereArgs: [outboxId],
+    );
+    await store.db.insert('lectura_sync_state', {
+      'key': 'organization_scope',
+      'value': 'old-test-organization',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await store.db.insert('lectura_sync_state', {
+      'key': 'server_cursor',
+      'value': '19',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await store.db.insert('lectura_sync_state', {
+      'key': 'initial_snapshot_v2',
+      'value': 'old-test-organization',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await store.db.insert('lectura_entity_map', {
+      'entity': 'client',
+      'local_id': clientId,
+      'remote_id': 'old-tenant-client-id',
+      'last_sequence': 19,
+    });
+    await store.db.insert('lectura_outbox_state', {
+      'outbox_id': outboxId,
+      'operation_id': '00000000-0000-4000-8000-000000000019',
+      'base_sequence': 19,
+      'attempt_count': 1,
+      'last_error': 'old tenant',
+    });
+    await store.db.insert('lectura_inbox', {
+      'sequence': 19,
+      'entity_type': 'crm.client',
+      'entity_id': 'old-tenant-client-id',
+      'operation_id': '00000000-0000-4000-8000-000000000019',
+      'action': 'upsert',
+      'payload_json': '{}',
+      'conflict': 1,
+      'reason': 'OLD_TENANT',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+
+    final migrationReport =
+        await service().rebindPrimaryOrganizationScope(store);
+
+    expect(
+      (migrationReport['local_state'] as Map)['organization_scope'],
+      'test-organization',
+    );
+    expect((migrationReport['local_state'] as Map)['server_cursor'], 0);
+    expect((migrationReport['scope_status'] as Map)['matches'], isTrue);
+    expect(
+      (migrationReport['last_event'] as Map)['stage'],
+      'primary_organization_rebind',
+    );
+
+    final preservedClient = await store.db.query(
+      'clients',
+      where: 'id=?',
+      whereArgs: [clientId],
+    );
+    expect(preservedClient.single['name'], 'Cliente conservado después de re-vincular');
+
+    expect(await store.db.query('lectura_entity_map'), isEmpty);
+    expect(await store.db.query('lectura_outbox_state'), isEmpty);
+    expect(await store.db.query('lectura_inbox'), isEmpty);
+    final resetOutbox = await store.db.query(
+      'sync_outbox',
+      where: 'id=?',
+      whereArgs: [outboxId],
+    );
+    expect(resetOutbox.single['sync_state'], 'LOCAL_ONLY');
+    final snapshot = await store.db.query(
+      'lectura_sync_state',
+      where: 'key=?',
+      whereArgs: ['initial_snapshot_v2'],
+    );
+    expect(snapshot.single['value'], 'test-organization');
+  });
+
+  test('secondary device cannot rebind an organization scope', () async {
+    await store.saveClient(name: 'Dato secundario', phone: '8995550102');
+    await store.db.insert('lectura_sync_state', {
+      'key': 'organization_scope',
+      'value': 'old-secondary-organization',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+    final secondaryLicense = MultibranchLicenseState(
+      serverUrl: 'http://127.0.0.1:8787',
+      activationToken: 'secondary-activation-token',
+      deviceFingerprint: List.filled(64, 'b').join(),
+      installationId: '00000000-0000-4000-8000-000000000002',
+      publicKeyDerB64: 'test-public-key',
+      keyId: 'test-key-id',
+      lease: {
+        'payload': {
+          'organization_id': 'test-organization',
+          'device_role': 'member',
+          'expires_at': DateTime.now().toUtc().add(const Duration(days: 7)).toIso8601String(),
+        },
+      },
+      checkIntervalDays: 8,
+      lastVerifiedAt: DateTime.now().toUtc(),
+      signatureValid: true,
+    );
+    final secondaryService = LecturaSyncService(
+      licenseLoader: () async => secondaryLicense,
+    );
+
+    await expectLater(
+      secondaryService.rebindPrimaryOrganizationScope(store),
+      throwsA(isA<StateError>()),
+    );
+    final scope = await store.db.query(
+      'lectura_sync_state',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['organization_scope'],
+    );
+    expect(scope.single['value'], 'old-secondary-organization');
+    expect(
+      (await store.db.query(
+        'clients',
+        where: "name='Dato secundario'",
+      )),
+      hasLength(1),
+    );
+  });
+
   test('does not mix cursors or entity maps between licensed organizations', () async {
     await store.saveClient(name: 'Cliente de empresa A');
     await service().syncNow(store);
