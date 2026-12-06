@@ -143,14 +143,14 @@ class _MultibranchPageState extends State<MultibranchPage> {
         icon: const Icon(Icons.sync_lock_rounded, color: eShokPurple),
         title: const Text('Re-vincular base local'),
         content: Text(
-          'Esta base conserva la identidad de una licencia anterior.\\n\\n'
-          'Empresa autorizada ahora: $organizationName\\n'
-          'Identidad local anterior: $localScope\\n\\n'
+          'Esta base conserva la identidad de una licencia anterior.\n\n'
+          'Empresa autorizada ahora: $organizationName\n'
+          'Identidad local anterior: $localScope\n\n'
           'Se conservarán los clientes, órdenes, inventario, ventas, compras, '
           'caja y demás datos del taller. Solo se reiniciarán los mapas, '
           'cursores y colas de Lectura para publicar una instantánea nueva '
           'en la empresa actual. Los datos remotos de la licencia anterior '
-          'no se combinarán.\\n\\n'
+          'no se combinarán.\n\n'
           'Continúa únicamente si esta es la empresa correcta.',
         ),
         actions: [
