@@ -129,6 +129,52 @@ class _MultibranchPageState extends State<MultibranchPage> {
     }
   }
 
+  Future<void> _showLecturaDiagnostics() async {
+    try {
+      final report = await LecturaSyncService.shared.diagnosticReport(widget.store);
+      final formatted = const JsonEncoder.withIndent('  ').convert(report);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Diagnóstico de Lectura eShok'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: SelectableText(
+                formatted,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 10, height: 1.35),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cerrar'),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: formatted));
+                if (!dialogContext.mounted) return;
+                Navigator.pop(dialogContext);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Diagnóstico JSON copiado. Puedes pegarlo aquí en el chat.')),
+                );
+              },
+              icon: const Icon(Icons.copy_rounded),
+              label: const Text('Copiar JSON'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo generar el diagnóstico: $error')),
+      );
+    }
+  }
+
   Widget _lecturaSyncCard() {
     final enabled = _licenseState?.syncAuthorized == true;
     final result = _lecturaResult;
@@ -197,6 +243,15 @@ class _MultibranchPageState extends State<MultibranchPage> {
               onPressed: enabled && !_lecturaBusy ? _runLecturaSync : null,
               icon: const Icon(Icons.sync_rounded),
               label: Text(_lecturaBusy ? 'Sincronizando…' : 'Sincronizar ahora'),
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _showLecturaDiagnostics,
+              icon: const Icon(Icons.bug_report_outlined),
+              label: const Text('Ver diagnóstico de sincronización'),
             ),
           ),
           const SizedBox(height: 6),
