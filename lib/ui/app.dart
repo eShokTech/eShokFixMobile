@@ -376,7 +376,9 @@ class _EShokFixShellState extends State<EShokFixShell> {
                 ),
               ),
         titleSpacing: 6,
-        title: SizedBox(
+        title: _view == 'nueva_orden'
+            ? const Text('Recibir equipo', style: TextStyle(fontWeight: FontWeight.w800))
+            : SizedBox(
           height: 42,
           child: TextField(
             controller: _globalSearchController,

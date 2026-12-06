@@ -259,10 +259,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
         ]),
         _gap(),
         _section('Cobro inicial', 'Descuento y anticipo, según permisos', Icons.payments_outlined, [
-          _twoFields(
+          if (_can('orders.pay'))
+            _twoFields(_field(_discount, 'Descuento', number: true),
+              _field(_deposit, 'Anticipo', number: true))
+          else
             _field(_discount, 'Descuento', number: true),
-            _can('orders.pay') ? _field(_deposit, 'Anticipo', number: true) : const SizedBox.shrink(),
-          ),
           if (_can('orders.pay')) ...[
             _gap(),
             DropdownButtonFormField<String>(
