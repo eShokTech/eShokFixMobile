@@ -98,8 +98,127 @@ class LecturaSyncService {
         'server_cursor': int.tryParse(state['server_cursor'] ?? '') ?? 0,
         'last_error': state['last_error'],
       },
+      'scope_status': <String, Object?>{
+        'matches': license != null &&
+            state['organization_scope'] == license.organizationId &&
+            license.organizationId.isNotEmpty,
+        'can_rebind_primary': license != null &&
+            license.syncAuthorized &&
+            license.isPrimaryDevice &&
+            state['organization_scope'] != null &&
+            state['organization_scope']!.isNotEmpty &&
+            state['organization_scope'] != license.organizationId,
+      },
       'last_event': lastEvent,
     };
+  }
+
+  /// Safely moves a primary device's existing local workshop data to its
+  /// currently authorized organization. Only Lectura metadata is reset; all
+  /// operational tables and their records remain untouched.
+  Future<Map<String, Object?>> rebindPrimaryOrganizationScope(
+    LocalStore store,
+  ) async {
+    store.requirePermission('settings.manage');
+    if (_running) {
+      throw StateError('No se puede re-vincular mientras Lectura está sincronizando.');
+    }
+
+    final license = await _licenseLoader();
+    if (license == null || !license.syncAuthorized) {
+      throw StateError('Se necesita una autorización empresarial vigente.');
+    }
+    if (!license.isPrimaryDevice) {
+      throw StateError(
+        'Solo el dispositivo principal puede re-vincular la base local. '
+        'Las sucursales secundarias deben conservar la identidad aprobada por el principal.',
+      );
+    }
+
+    final newScope = license.organizationId.trim();
+    if (newScope.isEmpty) {
+      throw StateError('La autorización no contiene una identidad de empresa válida.');
+    }
+
+    final scopeRows = await store.db.query(
+      'lectura_sync_state',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['organization_scope'],
+      limit: 1,
+    );
+    final oldScope = scopeRows.isEmpty
+        ? null
+        : scopeRows.first['value']?.toString();
+    if (oldScope == null || oldScope.isEmpty) {
+      throw StateError(
+        'La base todavía no tiene una empresa anterior registrada. '
+        'Usa Sincronizar ahora para vincularla por primera vez.',
+      );
+    }
+    if (oldScope == newScope) {
+      throw StateError('La base local ya está vinculada a la empresa autorizada.');
+    }
+
+    final oldCursor = await _readCursor(store.db);
+    const supportedEntities = <String>[
+      'client',
+      'supplier',
+      'inventory_item',
+      'inventory_movement',
+      'service_order',
+      'payment',
+      'order_part',
+      'sale',
+      'purchase',
+      'cash_movement',
+      'cash_cut',
+      'evidence',
+    ];
+    final placeholders = List.filled(supportedEntities.length, '?').join(',');
+
+    await store.db.transaction((tx) async {
+      // Existing business rows remain in place. Requeue supported entities so
+      // the primary can publish fresh snapshots into the newly licensed tenant.
+      await tx.rawUpdate(
+        "UPDATE sync_outbox SET sync_state='LOCAL_ONLY' "
+        "WHERE entity IN ($placeholders)",
+        supportedEntities,
+      );
+      await tx.delete('lectura_entity_map');
+      await tx.delete('lectura_outbox_state');
+      await tx.delete('lectura_inbox');
+      await tx.delete('lectura_sync_state');
+
+      await tx.insert('lectura_sync_state', {
+        'key': 'organization_scope',
+        'value': newScope,
+      });
+      await tx.insert('lectura_sync_state', {
+        'key': 'server_cursor',
+        'value': '0',
+      });
+      await tx.insert('lectura_sync_state', {
+        'key': 'diagnostic_last_event',
+        'value': jsonEncode({
+          'at': DateTime.now().toUtc().toIso8601String(),
+          'stage': 'primary_organization_rebind',
+          'status': 'ok',
+          'details': {
+            'previous_organization_scope': oldScope,
+            'new_organization_id': newScope,
+            'previous_server_cursor': oldCursor,
+            'business_data_preserved': true,
+            'remote_mappings_reset': true,
+            'initial_snapshot_requeued': true,
+          },
+        }),
+      });
+    });
+
+    await _queueInitialSnapshot(store.db, license, newScope);
+    await _normalizeLegacyOutbox(store.db);
+    return diagnosticReport(store);
   }
 
   Future<void> _recordDiagnostic(
