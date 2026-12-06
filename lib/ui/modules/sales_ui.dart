@@ -1917,6 +1917,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
 
     if (!_continuous) {
       _finished = true;
+      unawaited(AppSoundService.play(AppSound.scanSuccess));
       Navigator.pop(context, value);
       return;
     }

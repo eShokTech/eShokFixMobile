@@ -54,7 +54,7 @@ class MainActivity : FlutterFragmentActivity() {
                         descriptor.use { file ->
                             player.setDataSource(file.fileDescriptor, file.startOffset, file.length)
                         }
-                        player.setVolume(0.62f, 0.62f)
+                        player.setVolume(0.85f, 0.85f)
                         player.setOnCompletionListener { completed ->
                             completed.release()
                             if (soundPlayer === completed) soundPlayer = null
