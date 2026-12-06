@@ -22,7 +22,7 @@ Los clientes locales previos a esta versión reciben un UUID y se encolan autom�
 
 El móvil consulta `/api/v1/lectura/changes` con su cursor persistente. Las operaciones recibidas se aplican en una transacción SQLite junto con el avance del cursor. El cursor no avanza por separado de los cambios locales.
 
-El servicio sincroniza al iniciar la aplicación, cada 15 segundos mientras la app está activa, al volver a primer plano y cuando se pulsa el icono de nube en la barra superior. Si no hay red, los cambios locales permanecen en la cola y se reintentan.
+El servicio sincroniza al iniciar la aplicación, cada 15 segundos mientras la app está activa, al volver a primer plano y cuando se pulsa el icono de nube en la barra superior. Además mantiene un WebSocket saliente autenticado en `/api/v1/lectura/listen`: cuando otro dispositivo registra una operación, el aviso `noise` dispara inmediatamente un pull HTTP paginado. El WebSocket solo es un aviso; el registro HTTP persistente sigue siendo la fuente de verdad. Si Android cierra el socket o no hay red, el sondeo periódico y el evento de reanudación recuperan los cambios.
 
 ## Estado de sincronización y límites
 
