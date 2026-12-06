@@ -587,8 +587,8 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Row(children: [
                   Expanded(child: Text('Tu taller, bajo control', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: eShokInk))),
-                  const SizedBox(width: 8),
-                  const SizedBox(width: 106, height: 66, child: BrandLogo(fit: BoxFit.contain)),
+                  SizedBox(width: 8),
+                  SizedBox(width: 106, height: 66, child: BrandLogo(fit: BoxFit.contain)),
                 ]),
                 const SizedBox(height: 10),
                 Row(children: [
@@ -707,7 +707,7 @@ class _DashboardReportsCardState extends State<DashboardReportsCard> {
         child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Row(children: [
             Expanded(child: SectionHeading('Reportes del taller', subtitle: 'Vista gráfica de los acumulados')),
-            const Icon(Icons.arrow_forward_ios, size: 15, color: eShokPurple),
+            Icon(Icons.arrow_forward_ios, size: 15, color: eShokPurple),
           ]),
           const SizedBox(height: 13),
           if (snapshot.connectionState == ConnectionState.waiting) const LinearProgressIndicator(minHeight: 3)
