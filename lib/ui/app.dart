@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -523,18 +524,45 @@ class DashboardPage extends StatefulWidget {
 }
 class _DashboardPageState extends State<DashboardPage> {
   late Future<Map<String, Object?>> _data;
+  late Future<List<Map<String, Object?>>> _dailyQuotes;
+  Timer? _quoteClock;
+  DateTime _quoteClockNow = DateTime.now();
   @override
   void initState() {
     super.initState();
     _refresh();
+    _dailyQuotes = _loadDailyQuotes();
     widget.store.dataRevision.addListener(_onStoreDataChanged);
+    _quoteClock = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      final now = DateTime.now();
+      if (_quoteDayKey(now) != _quoteDayKey(_quoteClockNow)) setState(() => _quoteClockNow = now);
+      else _quoteClockNow = now;
+    });
   }
-  void _onStoreDataChanged() {
-    if (mounted) setState(_refresh);
+  String _quoteDayKey(DateTime value) {
+    final effective = value.hour < 14 ? value.subtract(const Duration(days: 1)) : value;
+    return '${effective.year}-${effective.month}-${effective.day}';
   }
+  Future<List<Map<String, Object?>>> _loadDailyQuotes() async {
+    try {
+      final raw = await rootBundle.loadString('assets/data/daily_quotes.json');
+      return (jsonDecode(raw) as List<dynamic>).cast<Map<String, Object?>>();
+    } catch (_) { return const []; }
+  }
+  List<Map<String, Object?>> _todayQuotes(List<Map<String, Object?>> catalog) {
+    if (catalog.isEmpty) return const [];
+    final effective = _quoteClockNow.hour < 14 ? _quoteClockNow.subtract(const Duration(days: 1)) : _quoteClockNow;
+    final day = DateTime(effective.year, effective.month, effective.day);
+    final dayIndex = day.difference(DateTime(2020, 1, 1)).inDays;
+    final first = ((dayIndex * 2) % catalog.length + catalog.length) % catalog.length;
+    return [catalog[first], catalog[(first + 1) % catalog.length]];
+  }
+  void _onStoreDataChanged() { if (mounted) setState(_refresh); }
   void _refresh() => _data = widget.store.dashboard();
   @override
   void dispose() {
+    _quoteClock?.cancel();
     widget.store.dataRevision.removeListener(_onStoreDataChanged);
     super.dispose();
   }
@@ -544,44 +572,169 @@ class _DashboardPageState extends State<DashboardPage> {
     builder: (context, snap) {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final d = snap.data!;
-      final recent = (d['recent'] as List).cast<Map<String, Object?>>();
-      return RefreshIndicator(onRefresh: () async => setState(_refresh), child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(), children: [
-          GlassCard(gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Color(0xFFFFFFFF)], begin: Alignment.topLeft, end: Alignment.bottomRight), child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Tu taller, bajo control', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: eShokInk)),
-              const SizedBox(height: 5),
-              const Text('Operación local lista para trabajar sin depender de Internet.', style: TextStyle(fontSize: 11, color: Color(0xFF756A85), height: 1.35)),
-              const SizedBox(height: 13),
-              FilledButton.icon(onPressed: () => widget.open('ordenes'), icon: const Icon(Icons.add, size: 18), label: const Text('Nueva orden')),
-            ])),
-            const SizedBox(width: 10),
-            const SizedBox(width: 112, height: 82, child: BrandLogo(fit: BoxFit.contain)),
+      return RefreshIndicator(onRefresh: () async {
+        setState(() { _refresh(); _dailyQuotes = _loadDailyQuotes(); });
+      }, child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+        FutureBuilder<List<Map<String, Object?>>>(
+          future: _dailyQuotes,
+          builder: (context, quoteSnap) {
+            final quotes = _todayQuotes(quoteSnap.data ?? const []);
+            return GlassCard(
+              gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Color(0xFFFFFFFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  const Expanded(child: Text('Tu taller, bajo control', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: eShokInk))),
+                  const SizedBox(width: 8),
+                  const SizedBox(width: 106, height: 66, child: BrandLogo(fit: BoxFit.contain)),
+                ]),
+                const SizedBox(height: 10),
+                Row(children: [
+                  const Icon(Icons.auto_awesome, color: eShokPurple, size: 16),
+                  const SizedBox(width: 6),
+                  const Text('INSPIRACIÓN DEL DÍA', style: TextStyle(fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w800, color: eShokPurple)),
+                  const Spacer(),
+                  Text('NUEVAS A LAS 2:00 P. M.', style: TextStyle(fontSize: 8, color: Colors.grey.shade600, fontWeight: FontWeight.w700)),
+                ]),
+                const SizedBox(height: 8),
+                if (quotes.isEmpty) const Text('Cada día, una nueva perspectiva.', style: TextStyle(fontSize: 13, color: Color(0xFF756A85)))
+                else ...quotes.asMap().entries.map((entry) {
+                  final quote = entry.value;
+                  return Padding(padding: EdgeInsets.only(bottom: entry.key == 0 ? 10 : 0),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Container(width: 3, height: 42, decoration: BoxDecoration(color: eShokPurpleLight, borderRadius: BorderRadius.circular(4))),
+                      const SizedBox(width: 9),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('“${_str(quote['text'])}”', style: const TextStyle(fontSize: 12, height: 1.35, color: eShokInk, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 3),
+                        Text('${_str(quote['category'])} · ${_str(quote['attribution'])}', style: const TextStyle(fontSize: 9, color: Color(0xFF81778D))),
+                      ])),
+                    ]));
+                }),
+                if (_activeDashboardAnnouncement != null) ...[
+                  const SizedBox(height: 12),
+                  _DashboardAnnouncementCard(announcement: _activeDashboardAnnouncement!),
+                ],
+              ]),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        const SectionHeading('Resumen operativo', subtitle: 'Indicadores de la base local'),
+        const SizedBox(height: 10),
+        GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.18, children: [
+          MetricCard(title: 'Órdenes activas', value: '${d['active']}', icon: Icons.assignment_outlined),
+          MetricCard(title: 'Listas para entregar', value: '${d['ready']}', icon: Icons.task_alt, tint: const Color(0xFF279B70)),
+          MetricCard(title: 'Clientes registrados', value: '${d['clients']}', icon: Icons.people_outline, tint: const Color(0xFF5288CB)),
+          MetricCard(title: 'Stock bajo', value: '${d['low_stock']}', icon: Icons.inventory_2_outlined, tint: const Color(0xFFD58B34)),
+        ]),
+        const SizedBox(height: 16),
+        GlassCard(child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Ingresos registrados hoy', style: TextStyle(fontSize: 11, color: Color(0xFF847A90), fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(_money(d['income_today']), style: const TextStyle(fontSize: 22, color: eShokPurple, fontWeight: FontWeight.w800)),
           ])),
-          const SizedBox(height: 16),
-          const SectionHeading('Resumen operativo', subtitle: 'Indicadores de la base local'),
-          const SizedBox(height: 10),
-          GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.18, children: [
-            MetricCard(title: 'Órdenes activas', value: '${d['active']}', icon: Icons.assignment_outlined),
-            MetricCard(title: 'Listas para entregar', value: '${d['ready']}', icon: Icons.task_alt, tint: const Color(0xFF279B70)),
-            MetricCard(title: 'Clientes registrados', value: '${d['clients']}', icon: Icons.people_outline, tint: const Color(0xFF5288CB)),
-            MetricCard(title: 'Stock bajo', value: '${d['low_stock']}', icon: Icons.inventory_2_outlined, tint: const Color(0xFFD58B34)),
-          ]),
-          const SizedBox(height: 16),
-          GlassCard(child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Ingresos registrados hoy', style: TextStyle(fontSize: 11, color: Color(0xFF847A90), fontWeight: FontWeight.w700)), const SizedBox(height: 4), Text(_money(d['income_today']), style: const TextStyle(fontSize: 22, color: eShokPurple, fontWeight: FontWeight.w800))])),
-            Container(width: 1, height: 42, color: eShokBorder),
-            Expanded(child: Padding(padding: const EdgeInsets.only(left: 15), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Ventas de hoy', style: TextStyle(fontSize: 11, color: Color(0xFF847A90), fontWeight: FontWeight.w700)), const SizedBox(height: 4), Text('${d['sales_today']}', style: const TextStyle(fontSize: 22, color: eShokInk, fontWeight: FontWeight.w800))]))),
-          ])),
-          const SizedBox(height: 16),
-          Row(children: [const Expanded(child: SectionHeading('Órdenes recientes')), TextButton(onPressed: () => widget.open('ordenes'), child: const Text('Ver todas'))]),
-          if (recent.isEmpty) const EmptyState(title: 'Aún no hay órdenes', message: 'Registra tu primer equipo para comenzar.'),
-          ...recent.map((o) => OrderListTile(order: o, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrderDetailPage(store: widget.store, orderId: o['id'] as int))))),
-          const SizedBox(height: 12),
-        ],
-      ));
+          Container(width: 1, height: 42, color: eShokBorder),
+          Expanded(child: Padding(padding: const EdgeInsets.only(left: 15), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Ventas de hoy', style: TextStyle(fontSize: 11, color: Color(0xFF847A90), fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text('${d['sales_today']}', style: const TextStyle(fontSize: 22, color: eShokInk, fontWeight: FontWeight.w800)),
+          ]))),
+        ])),
+        const SizedBox(height: 16),
+        DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes')),
+        const SizedBox(height: 12),
+      ]));
     },
   ));
+}
+
+const Map<String, Object?>? _activeDashboardAnnouncement = null;
+
+class _DashboardAnnouncementCard extends StatelessWidget {
+  const _DashboardAnnouncementCard({required this.announcement});
+  final Map<String, Object?> announcement;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(color: Colors.white.withValues(alpha: .8), borderRadius: BorderRadius.circular(14), border: Border.all(color: eShokBorder)),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Icon(Icons.campaign_outlined, color: eShokPurple),
+      const SizedBox(width: 9),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(_str(announcement['title']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+        const SizedBox(height: 3),
+        Text(_str(announcement['message']), style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      ])),
+    ]),
+  );
+}
+
+class DashboardReportsCard extends StatefulWidget {
+  const DashboardReportsCard({super.key, required this.store, required this.onTap});
+  final LocalStore store;
+  final VoidCallback onTap;
+  @override
+  State<DashboardReportsCard> createState() => _DashboardReportsCardState();
+}
+class _DashboardReportsCardState extends State<DashboardReportsCard> {
+  late Future<Map<String, double>> _future;
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.store.reportTotals();
+    widget.store.dataRevision.addListener(_refresh);
+  }
+  void _refresh() { if (mounted) setState(() => _future = widget.store.reportTotals()); }
+  @override
+  void dispose() { widget.store.dataRevision.removeListener(_refresh); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, double>>(
+    future: _future,
+    builder: (context, snapshot) {
+      final values = snapshot.data;
+      final orders = values?['orders_total'] ?? 0;
+      final sales = values?['sales_total'] ?? 0;
+      final maxValue = math.max(orders, sales);
+      final orderFraction = maxValue <= 0 ? 0.0 : orders / maxValue;
+      final salesFraction = maxValue <= 0 ? 0.0 : sales / maxValue;
+      return Material(color: Colors.transparent, child: InkWell(
+        onTap: widget.onTap, borderRadius: BorderRadius.circular(18),
+        child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Expanded(child: SectionHeading('Reportes del taller', subtitle: 'Vista gráfica de los acumulados')),
+            const Icon(Icons.arrow_forward_ios, size: 15, color: eShokPurple),
+          ]),
+          const SizedBox(height: 13),
+          if (snapshot.connectionState == ConnectionState.waiting) const LinearProgressIndicator(minHeight: 3)
+          else if (snapshot.hasError) const Text('No se pudieron cargar los indicadores.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))
+          else ...[
+            _DashboardReportBar(label: 'Servicios', value: orders, fraction: orderFraction, color: eShokPurple),
+            const SizedBox(height: 10),
+            _DashboardReportBar(label: 'Ventas POS', value: sales, fraction: salesFraction, color: const Color(0xFF29966F)),
+            const SizedBox(height: 10),
+            Text('Importes acumulados registrados en este dispositivo', style: TextStyle(fontSize: 9, color: Colors.grey.shade600)),
+          ],
+        ])),
+      ));
+    },
+  );
+}
+class _DashboardReportBar extends StatelessWidget {
+  const _DashboardReportBar({required this.label, required this.value, required this.fraction, required this.color});
+  final String label;
+  final double value;
+  final double fraction;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Row(children: [
+      Expanded(child: Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF766D81), fontWeight: FontWeight.w700))),
+      Text(_money(value), style: const TextStyle(fontSize: 11, color: eShokInk, fontWeight: FontWeight.w800)),
+    ]),
+    const SizedBox(height: 5),
+    ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: fraction, minHeight: 7, backgroundColor: const Color(0xFFF0ECF5), color: color)),
+  ]);
 }
 
 class OrderListTile extends StatelessWidget {
