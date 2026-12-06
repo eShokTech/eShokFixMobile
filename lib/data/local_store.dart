@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../domain/workflow.dart';
@@ -13,14 +14,15 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, 'eshokfix_mobile_v1.db'),
-      version: 1,
+      version: 2,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
         batch.execute('''CREATE TABLE clients(
           id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT,
           whatsapp TEXT, email TEXT, address TEXT, notes TEXT,
-          created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_demo INTEGER NOT NULL DEFAULT 0)''');
+          created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_demo INTEGER NOT NULL DEFAULT 0,
+          lectura_id TEXT, lectura_sequence INTEGER NOT NULL DEFAULT 0)''');
         batch.execute('''CREATE TABLE devices(
           id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL,
           brand TEXT, model TEXT, color TEXT, imei TEXT, serial TEXT,
@@ -106,7 +108,67 @@ class LocalStore {
         batch.execute('CREATE INDEX idx_events_order ON order_events(order_id, created_at)');
         batch.execute('CREATE INDEX idx_cash_created ON cash_movements(created_at)');
         batch.execute('CREATE INDEX idx_outbox_state ON sync_outbox(sync_state)');
+        batch.execute('CREATE UNIQUE INDEX idx_clients_lectura_id ON clients(lectura_id)');
+        batch.execute('''CREATE TABLE lectura_outbox(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          operation_id TEXT NOT NULL UNIQUE,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          action TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          base_sequence INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          sync_state TEXT NOT NULL DEFAULT 'PENDING',
+          server_sequence INTEGER,
+          last_error TEXT
+        )''');
+        batch.execute('CREATE INDEX idx_lectura_outbox_state ON lectura_outbox(sync_state, id)');
+        batch.execute('''CREATE TABLE lectura_sync_meta(
+          meta_key TEXT PRIMARY KEY,
+          meta_value TEXT NOT NULL
+        )''');
+        batch.execute('''CREATE TABLE lectura_conflicts(
+          sequence INTEGER PRIMARY KEY,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          operation_json TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )''');
         await batch.commit(noResult: true);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE clients ADD COLUMN lectura_id TEXT');
+          await db.execute('ALTER TABLE clients ADD COLUMN lectura_sequence INTEGER NOT NULL DEFAULT 0');
+          await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_lectura_id ON clients(lectura_id)');
+          await db.execute('''CREATE TABLE IF NOT EXISTS lectura_outbox(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            operation_id TEXT NOT NULL UNIQUE,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            action TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            base_sequence INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            sync_state TEXT NOT NULL DEFAULT 'PENDING',
+            server_sequence INTEGER,
+            last_error TEXT
+          )''');
+          await db.execute('CREATE INDEX IF NOT EXISTS idx_lectura_outbox_state ON lectura_outbox(sync_state, id)');
+          await db.execute('''CREATE TABLE IF NOT EXISTS lectura_sync_meta(
+            meta_key TEXT PRIMARY KEY,
+            meta_value TEXT NOT NULL
+          )''');
+          await db.execute('''CREATE TABLE IF NOT EXISTS lectura_conflicts(
+            sequence INTEGER PRIMARY KEY,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            operation_json TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL
+          )''');
+        }
       },
     );
     _instance = LocalStore._(database);
@@ -180,25 +242,81 @@ class LocalStore {
 
   Future<int> saveClient({int? id, required String name, String phone = '', String whatsapp = '', String email = '', String address = '', String notes = ''}) async {
     final now = _now();
-    final data = {'name': name.trim(), 'phone': phone.trim(), 'whatsapp': whatsapp.trim(), 'email': email.trim(), 'address': address.trim(), 'notes': notes.trim(), 'updated_at': now};
-    int clientId;
-    if (id == null) {
-      clientId = await db.insert('clients', {...data, 'created_at': now});
-      await _audit('client', clientId, 'CREATE', name);
-    } else {
-      await db.update('clients', data, where: 'id=?', whereArgs: [id]);
-      clientId = id;
-      await _audit('client', id, 'UPDATE', name);
-    }
-    await _outbox('client', clientId, id == null ? 'CREATE' : 'UPDATE', data);
+    final data = {
+      'name': name.trim(),
+      'phone': phone.trim(),
+      'whatsapp': whatsapp.trim(),
+      'email': email.trim(),
+      'address': address.trim(),
+      'notes': notes.trim(),
+      'updated_at': now,
+    };
+    final clientId = await db.transaction((tx) async {
+      final existing = id == null
+          ? <Map<String, Object?>>[]
+          : await tx.query('clients', where: 'id=?', whereArgs: [id], limit: 1);
+      if (id != null && existing.isEmpty) {
+        throw StateError('No se encontró el cliente que intentas actualizar.');
+      }
+      final lecturaId = (existing.isEmpty ? null : existing.first['lectura_id'] as String?) ?? _newLecturaUuid();
+      final createdAt = existing.isEmpty ? now : (existing.first['created_at'] as String? ?? now);
+      final localId = id == null
+          ? await tx.insert('clients', {
+              ...data,
+              'created_at': createdAt,
+              'is_demo': 0,
+              'lectura_id': lecturaId,
+              'lectura_sequence': 0,
+            })
+          : id;
+      if (id != null) {
+        await tx.update('clients', {
+          ...data,
+          'lectura_id': lecturaId,
+        }, where: 'id=?', whereArgs: [id]);
+      }
+      final row = await tx.query('clients', where: 'id=?', whereArgs: [localId], limit: 1);
+      final payload = _lecturaClientPayload(row.first);
+      final baseSequence = (row.first['lectura_sequence'] as num?)?.toInt() ?? 0;
+      await _enqueueLectura(
+        tx,
+        entityType: 'client',
+        entityId: lecturaId,
+        action: 'upsert',
+        payload: payload,
+        baseSequence: baseSequence,
+      );
+      return localId;
+    });
+    await _audit('client', clientId, id == null ? 'CREATE' : 'UPDATE', name);
     return clientId;
   }
 
   Future<void> deleteClient(int id) async {
-    final orderCount = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM service_orders WHERE client_id=?', [id])) ?? 0;
-    if (orderCount > 0) throw StateError('Este cliente tiene expedientes. No se puede eliminar; conserva su historial.');
-    await db.delete('devices', where: 'client_id=?', whereArgs: [id]);
-    await db.delete('clients', where: 'id=?', whereArgs: [id]);
+    await db.transaction((tx) async {
+      final rows = await tx.query('clients', where: 'id=?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) return;
+      final orderCount = Sqflite.firstIntValue(
+        await tx.rawQuery('SELECT COUNT(*) FROM service_orders WHERE client_id=?', [id]),
+      ) ?? 0;
+      if (orderCount > 0) {
+        throw StateError('Este cliente tiene expedientes. No se puede eliminar; conserva su historial.');
+      }
+      final lecturaId = rows.first['lectura_id'] as String?;
+      if (lecturaId != null && lecturaId.isNotEmpty) {
+        final baseSequence = (rows.first['lectura_sequence'] as num?)?.toInt() ?? 0;
+        await _enqueueLectura(
+          tx,
+          entityType: 'client',
+          entityId: lecturaId,
+          action: 'delete',
+          payload: const {},
+          baseSequence: baseSequence,
+        );
+      }
+      await tx.delete('devices', where: 'client_id=?', whereArgs: [id]);
+      await tx.delete('clients', where: 'id=?', whereArgs: [id]);
+    });
     await _audit('client', id, 'DELETE', 'Cliente eliminado');
   }
 
@@ -422,6 +540,276 @@ class LocalStore {
   }
 
   Future<List<Map<String, Object?>>> whatsappEvents() => db.rawQuery('''SELECT w.*, o.folio, c.name client_name FROM whatsapp_events w JOIN service_orders o ON o.id=w.order_id JOIN clients c ON c.id=o.client_id ORDER BY w.id DESC''');
+
+
+  static String _newLecturaUuid() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  Map<String, Object?> _lecturaClientPayload(Map<String, Object?> row) => {
+    'name': row['name'] ?? '',
+    'phone': row['phone'] ?? '',
+    'whatsapp': row['whatsapp'] ?? '',
+    'email': row['email'] ?? '',
+    'address': row['address'] ?? '',
+    'notes': row['notes'] ?? '',
+    'created_at': row['created_at'] ?? _now(),
+    'updated_at': row['updated_at'] ?? _now(),
+  };
+
+  Future<void> _enqueueLectura(
+    Transaction tx, {
+    required String entityType,
+    required String entityId,
+    required String action,
+    required Map<String, Object?> payload,
+    required int baseSequence,
+  }) async {
+    final pending = await tx.query(
+      'lectura_outbox',
+      columns: ['id'],
+      where: 'entity_type=? AND entity_id=? AND sync_state=?',
+      whereArgs: [entityType, entityId, 'PENDING'],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    final values = {
+      'action': action,
+      'payload_json': jsonEncode(payload),
+      'base_sequence': baseSequence,
+      'created_at': _now(),
+      'last_error': null,
+    };
+    if (pending.isNotEmpty) {
+      await tx.update('lectura_outbox', values, where: 'id=?', whereArgs: [pending.first['id']]);
+      return;
+    }
+    await tx.insert('lectura_outbox', {
+      'operation_id': _newLecturaUuid(),
+      'entity_type': entityType,
+      'entity_id': entityId,
+      ...values,
+    });
+  }
+
+  Future<void> ensureLegacyClientsQueued() async {
+    await db.transaction((tx) async {
+      final rows = await tx.query(
+        'clients',
+        where: 'lectura_id IS NULL AND COALESCE(is_demo, 0)=0',
+        orderBy: 'id ASC',
+      );
+      for (final row in rows) {
+        final lecturaId = _newLecturaUuid();
+        await tx.update(
+          'clients',
+          {'lectura_id': lecturaId},
+          where: 'id=?',
+          whereArgs: [row['id']],
+        );
+        await _enqueueLectura(
+          tx,
+          entityType: 'client',
+          entityId: lecturaId,
+          action: 'upsert',
+          payload: _lecturaClientPayload({...row, 'lectura_id': lecturaId}),
+          baseSequence: 0,
+        );
+      }
+    });
+  }
+
+  Future<List<Map<String, Object?>>> pendingLecturaOperations({int limit = 100}) {
+    return db.query(
+      'lectura_outbox',
+      where: 'sync_state=?',
+      whereArgs: ['PENDING'],
+      orderBy: 'id ASC',
+      limit: limit,
+    );
+  }
+
+  Future<void> markLecturaOperationSent(
+    int id,
+    int sequence, {
+    bool conflict = false,
+    int? conflictWithSequence,
+  }) async {
+    await db.transaction((tx) async {
+      final rows = await tx.query('lectura_outbox', where: 'id=?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) return;
+      final operation = rows.first;
+      await tx.update(
+        'lectura_outbox',
+        {
+          'sync_state': conflict ? 'CONFLICT' : 'SENT',
+          'server_sequence': sequence,
+          'last_error': conflict ? 'Conflicto con secuencia $conflictWithSequence' : null,
+        },
+        where: 'id=?',
+        whereArgs: [id],
+      );
+      if (operation['entity_type'] == 'client') {
+        await tx.update(
+          'clients',
+          {'lectura_sequence': sequence},
+          where: 'lectura_id=?',
+          whereArgs: [operation['entity_id']],
+        );
+      }
+      if (conflict) {
+        await tx.insert(
+          'lectura_conflicts',
+          {
+            'sequence': sequence,
+            'entity_type': operation['entity_type'],
+            'entity_id': operation['entity_id'],
+            'operation_json': jsonEncode(operation),
+            'reason': 'El servidor detectó un cambio concurrente con secuencia $conflictWithSequence.',
+            'created_at': _now(),
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+    });
+  }
+
+  Future<void> markLecturaOperationFailed(int id, String error) {
+    return db.update(
+      'lectura_outbox',
+      {'last_error': error, 'sync_state': 'PENDING'},
+      where: 'id=?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> lecturaCursor() async {
+    final rows = await db.query(
+      'lectura_sync_meta',
+      columns: ['meta_value'],
+      where: 'meta_key=?',
+      whereArgs: ['cursor'],
+      limit: 1,
+    );
+    return rows.isEmpty ? 0 : int.tryParse(rows.first['meta_value'] as String) ?? 0;
+  }
+
+  Future<int> lecturaPendingCount() async {
+    return Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT COUNT(*) FROM lectura_outbox WHERE sync_state='PENDING'",
+    )) ?? 0;
+  }
+
+  Future<int> lecturaConflictCount() async {
+    return Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT COUNT(*) FROM lectura_conflicts",
+    )) ?? 0;
+  }
+
+  Future<void> applyLecturaBatch(List<Map<String, Object?>> changes, int nextCursor) async {
+    await db.transaction((tx) async {
+      for (final change in changes) {
+        final sequence = (change['sequence'] as num?)?.toInt() ?? 0;
+        final entityType = change['entity_type'] as String? ?? '';
+        final entityId = change['entity_id'] as String? ?? '';
+        final action = change['action'] as String? ?? '';
+        final conflict = change['conflict'] == true;
+        String? reason;
+        if (conflict) {
+          reason = 'Cambio concurrente reportado por App Manager.';
+        } else if (entityType != 'client') {
+          reason = 'El adaptador móvil todavía no implementa la entidad $entityType.';
+        } else if (entityId.isEmpty) {
+          reason = 'La operación remota no contiene un identificador estable.';
+        } else if (action == 'delete') {
+          final rows = await tx.query('clients', columns: ['id'], where: 'lectura_id=?', whereArgs: [entityId], limit: 1);
+          if (rows.isNotEmpty) {
+            final localId = rows.first['id'];
+            final orderCount = Sqflite.firstIntValue(await tx.rawQuery(
+              'SELECT COUNT(*) FROM service_orders WHERE client_id=?',
+              [localId],
+            )) ?? 0;
+            if (orderCount > 0) {
+              reason = 'El cliente tiene expedientes locales y no se puede eliminar.';
+            } else {
+              await tx.delete('devices', where: 'client_id=?', whereArgs: [localId]);
+              await tx.delete('clients', where: 'id=?', whereArgs: [localId]);
+            }
+          }
+        } else if (action == 'upsert') {
+          final payload = change['payload'];
+          if (payload is! Map) {
+            reason = 'El contenido remoto del cliente no es válido.';
+          } else {
+            final name = payload['name'];
+            if (name is! String || name.trim().isEmpty) {
+              reason = 'El registro remoto no contiene un nombre de cliente válido.';
+            } else {
+              final values = {
+                'name': name.trim(),
+                'phone': payload['phone'] is String ? payload['phone'] : '',
+                'whatsapp': payload['whatsapp'] is String ? payload['whatsapp'] : '',
+                'email': payload['email'] is String ? payload['email'] : '',
+                'address': payload['address'] is String ? payload['address'] : '',
+                'notes': payload['notes'] is String ? payload['notes'] : '',
+                'updated_at': payload['updated_at'] is String ? payload['updated_at'] : _now(),
+                'lectura_sequence': sequence,
+              };
+              final existing = await tx.query(
+                'clients',
+                columns: ['id'],
+                where: 'lectura_id=?',
+                whereArgs: [entityId],
+                limit: 1,
+              );
+              if (existing.isEmpty) {
+                await tx.insert('clients', {
+                  ...values,
+                  'lectura_id': entityId,
+                  'created_at': payload['created_at'] is String ? payload['created_at'] : _now(),
+                  'is_demo': 0,
+                });
+              } else {
+                await tx.update(
+                  'clients',
+                  values,
+                  where: 'lectura_id=?',
+                  whereArgs: [entityId],
+                );
+              }
+            }
+          }
+        } else {
+          reason = 'La acción remota $action no está implementada.';
+        }
+
+        if (reason != null) {
+          await tx.insert(
+            'lectura_conflicts',
+            {
+              'sequence': sequence,
+              'entity_type': entityType,
+              'entity_id': entityId,
+              'operation_json': jsonEncode(change),
+              'reason': reason,
+              'created_at': _now(),
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
+      }
+      await tx.insert(
+        'lectura_sync_meta',
+        {'meta_key': 'cursor', 'meta_value': '$nextCursor'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+  }
 
   Future<void> _audit(String entity, int id, String action, String detail) async {
     await db.insert('audit_log', {'entity': entity, 'entity_id': id, 'action': action, 'detail': detail, 'created_at': _now()});
