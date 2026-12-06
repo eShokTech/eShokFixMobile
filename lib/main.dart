@@ -201,13 +201,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) {
       unawaited(LecturaSyncService.shared.stopLiveSync());
     }
-    if (state == AppLifecycleState.paused && _user != null &&
-        !_backgroundLogoutInProgress &&
-        !MultibranchTransferService.shared.keepAliveRequired) {
-      _backgroundLogoutInProgress = true;
-      _logout().whenComplete(() => _backgroundLogoutInProgress = false);
-      return;
-    }
+    // Pausing/backgrounding the app must not destroy a valid local session.
+    // Android may pause the app when the user switches apps or loses the tunnel.
+    // Session expiry and inactivity are enforced by AuthService locally.
     if (_isForeground && _authReady) {
       unawaited(_refreshIdentityAndSession());
       if (_user != null) {
