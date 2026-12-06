@@ -257,6 +257,13 @@ class EnterpriseIdentityService {
         cachedRevision: cachedRevision,
         message: 'No se pudo conectar con App Manager: ' + error.message,
       );
+    } on IOException catch (error) {
+      // Includes TLS HandshakeException/TlsException. These are transport
+      // failures: keep the cached directory and allow local authentication.
+      return _offlinePreparation(
+        cachedRevision: cachedRevision,
+        message: 'Falló la conexión segura con App Manager: ' + error.toString(),
+      );
     } finally {
       _synchronizing = false;
     }
