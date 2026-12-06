@@ -306,12 +306,19 @@ void main() {
     expect(await store.db.query('lectura_entity_map'), isEmpty);
     expect(await store.db.query('lectura_outbox_state'), isEmpty);
     expect(await store.db.query('lectura_inbox'), isEmpty);
-    final resetOutbox = await store.db.query(
+    final oldOutbox = await store.db.query(
       'sync_outbox',
       where: 'id=?',
       whereArgs: [outboxId],
     );
-    expect(resetOutbox.single['sync_state'], 'LOCAL_ONLY');
+    expect(oldOutbox, isEmpty);
+    final rebuiltOutbox = await store.db.query(
+      'sync_outbox',
+      where: "entity='client' AND entity_id=?",
+      whereArgs: [clientId],
+    );
+    expect(rebuiltOutbox, hasLength(1));
+    expect(rebuiltOutbox.single['sync_state'], 'LOCAL_ONLY');
     final snapshot = await store.db.query(
       'lectura_sync_state',
       where: 'key=?',
