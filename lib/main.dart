@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'data/local_store.dart';
+import 'data/lectura_sync.dart';
+import 'licensing/secure_license_store.dart';
 import 'ui/app.dart';
 import 'licensing/license_gate.dart';
 import 'ui/theme.dart';
@@ -23,8 +25,21 @@ class EShokFixMobileApp extends StatelessWidget {
   }
 }
 
-class StoreGate extends StatelessWidget {
+class StoreGate extends StatefulWidget {
   const StoreGate({super.key});
+
+  @override
+  State<StoreGate> createState() => _StoreGateState();
+}
+
+class _StoreGateState extends State<StoreGate> {
+  LecturaSyncService? _sync;
+
+  @override
+  void dispose() {
+    _sync?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,9 +68,14 @@ class StoreGate extends StatelessWidget {
         if (!snapshot.hasData) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
+        _sync ??= LecturaSyncService(
+          store: snapshot.data!,
+          credentialsStore: FlutterSecureLicenseStore(),
+        );
         return LicenseGate(
           builder: (onLicenseChanged) => EShokFixShell(
             store: snapshot.data!,
+            sync: _sync!,
             onLicenseChanged: onLicenseChanged,
           ),
         );

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:eshok_license_client/eshok_license_client.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import '../data/local_store.dart';
+import '../data/lectura_sync.dart';
 import '../domain/workflow.dart';
 import '../licensing/license_page.dart';
 import 'theme.dart';
@@ -31,9 +33,11 @@ class EShokFixShell extends StatefulWidget {
   const EShokFixShell({
     super.key,
     required this.store,
+    required this.sync,
     this.onLicenseChanged,
   });
   final LocalStore store;
+  final LecturaSyncService sync;
   final ValueChanged<LicenseCheckResult>? onLicenseChanged;
   @override
   State<EShokFixShell> createState() => _EShokFixShellState();
@@ -41,6 +45,30 @@ class EShokFixShell extends StatefulWidget {
 
 class _EShokFixShellState extends State<EShokFixShell> {
   String _view = 'inicio';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.sync.start();
+  }
+
+  void _handleLicenseChanged(LicenseCheckResult result) {
+    widget.onLicenseChanged?.call(result);
+    unawaited(widget.sync.syncNow());
+  }
+
+  Future<void> _triggerSync() async {
+    await widget.sync.syncNow();
+    if (!mounted) return;
+    final snapshot = widget.sync.state.value;
+    final message = snapshot.connected
+        ? 'Lectura conectada · ${snapshot.sent} enviados · ${snapshot.received} recibidos · ${snapshot.pendingOperations} pendientes'
+        : snapshot.message;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   void _open(String view) => setState(() => _view = view);
   int get _selectedNav => switch (_view) {
     'inicio' => 0, 'ordenes' => 1, 'clientes' => 2, 'inventario' => 3, _ => 4,
@@ -59,7 +87,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
     Widget page = switch (_view) {
       'inicio' => DashboardPage(store: widget.store, open: _open),
       'ordenes' => OrdersPage(store: widget.store),
-      'clientes' => ClientsPage(store: widget.store),
+      'clientes' => ClientsPage(store: widget.store, sync: widget.sync),
       'inventario' => InventoryPage(store: widget.store),
       'pos' => SalesPage(store: widget.store),
       'caja' => CashPage(store: widget.store),
@@ -68,7 +96,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'usuarios' => UsersPage(store: widget.store),
       'configuracion' => SettingsPage(store: widget.store, open: _open),
       'whatsapp' => WhatsAppEventsPage(store: widget.store),
-      'licencias' => EShokLicensePage(onLicenseChanged: widget.onLicenseChanged),
+      'licencias' => EShokLicensePage(onLicenseChanged: _handleLicenseChanged),
       _ => MorePage(open: _open),
     };
     return Scaffold(
@@ -78,10 +106,20 @@ class _EShokFixShellState extends State<EShokFixShell> {
           const Text('eShokFix  ·  OPERACIÓN DEL TALLER', style: TextStyle(fontSize: 9, letterSpacing: 1.25, color: Color(0xFF8C819A), fontWeight: FontWeight.w700)),
         ]),
         actions: [
-          IconButton(
-            tooltip: 'Modo local sin servidor conectado',
-            onPressed: () => _showInfo(context, 'Modo local', 'Los datos y operaciones de esta beta se guardan en el teléfono. La sincronización con PC y el licenciamiento remoto todavía no están conectados.'),
-            icon: const Icon(Icons.cloud_off_outlined, color: eShokPurple),
+          ValueListenableBuilder<LecturaSyncSnapshot>(
+            valueListenable: widget.sync.state,
+            builder: (context, snapshot, child) => IconButton(
+              tooltip: snapshot.label,
+              onPressed: snapshot.syncing ? null : _triggerSync,
+              icon: Icon(
+                snapshot.syncing
+                    ? Icons.sync
+                    : snapshot.connected
+                        ? Icons.cloud_done_outlined
+                        : Icons.cloud_off_outlined,
+                color: snapshot.connected ? const Color(0xFF23845F) : eShokPurple,
+              ),
+            ),
           ),
           const SizedBox(width: 6),
         ],
@@ -102,13 +140,6 @@ class _EShokFixShellState extends State<EShokFixShell> {
       ),
     );
   }
-}
-
-void _showInfo(BuildContext context, String title, String message) {
-  showDialog<void>(context: context, builder: (ctx) => AlertDialog(
-    title: Text(title), content: Text(message),
-    actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Entendido'))],
-  ));
 }
 
 class PageFrame extends StatelessWidget {
@@ -525,19 +556,51 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 }
 
 class ClientsPage extends StatefulWidget {
-  const ClientsPage({super.key, required this.store});
+  const ClientsPage({super.key, required this.store, required this.sync});
   final LocalStore store;
+  final LecturaSyncService sync;
   @override
   State<ClientsPage> createState() => _ClientsPageState();
 }
 class _ClientsPageState extends State<ClientsPage> {
   final _query = TextEditingController();
   late Future<List<Map<String, Object?>>> _future;
+  DateTime? _lastAppliedSync;
+
   @override
-  void initState() { super.initState(); _refresh(); }
+  void initState() {
+    super.initState();
+    widget.sync.state.addListener(_onSyncStateChanged);
+    _refresh();
+  }
+
   void _refresh() => _future = widget.store.clients(query: _query.text);
+
+  void _onSyncStateChanged() {
+    final snapshot = widget.sync.state.value;
+    if (snapshot.received > 0 &&
+        snapshot.lastSyncAt != null &&
+        snapshot.lastSyncAt != _lastAppliedSync) {
+      _lastAppliedSync = snapshot.lastSyncAt;
+      if (mounted) setState(_refresh);
+    }
+  }
+
   @override
-  void dispose() { _query.dispose(); super.dispose(); }
+  void didUpdateWidget(covariant ClientsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sync != widget.sync) {
+      oldWidget.sync.state.removeListener(_onSyncStateChanged);
+      widget.sync.state.addListener(_onSyncStateChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.sync.state.removeListener(_onSyncStateChanged);
+    _query.dispose();
+    super.dispose();
+  }
   Future<void> _edit([Map<String, Object?>? item]) async { final result = await showDialog<int>(context: context, builder: (_) => ClientFormDialog(store: widget.store, client: item)); if (result != null && mounted) setState(_refresh); }
   @override
   Widget build(BuildContext context) => PageFrame(child: Column(children: [

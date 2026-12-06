@@ -17,22 +17,37 @@ permissions:
 
 concurrency:
   group: eshokfix-mobile-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not interrupt Gradle while it installs/unpacks Android SDK components.
+  cancel-in-progress: false
 
 jobs:
   verify-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      # Flutter/Gradle otherwise downloads and unpacks this large NDK package
+      # during the APK build. Install it as a separate, retryable CI step.
+      - name: Install and verify Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install "ndk;28.2.13676358"
+          sdkmanager --list_installed | grep -F "ndk;28.2.13676358"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
