@@ -230,6 +230,32 @@ jobs:
           fi
           echo "Signed update APK validated for in-place update. Hosted runner has no KVM, so emulator installation is not available here."
 
+      - name: Compare signer with previously published stable APK
+        if: steps.signing.outputs.ready == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          CURRENT="build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk"
+          PREVIOUS_URL="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=30" | jq -r --arg current "mobile-$GITHUB_RUN_NUMBER" '[.[] | select(.tag_name != $current and .draft == false and .prerelease == false) | .assets[]? | select(.name == "eShokFix-Mobile-release.apk") | .browser_download_url][0] // empty')"
+          if [ -n "$PREVIOUS_URL" ]; then
+            curl -fL "$PREVIOUS_URL" -o /tmp/previous-stable.apk
+            "$BUILD_TOOLS/apksigner" verify /tmp/previous-stable.apk
+            "$BUILD_TOOLS/apksigner" verify --print-certs /tmp/previous-stable.apk > /tmp/previous-cert.txt
+            "$BUILD_TOOLS/apksigner" verify --print-certs "$CURRENT" > /tmp/current-cert.txt
+            PREVIOUS_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/previous-cert.txt | head -n1)"
+            CURRENT_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/current-cert.txt | head -n1)"
+            echo "Previous published signer: $PREVIOUS_CERT"
+            echo "Current build signer: $CURRENT_CERT"
+            test -n "$PREVIOUS_CERT" && test "$PREVIOUS_CERT" = "$CURRENT_CERT"
+            echo "PASS: new APK uses the exact signer of the last published APK."
+          else
+            echo "::error::No previous stable APK found; refusing to claim in-place update compatibility."
+            exit 1
+          fi
+
       - name: Upload stable signed APK
         if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync' || github.event.pull_request.head.ref == 'feature/mobile-total-sync-0024')))
         uses: actions/upload-artifact@v4
