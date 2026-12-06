@@ -119,7 +119,7 @@ class LecturaSyncService {
       if (error is LecturaSyncException) 'http_status': error.statusCode,
       if (error is LecturaSyncException) 'error_code': error.code,
       if (stackTrace != null)
-        'stack': stackTrace.toString().split('\\n').take(24).join('\\n'),
+        'stack': stackTrace.toString().split('\n').take(24).join('\n'),
     };
     await db.insert(
       'lectura_sync_state',
@@ -280,6 +280,7 @@ class LecturaSyncService {
     var conflicts = 0;
     var failed = 0;
     var phase = 'start';
+    String? expectedOrganizationId;
     try {
       phase = 'load_authorization';
       final license = await _licenseLoader();
@@ -289,6 +290,7 @@ class LecturaSyncService {
       final scope = license.organizationId.isNotEmpty
           ? license.organizationId
           : (license.payload['license_id']?.toString() ?? '');
+      expectedOrganizationId = scope;
       await _recordDiagnostic(
         store.db,
         stage: 'authorization_loaded',
@@ -377,8 +379,16 @@ class LecturaSyncService {
           } else if (response == 'conflict') {
             conflicts++;
           }
-        } catch (error) {
+        } catch (error, stackTrace) {
           failed++;
+          await _recordDiagnostic(
+            store.db,
+            stage: 'push_outbox',
+            status: 'error',
+            error: error,
+            stackTrace: stackTrace,
+            details: {'outbox_id': row['id'], 'entity': row['entity'], 'entity_id': row['entity_id']},
+          );
           await _recordOutboxFailure(store.db, (row['id'] as num).toInt(), error);
           await _notifyRevocationIfNeeded(error);
           if (error is LecturaSyncException && error.isAuthorizationRevoked) {
@@ -412,8 +422,16 @@ class LecturaSyncService {
           cursor = next;
           await _writeCursor(store.db, cursor);
           if (response['has_more'] != true || next == 0) break;
-        } catch (error) {
+        } catch (error, stackTrace) {
           failed++;
+          await _recordDiagnostic(
+            store.db,
+            stage: 'pull_changes',
+            status: 'error',
+            error: error,
+            stackTrace: stackTrace,
+            details: {'cursor': cursor, 'page': page},
+          );
           await _writeSyncError(store.db, error.toString());
           await _notifyRevocationIfNeeded(error);
           if (error is LecturaSyncException && error.isAuthorizationRevoked) {
@@ -442,13 +460,28 @@ class LecturaSyncService {
       );
     } catch (error, stackTrace) {
       try {
+        final scopeRows = await store.db.query(
+          'lectura_sync_state',
+          columns: ['value'],
+          where: 'key=?',
+          whereArgs: ['organization_scope'],
+          limit: 1,
+        );
+        final localOrganizationScope = scopeRows.isEmpty
+            ? null
+            : scopeRows.first['value']?.toString();
         await _recordDiagnostic(
           store.db,
           stage: phase,
           status: 'error',
           error: error,
           stackTrace: stackTrace,
-          details: {'sync_running': _running},
+          details: {
+            'sync_running': _running,
+            'expected_organization_id': expectedOrganizationId,
+            'local_organization_scope': localOrganizationScope,
+            'organization_scope_matches': expectedOrganizationId == null || localOrganizationScope == expectedOrganizationId,
+          },
         );
         await _writeSyncError(store.db, error.toString());
       } catch (_) {
