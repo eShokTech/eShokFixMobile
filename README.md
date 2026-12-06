@@ -29,3 +29,15 @@ También se incluye `CREAR_APK_DESDE_AQUI.bat` como alternativa para compilar de
 Incluye base local SQLite y módulos de prueba para inicio, clientes, órdenes/expedientes, evidencia, pagos, inventario, POS básico, caja, garantías, reportes y configuración.
 
 Aún no están conectados el servidor de datos de PC, sincronización real, login/RBAC comercial, servidor de licencias ni WhatsApp Cloud API. Los perfiles de usuario y eventos de WhatsApp que aparecen en esta beta son demostrativos/locales.
+
+
+## Lectura eShok (0.2.0)
+
+- Usa el mismo endpoint HTTPS guardado en **Licenciamiento / Activación empresarial**.
+- Lee el token de activación y el ID de instalación desde el almacenamiento seguro del SDK; no solicita ni guarda una segunda contraseña.
+- Envía las altas, modificaciones y eliminaciones de clientes mediante `POST /api/v1/lectura/operations`.
+- Descarga cambios de otros dispositivos con `POST /api/v1/lectura/changes` y confirma el cursor solo después de aplicar el lote a SQLite.
+- Revisa clientes locales antiguos y los agrega a la cola la primera vez que Lectura se conecta, excluyendo los registros demo.
+- Reintenta en el siguiente ciclo cuando no hay red. El botón de nube en la barra superior permite sincronizar manualmente; al volver a primer plano también se sincroniza.
+- Los conflictos y las entidades sin adaptador se conservan en el registro local `lectura_conflicts`; no se descartan silenciosamente.
+- La primera entidad conectada de extremo a extremo es **clientes**. No debe interpretarse como sincronización total de todos los módulos.
