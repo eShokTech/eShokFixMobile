@@ -642,7 +642,8 @@ class _DashboardPageState extends State<DashboardPage> {
           ]))),
         ])),
         const SizedBox(height: 16),
-        DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes')),
+        if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'reports.view'))
+          DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes')),
         const SizedBox(height: 12),
       ]));
     },
