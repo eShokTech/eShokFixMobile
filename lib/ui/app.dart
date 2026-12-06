@@ -594,18 +594,12 @@ class _DashboardPageState extends State<DashboardPage> {
                 Row(children: [
                   const Icon(Icons.auto_awesome, color: eShokPurple, size: 16),
                   const SizedBox(width: 6),
-                  const Text('INSPIRACIÓN DEL DÍA', style: TextStyle(fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w800, color: eShokPurple)),
+                  const Text('FRASES DE FICCIÓN', style: TextStyle(fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w800, color: eShokPurple)),
                   const Spacer(),
                   Text('NUEVAS A LAS 2:00 P. M.', style: TextStyle(fontSize: 8, color: Colors.grey.shade600, fontWeight: FontWeight.w700)),
                 ]),
                 const SizedBox(height: 8),
-                if (quotes.isEmpty)
-                  const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Cada día, una nueva perspectiva.', style: TextStyle(fontSize: 13, color: Color(0xFF756A85))),
-                    SizedBox(height: 3),
-                    Text('—ChatGPT', style: TextStyle(fontSize: 10, color: Color(0xFF81778D), fontStyle: FontStyle.italic)),
-                  ])
-                else ...quotes.asMap().entries.map((entry) {
+                if (quotes.isNotEmpty) ...quotes.asMap().entries.map((entry) {
                   final quote = entry.value;
                   return Padding(padding: EdgeInsets.only(bottom: entry.key == 0 ? 10 : 0),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -614,7 +608,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('“${_str(quote['text'])}”', style: const TextStyle(fontSize: 12, height: 1.35, color: eShokInk, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 3),
-                        Text('${_str(quote['category'])} · ${_str(quote['attribution'])}', style: const TextStyle(fontSize: 9, color: Color(0xFF81778D))),
+                        Text('${_str(quote['character'])} · ${_str(quote['work'])} · ${_str(quote['category'])}', style: const TextStyle(fontSize: 9, color: Color(0xFF81778D))),
                       ])),
                     ]));
                 }),
