@@ -155,7 +155,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
             FilledButton.icon(
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: formatted));
-                if (!dialogContext.mounted) return;
+                if (!mounted || !dialogContext.mounted) return;
                 Navigator.pop(dialogContext);
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Diagnóstico JSON copiado. Puedes pegarlo aquí en el chat.')),
