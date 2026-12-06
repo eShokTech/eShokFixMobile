@@ -1,12 +1,12 @@
-import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/services.dart';
 
 enum AppSound {
-  scanSuccess('sounds/scan_success.wav'),
-  scanError('sounds/scan_error.wav'),
-  saleComplete('sounds/sale_complete.wav'),
-  orderDelivered('sounds/order_delivered.wav'),
-  itemCreated('sounds/item_created.wav'),
-  notification('sounds/notification.wav');
+  scanSuccess('scan_success'),
+  scanError('scan_error'),
+  saleComplete('sale_complete'),
+  orderDelivered('order_delivered'),
+  itemCreated('item_created'),
+  notification('notification');
 
   const AppSound(this.asset);
   final String asset;
@@ -14,12 +14,13 @@ enum AppSound {
 
 class AppSoundService {
   AppSoundService._();
-  static final AudioPlayer _player = AudioPlayer();
+
+  static const MethodChannel _channel =
+      MethodChannel('com.eshokfix.mobile/app_sounds');
 
   static Future<void> play(AppSound sound) async {
     try {
-      await _player.stop();
-      await _player.play(AssetSource(sound.asset), volume: 0.62);
+      await _channel.invokeMethod<void>('play', {'sound': sound.asset});
     } catch (_) {
       // Audio is non-critical and must never interrupt an operation.
     }

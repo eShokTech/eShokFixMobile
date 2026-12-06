@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.media.MediaPlayer
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -27,9 +28,50 @@ class MainActivity : FlutterFragmentActivity() {
     private var backupResult: MethodChannel.Result? = null
     private var backupAction: String? = null
     private var backupSourcePath: String? = null
+    private var soundPlayer: MediaPlayer? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SOUND_CHANNEL_NAME
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "play" -> {
+                    val sound = call.argument<String>("sound")
+                    val allowedSounds = setOf(
+                        "scan_success", "scan_error", "sale_complete",
+                        "order_delivered", "item_created", "notification"
+                    )
+                    if (sound !in allowedSounds) {
+                        result.error("SOUND_UNKNOWN", "Sonido no reconocido.", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        soundPlayer?.release()
+                        val player = MediaPlayer()
+                        val descriptor = assets.openFd("flutter_assets/assets/sounds/$sound.wav")
+                        descriptor.use { file ->
+                            player.setDataSource(file.fileDescriptor, file.startOffset, file.length)
+                        }
+                        player.setVolume(0.62f, 0.62f)
+                        player.setOnCompletionListener { completed ->
+                            completed.release()
+                            if (soundPlayer === completed) soundPlayer = null
+                        }
+                        soundPlayer = player
+                        player.prepare()
+                        player.start()
+                        result.success(true)
+                    } catch (error: Exception) {
+                        soundPlayer?.release()
+                        soundPlayer = null
+                        result.error("SOUND_PLAYBACK_FAILED", error.message, null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_NAME
@@ -348,6 +390,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     companion object {
+        private const val SOUND_CHANNEL_NAME = "com.eshokfix.mobile/app_sounds"
         private const val CHANNEL_NAME = "com.eshokfix.mobile/database_backup"
         private const val UPDATE_CHANNEL_NAME = "com.eshokfix.mobile/app_updates"
         private const val MULTIBRANCH_CHANNEL_NAME = "com.eshokfix.mobile/multibranch_keep_alive"
