@@ -332,6 +332,13 @@ class _MultibranchPageState extends State<MultibranchPage> {
                     'Este dispositivo es el principal. Puedes conservar los datos del taller y reiniciar solamente los metadatos de Lectura para esta licencia.',
                     style: TextStyle(fontSize: 10, color: Color(0xFF80531D), height: 1.4),
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Identidad local: ${_localOrganizationScope ?? 'desconocida'}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 9, color: Color(0xFF80531D), fontFamily: 'monospace'),
+                  ),
                   const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
