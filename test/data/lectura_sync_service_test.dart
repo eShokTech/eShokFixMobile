@@ -45,6 +45,11 @@ void main() {
     remoteCursor = 2;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     subscription = server.listen((request) async {
+      if (WebSocketTransformer.isUpgradeRequest(request)) {
+        final socket = await WebSocketTransformer.upgrade(request);
+        socket.listen((_) {}, onDone: () {});
+        return;
+      }
       final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
       if (request.uri.path.endsWith('/operations')) {
         pushedOperations.add(
@@ -133,8 +138,11 @@ void main() {
     signatureValid: true,
   );
 
-  LecturaSyncService service() => LecturaSyncService(
+  LecturaSyncService service({
+    Duration livePollInterval = const Duration(seconds: 8),
+  }) => LecturaSyncService(
     licenseLoader: () async => licenseState(),
+    livePollInterval: livePollInterval,
     clientFactory: ({
       required String baseUrl,
       required String activationToken,
@@ -145,6 +153,33 @@ void main() {
       installationId: installationId,
     ),
   );
+
+  test('automatically pushes client changes through live polling without WebSocket noise', () async {
+    await store.saveClient(
+      name: 'Cliente creado después del inicio',
+      phone: '8995550199',
+    );
+    final liveService = service(
+      livePollInterval: const Duration(milliseconds: 25),
+    );
+
+    liveService.startLiveSync(store);
+    await Future.delayed(const Duration(milliseconds: 180));
+    await liveService.stopLiveSync();
+
+    final clientOperations = pushedOperations
+        .map((row) => row['operation'] as Map)
+        .where((operation) => operation['entity_type'] == 'crm.client')
+        .toList();
+    expect(clientOperations, isNotEmpty);
+    expect(
+      await store.db.query(
+        'sync_outbox',
+        where: "entity='client' AND sync_state='SYNCED'",
+      ),
+      isNotEmpty,
+    );
+  });
 
   test('pushes local clients with stable IDs and applies remote clients', () async {
     await store.saveClient(
