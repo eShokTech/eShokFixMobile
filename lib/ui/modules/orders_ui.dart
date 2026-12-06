@@ -1,8 +1,9 @@
 part of '../app.dart';
 
 class OrdersPage extends StatefulWidget {
-  const OrdersPage({super.key, required this.store});
+  const OrdersPage({super.key, required this.store, required this.open});
   final LocalStore store;
+  final ValueChanged<String> open;
   @override
   State<OrdersPage> createState() => _OrdersPageState();
 }
@@ -27,14 +28,7 @@ class _OrdersPageState extends State<OrdersPage> {
     _search.dispose();
     super.dispose();
   }
-  Future<void> _newOrder() async {
-    final created = await showDialog<bool>(context: context, builder: (_) => NewOrderDialog(store: widget.store));
-    if (created == true && mounted) {
-      final freshOrders = await widget.store.orders(query: _search.text, status: _status);
-      if (!mounted) return;
-      setState(() => _future = Future.value(freshOrders));
-    }
-  }
+  void _newOrder() => widget.open('nueva_orden');
   @override
   Widget build(BuildContext context) => PageFrame(child: Column(children: [
     SectionHeading('Órdenes de servicio', subtitle: 'Recepción, diagnóstico, reparación y entrega', trailing: _can('orders.manage') ? FilledButton.tonalIcon(onPressed: _newOrder, icon: const Icon(Icons.add, size: 18), label: const Text('Nueva')) : null),
@@ -67,16 +61,19 @@ class _OrdersPageState extends State<OrdersPage> {
   Widget _filterChip(String label, String value) => Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(label), selected: _status == value, onSelected: (_) => setState(() { _status = value; _refresh(); }), labelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: _status == value ? eShokPurple : const Color(0xFF766D81)), selectedColor: eShokPurpleLight.withValues(alpha: .35), backgroundColor: Colors.white, side: const BorderSide(color: eShokBorder)));
 }
 
-class NewOrderDialog extends StatefulWidget {
-  const NewOrderDialog({super.key, required this.store});
+class NewOrderPage extends StatefulWidget {
+  const NewOrderPage({super.key, required this.store, required this.onBack, required this.onCreated});
   final LocalStore store;
+  final VoidCallback onBack;
+  final VoidCallback onCreated;
   @override
-  State<NewOrderDialog> createState() => _NewOrderDialogState();
+  State<NewOrderPage> createState() => _NewOrderPageState();
 }
-class _NewOrderDialogState extends State<NewOrderDialog> {
+
+class _NewOrderPageState extends State<NewOrderPage> {
   bool _can(String permission) => AuthService.can(widget.store.authenticatedUser?.role ?? '', permission);
   final _form = GlobalKey<FormState>();
-  final _brand = TextEditingController(text: '');
+  final _brand = TextEditingController();
   final _model = TextEditingController();
   final _failure = TextEditingController();
   final _condition = TextEditingController();
@@ -94,57 +91,209 @@ class _NewOrderDialogState extends State<NewOrderDialog> {
   int? _clientId;
   String _depositMethod = 'EFECTIVO';
   bool _saving = false;
+  bool _loading = true;
+
   @override
-  void initState() { super.initState(); _loadClients(); }
+  void initState() {
+    super.initState();
+    _loadClients();
+  }
+
   Future<void> _loadClients() async {
-    final rows = await widget.store.clients();
-    final warrantyDays = await widget.store.setting('default_warranty_days', fallback: '30');
-    if (mounted) {
+    try {
+      final rows = await widget.store.clients();
+      final warrantyDays = await widget.store.setting('default_warranty_days', fallback: '30');
+      if (!mounted) return;
       setState(() {
-      _clients = rows;
-      _clientId ??= rows.isNotEmpty ? rows.first['id'] as int : null;
-      _warranty.text = warrantyDays;
-    });
+        _clients = rows;
+        _clientId ??= rows.isNotEmpty ? rows.first['id'] as int : null;
+        _warranty.text = warrantyDays;
+        _loading = false;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _loading = false);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudieron cargar los clientes: $error')),
+      );
     }
   }
+
   @override
-  void dispose() { for (final c in [_brand,_model,_failure,_condition,_accessories,_technician,_imei,_serial,_labor,_parts,_discount,_deposit,_notes,_warranty]) { c.dispose(); } super.dispose(); }
+  void dispose() {
+    for (final c in [_brand,_model,_failure,_condition,_accessories,_technician,_imei,
+      _serial,_labor,_parts,_discount,_deposit,_notes,_warranty]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
   double _v(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
+
+  Future<void> _createClient() async {
+    final id = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(builder: (_) => ClientFormDialog(store: widget.store)),
+    );
+    if (id == null || !mounted) return;
+    await _loadClients();
+    if (mounted) setState(() => _clientId = id);
+  }
+
   Future<void> _save() async {
-    if (!_form.currentState!.validate() || _clientId == null) return;
+    if (!_form.currentState!.validate()) return;
+    if (_clientId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selecciona o registra un cliente para continuar.')),
+      );
+      return;
+    }
+    if (_v(_labor) < 0 || _v(_parts) < 0 || _v(_discount) < 0 || _v(_deposit) < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Los importes no pueden ser negativos.')),
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
-      await widget.store.createOrder(clientId: _clientId!, brand: _brand.text, model: _model.text, failure: _failure.text, condition: _condition.text, accessories: _accessories.text, technician: _technician.text, labor: _v(_labor), parts: _v(_parts), discount: _v(_discount), deposit: _v(_deposit), depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text, serial: _serial.text, warrantyDays: int.tryParse(_warranty.text) ?? 30);
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $e'))); }
-    if (mounted) setState(() => _saving = false);
+      await widget.store.createOrder(
+        clientId: _clientId!, brand: _brand.text, model: _model.text,
+        failure: _failure.text, condition: _condition.text, accessories: _accessories.text,
+        technician: _technician.text, labor: _v(_labor), parts: _v(_parts),
+        discount: _v(_discount), deposit: _can('orders.pay') ? _v(_deposit) : 0,
+        depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text,
+        serial: _serial.text, warrantyDays: int.tryParse(_warranty.text) ?? 30,
+      );
+      if (mounted) widget.onCreated();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo guardar: $error')),
+      );
+      if (mounted) setState(() => _saving = false);
+    }
   }
+
+  Widget _section(String title, String subtitle, IconData icon, List<Widget> children) =>
+    GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Container(width: 36, height: 36, decoration: BoxDecoration(
+          color: eShokPurpleLight.withValues(alpha: .28), borderRadius: BorderRadius.circular(11)),
+          child: Icon(icon, color: eShokPurple, size: 19)),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: eShokInk)),
+          Text(subtitle, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+        ])),
+      ]),
+      const SizedBox(height: 14),
+      ...children,
+    ]));
+
+  Widget _gap([double height = 10]) => SizedBox(height: height);
+
+  Widget _twoFields(Widget first, Widget second) {
+    if (MediaQuery.sizeOf(context).width < 520) {
+      return Column(children: [first, _gap(10), second]);
+    }
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: first), const SizedBox(width: 10), Expanded(child: second),
+    ]);
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: const Text('Recibir equipo'),
-    content: SizedBox(width: 520, child: SingleChildScrollView(child: Form(key: _form, child: Column(mainAxisSize: MainAxisSize.min, children: [
-      if (_clients.isEmpty) ...[
-        const Text('Primero registra un cliente para abrir el expediente.'),
-        Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () async { final id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => ClientFormDialog(store: widget.store))); if (id != null) { await _loadClients(); setState(() => _clientId = id); } }, icon: const Icon(Icons.person_add_alt_1), label: const Text('Crear cliente'))),
-      ] else DropdownButtonFormField<int>(initialValue: _clientId, decoration: const InputDecoration(labelText: 'Cliente'), items: _clients.map((c) => DropdownMenuItem(value: c['id'] as int, child: Text(_str(c['name']), overflow: TextOverflow.ellipsis))).toList(), onChanged: (v) => setState(() => _clientId = v)),
-      const SizedBox(height: 10), MediaQuery.sizeOf(context).width < 420
-        ? Column(children: [_field(_brand, 'Marca', required: true), const SizedBox(height: 8), _field(_model, 'Modelo', required: true)])
-        : Row(children: [Expanded(child: _field(_brand, 'Marca', required: true)), const SizedBox(width: 8), Expanded(child: _field(_model, 'Modelo', required: true))]),
-      const SizedBox(height: 9), _field(_failure, 'Falla reportada', required: true, lines: 2),
-      const SizedBox(height: 9), _field(_condition, 'Estado físico / observaciones', lines: 2),
-      const SizedBox(height: 9), _field(_accessories, 'Accesorios recibidos'),
-      const SizedBox(height: 9), Row(children: [Expanded(child: _field(_imei, 'IMEI')), const SizedBox(width: 8), Expanded(child: _field(_serial, 'Serie'))]),
-      const SizedBox(height: 9), Row(children: [Expanded(child: _field(_labor, 'Mano de obra', number: true)), const SizedBox(width: 8), Expanded(child: _field(_parts, 'Refacciones manuales (sin inventario)', number: true))]),
-      const SizedBox(height: 9), Row(children: [Expanded(child: _field(_discount, 'Descuento', number: true)), if (_can('orders.pay')) const SizedBox(width: 8), if (_can('orders.pay')) Expanded(child: _field(_deposit, 'Anticipo', number: true))]),
-      if (_can('orders.pay')) ...[const SizedBox(height: 8), DropdownButtonFormField<String>(initialValue: _depositMethod, decoration: const InputDecoration(labelText: 'Medio del anticipo'), items: const ['EFECTIVO','TRANSFERENCIA','TARJETA','OTRO'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() => _depositMethod = v ?? _depositMethod))],
-      const SizedBox(height: 9), Row(children: [Expanded(child: _field(_technician, 'Técnico')), const SizedBox(width: 8), SizedBox(width: 92, child: _field(_warranty, 'Garantía días', number: true))]),
-      const SizedBox(height: 9), _field(_notes, 'Notas internas', lines: 2),
-      if (_clientId != null) Align(alignment: Alignment.centerLeft, child: Text('El registro genera folio, historial y evento de recepción.', style: TextStyle(fontSize: 10, color: Colors.grey.shade600))),
-    ])))),
-    actions: [TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Cancelar')), FilledButton(onPressed: _saving || _clientId == null ? null : _save, child: Text(_saving ? 'Guardando…' : 'Crear expediente'))],
-  );
+  Widget build(BuildContext context) => PageFrame(child: Column(children: [
+    Row(children: [
+      Container(width: 42, height: 42, decoration: BoxDecoration(
+        color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(13)),
+        child: const Icon(Icons.assignment_add, color: eShokPurple)),
+      const SizedBox(width: 12),
+      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Recibir equipo', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: eShokInk)),
+        Text('Nuevo expediente de servicio', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+      ])),
+    ]),
+    const SizedBox(height: 14),
+    Expanded(child: _loading
+      ? const Center(child: CircularProgressIndicator())
+      : Form(key: _form, child: ListView(children: [
+        _section('Datos del cliente', '¿Quién trae el equipo?', Icons.person_outline, [
+          if (_clients.isEmpty)
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Todavía no hay clientes registrados.', style: TextStyle(fontSize: 12, color: Color(0xFF81778D))),
+              _gap(8),
+              OutlinedButton.icon(onPressed: _createClient, icon: const Icon(Icons.person_add_alt_1), label: const Text('Registrar cliente')),
+            ])
+          else
+            DropdownButtonFormField<int>(
+              initialValue: _clientId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Cliente'),
+              items: _clients.map((c) => DropdownMenuItem(
+                value: c['id'] as int, child: Text(_str(c['name']), overflow: TextOverflow.ellipsis),
+              )).toList(),
+              onChanged: (value) => setState(() => _clientId = value),
+            ),
+          if (_clients.isNotEmpty) Align(alignment: Alignment.centerRight,
+            child: TextButton.icon(onPressed: _createClient, icon: const Icon(Icons.person_add_alt_1, size: 17), label: const Text('Nuevo cliente'))),
+        ]),
+        _gap(),
+        _section('Identificación del equipo', 'Marca, modelo y datos únicos', Icons.smartphone_outlined, [
+          _twoFields(_field(_brand, 'Marca', required: true), _field(_model, 'Modelo', required: true)),
+          _gap(),
+          _twoFields(_field(_imei, 'IMEI'), _field(_serial, 'Número de serie')),
+        ]),
+        _gap(),
+        _section('Recepción y diagnóstico', 'Documenta cómo llega y qué necesita', Icons.fact_check_outlined, [
+          _field(_failure, 'Falla reportada por el cliente', required: true, lines: 3),
+          _gap(),
+          _field(_condition, 'Estado físico y observaciones', lines: 3),
+          _gap(),
+          _field(_accessories, 'Accesorios recibidos'),
+        ]),
+        _gap(),
+        _section('Servicio y asignación', 'Costos iniciales y responsable', Icons.build_outlined, [
+          _twoFields(_field(_labor, 'Mano de obra', number: true), _field(_parts, 'Refacciones manuales (sin inventario)', number: true)),
+          _gap(),
+          _twoFields(_field(_technician, 'Técnico asignado'), _field(_warranty, 'Garantía (días)', number: true)),
+          _gap(),
+          _field(_notes, 'Notas internas', lines: 3),
+        ]),
+        _gap(),
+        _section('Cobro inicial', 'Descuento y anticipo, según permisos', Icons.payments_outlined, [
+          _twoFields(
+            _field(_discount, 'Descuento', number: true),
+            _can('orders.pay') ? _field(_deposit, 'Anticipo', number: true) : const SizedBox.shrink(),
+          ),
+          if (_can('orders.pay')) ...[
+            _gap(),
+            DropdownButtonFormField<String>(
+              initialValue: _depositMethod,
+              decoration: const InputDecoration(labelText: 'Medio del anticipo'),
+              items: const ['EFECTIVO','TRANSFERENCIA','TARJETA','OTRO']
+                .map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+              onChanged: (value) => setState(() => _depositMethod = value ?? _depositMethod),
+            ),
+          ],
+        ]),
+        _gap(),
+        const Padding(padding: EdgeInsets.symmetric(vertical: 4),
+          child: Text('Al crear el expediente se genera el folio, historial y evento de recepción.',
+            style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
+        _gap(12),
+      ]))),
+    const SizedBox(height: 10),
+    Row(children: [
+      Expanded(child: OutlinedButton(onPressed: _saving ? null : widget.onBack,
+        child: const Text('Cancelar'))),
+      const SizedBox(width: 10),
+      Expanded(flex: 2, child: FilledButton.icon(
+        onPressed: _saving || _loading || _clientId == null ? null : _save,
+        icon: _saving ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.check),
+        label: Text(_saving ? 'Guardando expediente…' : 'Crear expediente'),
+      )),
+    ]),
+  ]));
 }
+
 
 Widget _field(TextEditingController c, String label, {bool required = false, bool number = false, int lines = 1, ValueChanged<String>? onChanged}) => TextFormField(
   controller: c, maxLines: lines, onChanged: onChanged, keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,

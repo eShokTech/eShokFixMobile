@@ -238,7 +238,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
   bool _canOpen(String view) {
     final permission = switch (view) {
       'inicio' => 'dashboard.view',
-      'ordenes' => 'orders.view',
+      'ordenes' || 'nueva_orden' => 'orders.view',
       'clientes' => 'clients.view',
       'inventario' => 'inventory.view',
       'pos' || 'caja' => 'sales.view',
@@ -298,7 +298,8 @@ class _EShokFixShellState extends State<EShokFixShell> {
   Widget build(BuildContext context) {
     Widget page = switch (_view) {
       'inicio' => DashboardPage(store: widget.store, open: _open),
-      'ordenes' => OrdersPage(store: widget.store),
+      'ordenes' => OrdersPage(store: widget.store, open: _open),
+      'nueva_orden' => NewOrderPage(store: widget.store, onBack: _goBack, onCreated: _goBack),
       'clientes' => ClientsPage(store: widget.store),
       'inventario' => InventoryPage(store: widget.store),
       'pos' || 'caja' => SalesPage(store: widget.store),
@@ -558,8 +559,8 @@ class _DashboardPageState extends State<DashboardPage> {
     final effective = _quoteClockNow.hour < 14 ? _quoteClockNow.subtract(const Duration(days: 1)) : _quoteClockNow;
     final day = DateTime(effective.year, effective.month, effective.day);
     final dayIndex = day.difference(DateTime(2020, 1, 1)).inDays;
-    final first = ((dayIndex * 2) % catalog.length + catalog.length) % catalog.length;
-    return [catalog[first], catalog[(first + 1) % catalog.length]];
+    final selected = ((dayIndex % catalog.length) + catalog.length) % catalog.length;
+    return [catalog[selected]];
   }
   void _onStoreDataChanged() { if (mounted) setState(_refresh); }
   void _refresh() => _data = widget.store.dashboard();
@@ -591,34 +592,32 @@ class _DashboardPageState extends State<DashboardPage> {
                   SizedBox(width: 106, height: 66, child: BrandLogo(fit: BoxFit.contain)),
                 ]),
                 const SizedBox(height: 10),
-                Row(children: [
-                  const Icon(Icons.auto_awesome, color: eShokPurple, size: 16),
-                  const SizedBox(width: 6),
-                  const Text('FRASES DE FICCIÓN', style: TextStyle(fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w800, color: eShokPurple)),
-                  const Spacer(),
-                  Text('NUEVAS A LAS 2:00 P. M.', style: TextStyle(fontSize: 8, color: Colors.grey.shade600, fontWeight: FontWeight.w700)),
-                ]),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 if (quoteSnap.hasError)
                   const Text('No se pudieron cargar las frases. Revisa la instalación de recursos.',
                     style: TextStyle(fontSize: 11, color: Color(0xFF9A3D50)))
                 else if (quoteSnap.connectionState == ConnectionState.waiting)
-                  const Text('Cargando frases…', style: TextStyle(fontSize: 11, color: Color(0xFF756A85)))
+                  const Text('Cargando frase…', style: TextStyle(fontSize: 11, color: Color(0xFF756A85)))
                 else if (quotes.isEmpty)
-                  const Text('Catálogo sin frases disponibles.', style: TextStyle(fontSize: 11, color: Color(0xFF756A85)))
-                else ...quotes.asMap().entries.map((entry) {
-                  final quote = entry.value;
-                  return Padding(padding: EdgeInsets.only(bottom: entry.key == 0 ? 10 : 0),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Container(width: 3, height: 42, decoration: BoxDecoration(color: eShokPurpleLight, borderRadius: BorderRadius.circular(4))),
-                      const SizedBox(width: 9),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('“${_str(quote['text'])}”', style: const TextStyle(fontSize: 12, height: 1.35, color: eShokInk, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 3),
-                        Text('${_str(quote['character'])} · ${_str(quote['work'])} · ${_str(quote['category'])}', style: const TextStyle(fontSize: 9, color: Color(0xFF81778D))),
-                      ])),
-                    ]));
-                }),
+                  const Text('No hay frases disponibles en el catálogo.',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF756A85)))
+                else ...[
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(width: 3, height: 54, decoration: BoxDecoration(
+                      color: eShokPurpleLight, borderRadius: BorderRadius.circular(4))),
+                    const SizedBox(width: 10),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('“${_str(quotes.first['text'])}”',
+                        style: const TextStyle(fontSize: 14, height: 1.4, color: eShokInk, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 5),
+                      Text('${_str(quotes.first['character'])} · ${_str(quotes.first['work'])}',
+                        style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                    ])),
+                  ]),
+                  const SizedBox(height: 5),
+                  Align(alignment: Alignment.centerRight, child: Text('Nueva frase a las 2:00 p. m.',
+                    style: TextStyle(fontSize: 9, color: Colors.grey.shade600, fontWeight: FontWeight.w600))),
+                ],
                 if (_activeDashboardAnnouncement != null) ...[
                   const SizedBox(height: 12),
                   _DashboardAnnouncementCard(announcement: _activeDashboardAnnouncement!),
