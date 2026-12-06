@@ -36,3 +36,4 @@ flutter:
   assets:
     - assets/branding/eshokfix_logo.png
     - assets/sounds/
+    - assets/data/daily_quotes.json

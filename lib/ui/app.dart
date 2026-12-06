@@ -551,7 +551,7 @@ class _DashboardPageState extends State<DashboardPage> {
     try {
       final raw = await rootBundle.loadString('assets/data/daily_quotes.json');
       return (jsonDecode(raw) as List<dynamic>).cast<Map<String, Object?>>();
-    } catch (_) { return const []; }
+    } catch (error) { throw StateError('No se pudo cargar el catálogo de frases: $error'); }
   }
   List<Map<String, Object?>> _todayQuotes(List<Map<String, Object?>> catalog) {
     if (catalog.isEmpty) return const [];
@@ -599,7 +599,14 @@ class _DashboardPageState extends State<DashboardPage> {
                   Text('NUEVAS A LAS 2:00 P. M.', style: TextStyle(fontSize: 8, color: Colors.grey.shade600, fontWeight: FontWeight.w700)),
                 ]),
                 const SizedBox(height: 8),
-                if (quotes.isNotEmpty) ...quotes.asMap().entries.map((entry) {
+                if (quoteSnap.hasError)
+                  const Text('No se pudieron cargar las frases. Revisa la instalación de recursos.',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF9A3D50)))
+                else if (quoteSnap.connectionState == ConnectionState.waiting)
+                  const Text('Cargando frases…', style: TextStyle(fontSize: 11, color: Color(0xFF756A85)))
+                else if (quotes.isEmpty)
+                  const Text('Catálogo sin frases disponibles.', style: TextStyle(fontSize: 11, color: Color(0xFF756A85)))
+                else ...quotes.asMap().entries.map((entry) {
                   final quote = entry.value;
                   return Padding(padding: EdgeInsets.only(bottom: entry.key == 0 ? 10 : 0),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
