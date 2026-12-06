@@ -242,6 +242,14 @@ class EnterpriseIdentityService {
         cachedRevision: cachedRevision,
         message: error.message,
       );
+    } on HandshakeException catch (error) {
+      // TLS handshake failures (for example, a stopped tunnel or an expired
+      // temporary certificate) are transport outages, never license revocation.
+      // Keep the locally cached enterprise directory and allow local login.
+      return _offlinePreparation(
+        cachedRevision: cachedRevision,
+        message: 'No se pudo establecer HTTPS con App Manager: ' + error.message,
+      );
     } on SocketException catch (error) {
       return _offlinePreparation(
         cachedRevision: cachedRevision,
