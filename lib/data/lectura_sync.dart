@@ -74,6 +74,8 @@ class LecturaSyncService with WidgetsBindingObserver {
       ValueNotifier(const LecturaSyncSnapshot());
 
   Timer? _timer;
+  WebSocket? _socket;
+  bool _connectingSocket = false;
   bool _started = false;
   bool _running = false;
   bool _disposed = false;
@@ -197,6 +199,7 @@ class LecturaSyncService with WidgetsBindingObserver {
       if (status['authorized'] != true) {
         throw const HttpException('El servidor no confirmó la autorización de Lectura.');
       }
+      unawaited(_ensureListener(credentials));
       state.value = LecturaSyncSnapshot(
         connected: true,
         pendingOperations: await store.lecturaPendingCount(),
@@ -219,6 +222,67 @@ class LecturaSyncService with WidgetsBindingObserver {
       );
     } finally {
       _running = false;
+    }
+  }
+
+  Future<void> _ensureListener(_LecturaCredentials credentials) async {
+    if (_disposed || _socket != null || _connectingSocket) return;
+    _connectingSocket = true;
+    WebSocket? candidate;
+    try {
+      final base = Uri.parse(credentials.baseUrl);
+      final socketUri = base.replace(
+        scheme: base.scheme == 'https' ? 'wss' : 'ws',
+        path: '/api/v1/lectura/listen',
+        query: null,
+        fragment: null,
+      );
+      candidate = await WebSocket.connect(
+        socketUri.toString(),
+      ).timeout(const Duration(seconds: 15));
+      if (_disposed) {
+        await candidate.close();
+        return;
+      }
+      final socket = candidate;
+      _socket = socket;
+      socket.pingInterval = const Duration(seconds: 20);
+      socket.add(jsonEncode({
+        'activation_token': credentials.activationToken,
+        'installation_id': credentials.installationId,
+      }));
+      socket.listen(
+        (frame) {
+          if (frame is! String || _disposed) return;
+          try {
+            final message = jsonDecode(frame);
+            if (message is Map && message['type'] == 'noise') {
+              unawaited(syncNow());
+            }
+          } on FormatException {
+            // Ignore malformed advisory frames; durable HTTP pull is authoritative.
+          }
+        },
+        onError: (Object error) {
+          if (identical(_socket, socket)) _socket = null;
+          unawaited(socket.close());
+        },
+        onDone: () {
+          if (identical(_socket, socket)) _socket = null;
+        },
+        cancelOnError: true,
+      );
+    } catch (_) {
+      if (candidate != null) {
+        try {
+          await candidate.close();
+        } catch (_) {
+          // The next scheduled sync will establish a fresh listener.
+        }
+      }
+      _socket = null;
+    } finally {
+      _connectingSocket = false;
     }
   }
 
@@ -317,6 +381,9 @@ class LecturaSyncService with WidgetsBindingObserver {
     _disposed = true;
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    final socket = _socket;
+    _socket = null;
+    if (socket != null) unawaited(socket.close());
     _http.close(force: true);
     state.dispose();
   }
