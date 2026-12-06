@@ -216,11 +216,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.paused) {
+      // A backgrounded/closed app must not leave the employee session open.
+      // Keep the local database and pending operations intact; only revoke the
+      // current authentication session. Reopening requires the employee PIN.
+      unawaited(_logout());
       unawaited(LecturaSyncService.shared.stopLiveSync());
     }
-    // Backgrounding the app (home button, screen lock, switching apps)
-    // must not destroy the local session. The 30-minute idle and 12-hour
-    // absolute limits remain enforced by AuthService when activity resumes.
     if (_isForeground && _authReady) {
       unawaited(_refreshIdentityAndSession());
       if (_user != null) {
