@@ -241,9 +241,9 @@ class AuthService {
       await _secureStorage.delete(key: sessionKey);
       return null;
     }
-    await db.update('auth_sessions',
-        {'last_seen_at': now.toIso8601String()},
-        where: 'id=?', whereArgs: [row['session_id']]);
+    // Restoring a persisted session is not user activity. Do not advance
+    // last_seen_at here: only explicit interaction through touchSession()
+    // may extend the 30-minute idle window.
     return AuthUser.fromRow(row);
   }
 
