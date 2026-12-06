@@ -40,6 +40,7 @@ class LecturaSyncService {
   LecturaSyncService({
     LecturaLicenseLoader? licenseLoader,
     LecturaClientFactory? clientFactory,
+    this.livePollInterval = const Duration(seconds: 8),
   }) : _licenseLoader = licenseLoader ?? MultibranchLicenseService.shared.restore,
        _clientFactory = clientFactory ?? _createClient;
 
@@ -47,10 +48,12 @@ class LecturaSyncService {
 
   final LecturaLicenseLoader _licenseLoader;
   final LecturaClientFactory _clientFactory;
+  final Duration livePollInterval;
   final Random _random = Random.secure();
   bool _running = false;
   bool _liveEnabled = false;
   int _liveGeneration = 0;
+  Timer? _livePollTimer;
   LecturaSyncClient? _liveClient;
 
   static LecturaSyncClient _createClient({
@@ -101,12 +104,34 @@ class LecturaSyncService {
     if (_liveEnabled) return;
     _liveEnabled = true;
     final generation = ++_liveGeneration;
+
+    // WebSocket notifications provide low-latency updates, but they are only
+    // hints. Poll the durable outbox/change log as a fallback so a missed
+    // notification can never leave a branch stale indefinitely.
+    _livePollTimer?.cancel();
+    _livePollTimer = Timer.periodic(livePollInterval, (_) {
+      if (!_liveEnabled || generation != _liveGeneration) return;
+      unawaited(_runScheduledSync(store, generation));
+    });
     unawaited(_runLiveSync(store, generation));
+  }
+
+  Future<void> _runScheduledSync(LocalStore store, int generation) async {
+    if (!_liveEnabled || generation != _liveGeneration || _running) return;
+    try {
+      final result = await syncNow(store);
+      if (result.pulled > 0) store.notifyDataChanged();
+    } catch (error) {
+      await _notifyRevocationIfNeeded(error);
+      // syncNow persists transport/pull errors. Do not interrupt local work.
+    }
   }
 
   Future<void> stopLiveSync() async {
     _liveEnabled = false;
     _liveGeneration++;
+    _livePollTimer?.cancel();
+    _livePollTimer = null;
     final client = _liveClient;
     _liveClient = null;
     await client?.close();
