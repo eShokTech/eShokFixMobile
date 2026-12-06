@@ -127,8 +127,17 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       );
       _authReady = true;
 
-      final identityState = await _auth.prepareEnterpriseIdentity();
+      // Restore the locally signed-in user before attempting any remote
+      // directory handshake. A missing tunnel must never block local startup.
       final user = await _auth.restoreSession();
+      EnterpriseIdentityPreparation? identityState;
+      try {
+        identityState = await _auth.prepareEnterpriseIdentity();
+      } on IOException {
+        // Network/TLS failures are offline conditions, not local auth failures.
+      } on TimeoutException {
+        // Keep the locally restored session and cached enterprise directory.
+      }
       final setup = user == null ? await _auth.needsInitialSetup() : false;
       if (mounted) {
         setState(() {
@@ -167,8 +176,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (!_authReady || !_isForeground || _identityRefreshInProgress) return;
     _identityRefreshInProgress = true;
     try {
-      final identityState = await _auth.prepareEnterpriseIdentity();
+      // Local session validity is evaluated independently from remote identity.
       final user = await _auth.restoreSession();
+      EnterpriseIdentityPreparation? identityState;
+      try {
+        identityState = await _auth.prepareEnterpriseIdentity();
+      } on IOException {
+        // Preserve local access while App Manager/tunnel is unavailable.
+      } on TimeoutException {
+        // Preserve local access while App Manager/tunnel is unavailable.
+      }
       final setup = user == null ? await _auth.needsInitialSetup() : false;
       if (!mounted) return;
       widget.store.setAuthenticatedUser(user);
@@ -193,7 +210,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
-  bool _backgroundLogoutInProgress = false;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -201,13 +217,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) {
       unawaited(LecturaSyncService.shared.stopLiveSync());
     }
-    if (state == AppLifecycleState.paused && _user != null &&
-        !_backgroundLogoutInProgress &&
-        !MultibranchTransferService.shared.keepAliveRequired) {
-      _backgroundLogoutInProgress = true;
-      _logout().whenComplete(() => _backgroundLogoutInProgress = false);
-      return;
-    }
+    // Backgrounding the app (home button, screen lock, switching apps)
+    // must not destroy the local session. The 30-minute idle and 12-hour
+    // absolute limits remain enforced by AuthService when activity resumes.
     if (_isForeground && _authReady) {
       unawaited(_refreshIdentityAndSession());
       if (_user != null) {
