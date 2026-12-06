@@ -1,6 +1,6 @@
 name: eShokFix Mobile
-run-name: eShokFix Mobile 0.0.1.0024 (${{ github.ref_name }})
-# Test release channel: this branch publishes the signed 0.0.1.0024 APK.
+run-name: eShokFix Mobile 0.0.1.0025 (${{ github.ref_name }})
+# Test release channel: this branch publishes the signed 0.0.1.0025 APK.
 
 on:
   push:
@@ -161,7 +161,7 @@ jobs:
           set -uo pipefail
           for attempt in 1 2 3 4; do
             echo "Signed release APK build attempt $attempt/4"
-            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0024" --dart-define=ESHOKFIX_VERSION="0.0.1.0024"; then
+            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0025" --dart-define=ESHOKFIX_VERSION="0.0.1.0025"; then
               exit 0
             fi
             if [ "$attempt" -lt 4 ]; then
@@ -211,7 +211,7 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
-          EXPECTED_VERSION_NAME: 0.0.1.0024
+          EXPECTED_VERSION_NAME: 0.0.1.0025
           MINIMUM_INSTALLED_VERSION_CODE: 694
         run: |
           set -euo pipefail
@@ -266,7 +266,7 @@ jobs:
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
           name: eShokFix Mobile ${{ github.run_number }}
           body: |
-            Version: 0.0.1.0024
+            Version: 0.0.1.0025
             - Comprueba la autorización de App Manager al iniciar, al volver a primer plano y cada 60 segundos mientras la app está abierta.
             - Una revocación recibida tanto por verificación de licencia como por Lectura eShok bloquea el taller y devuelve a Activación empresarial.
             - Si App Manager confirma revocación o fin real de la licencia, bloquea el acceso al taller, vuelve a Activación empresarial y solicita una nueva clave.
@@ -297,6 +297,7 @@ jobs:
             - Conexión HTTPS remota permanente con eShok App Manager, sin USB/ADB, y actualización desde Activación empresarial antes de activar la licencia.
             - Lectura eShok comparte clientes, proveedores, productos/inventario y órdenes de servicio con sus equipos, eventos, estados y pagos; el directorio inicial se publica desde el teléfono principal.
             - WebSocket persistente con reconexión y actualización de las pantallas abiertas cuando llega una operación de otra sucursal.
+            - Sincronización automática de respaldo cada 8 segundos mientras eShokFix está abierto, aunque se pierda una notificación WebSocket.
             - Sincronización multidispositivo de tickets POS/ventas, devoluciones, compras, recepción, pagos, movimientos de inventario, caja y cortes; los movimientos de stock viajan como deltas compartidos con control de concurrencia por producto.
             - Las órdenes replican eventos, pagos, garantías, movimientos de caja y metadatos de evidencias. Los archivos binarios de las evidencias todavía requieren una transferencia de adjuntos independiente.
             - La bandeja local conserva operaciones pendientes y conflictos sin sobrescribir silenciosamente los cambios de otro dispositivo.
