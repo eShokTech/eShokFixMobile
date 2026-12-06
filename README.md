@@ -38,6 +38,6 @@ Aún no están conectados el servidor de datos de PC, sincronización real, logi
 - Envía las altas, modificaciones y eliminaciones de clientes mediante `POST /api/v1/lectura/operations`.
 - Descarga cambios de otros dispositivos con `POST /api/v1/lectura/changes` y confirma el cursor solo después de aplicar el lote a SQLite.
 - Revisa clientes locales antiguos y los agrega a la cola la primera vez que Lectura se conecta, excluyendo los registros demo.
-- Reintenta en el siguiente ciclo cuando no hay red. El botón de nube en la barra superior permite sincronizar manualmente; al volver a primer plano también se sincroniza.
+- Reintenta en el siguiente ciclo cuando no hay red. Mantiene un WebSocket saliente para recibir avisos de cambios (noise) y realiza el pull HTTP durable al recibirlos. El botón de nube en la barra superior permite sincronizar manualmente; al volver a primer plano también se sincroniza.
 - Los conflictos y las entidades sin adaptador se conservan en el registro local `lectura_conflicts`; no se descartan silenciosamente.
 - La primera entidad conectada de extremo a extremo es **clientes**. No debe interpretarse como sincronización total de todos los módulos.
