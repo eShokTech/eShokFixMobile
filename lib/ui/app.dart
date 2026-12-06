@@ -87,7 +87,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
     Widget page = switch (_view) {
       'inicio' => DashboardPage(store: widget.store, open: _open),
       'ordenes' => OrdersPage(store: widget.store),
-      'clientes' => ClientsPage(store: widget.store),
+      'clientes' => ClientsPage(store: widget.store, sync: widget.sync),
       'inventario' => InventoryPage(store: widget.store),
       'pos' => SalesPage(store: widget.store),
       'caja' => CashPage(store: widget.store),
@@ -563,19 +563,51 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 }
 
 class ClientsPage extends StatefulWidget {
-  const ClientsPage({super.key, required this.store});
+  const ClientsPage({super.key, required this.store, required this.sync});
   final LocalStore store;
+  final LecturaSyncService sync;
   @override
   State<ClientsPage> createState() => _ClientsPageState();
 }
 class _ClientsPageState extends State<ClientsPage> {
   final _query = TextEditingController();
   late Future<List<Map<String, Object?>>> _future;
+  DateTime? _lastAppliedSync;
+
   @override
-  void initState() { super.initState(); _refresh(); }
+  void initState() {
+    super.initState();
+    widget.sync.state.addListener(_onSyncStateChanged);
+    _refresh();
+  }
+
   void _refresh() => _future = widget.store.clients(query: _query.text);
+
+  void _onSyncStateChanged() {
+    final snapshot = widget.sync.state.value;
+    if (snapshot.received > 0 &&
+        snapshot.lastSyncAt != null &&
+        snapshot.lastSyncAt != _lastAppliedSync) {
+      _lastAppliedSync = snapshot.lastSyncAt;
+      if (mounted) setState(_refresh);
+    }
+  }
+
   @override
-  void dispose() { _query.dispose(); super.dispose(); }
+  void didUpdateWidget(covariant ClientsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sync != widget.sync) {
+      oldWidget.sync.state.removeListener(_onSyncStateChanged);
+      widget.sync.state.addListener(_onSyncStateChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.sync.state.removeListener(_onSyncStateChanged);
+    _query.dispose();
+    super.dispose();
+  }
   Future<void> _edit([Map<String, Object?>? item]) async { final result = await showDialog<int>(context: context, builder: (_) => ClientFormDialog(store: widget.store, client: item)); if (result != null && mounted) setState(_refresh); }
   @override
   Widget build(BuildContext context) => PageFrame(child: Column(children: [
