@@ -32,6 +32,8 @@ class _MultibranchPageState extends State<MultibranchPage> {
   String? _lecturaError;
   DateTime? _lecturaCompletedAt;
   List<Map<String, Object?>> _lecturaPendingInbox = const [];
+  bool _canRebindLecturaScope = false;
+  String? _localOrganizationScope;
 
   bool get _isAdmin => widget.currentUser.role.toUpperCase() == 'ADMIN';
 
@@ -74,6 +76,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
       _licenseState = licenseState;
     });
     await _refreshLecturaInbox();
+    await _refreshLecturaScopeStatus();
     if (licenseState?.syncAuthorized == true) {
       unawaited(_runLecturaSync(silent: true));
     }
@@ -96,6 +99,105 @@ class _MultibranchPageState extends State<MultibranchPage> {
     }
   }
 
+  Future<void> _refreshLecturaScopeStatus() async {
+    try {
+      final report = await LecturaSyncService.shared.diagnosticReport(widget.store);
+      final scopeStatus = report['scope_status'] is Map
+          ? Map<String, Object?>.from(report['scope_status'] as Map)
+          : <String, Object?>{};
+      final localState = report['local_state'] is Map
+          ? Map<String, Object?>.from(report['local_state'] as Map)
+          : <String, Object?>{};
+      if (!mounted) return;
+      setState(() {
+        _canRebindLecturaScope =
+            _isAdmin && scopeStatus['can_rebind_primary'] == true;
+        _localOrganizationScope = localState['organization_scope']?.toString();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _canRebindLecturaScope = false);
+    }
+  }
+
+  Future<void> _rebindLecturaScope() async {
+    if (_lecturaBusy || !_isAdmin || _licenseState?.isPrimaryDevice != true) {
+      return;
+    }
+
+    final report = await LecturaSyncService.shared.diagnosticReport(widget.store);
+    final authorization = report['authorization'] is Map
+        ? Map<String, Object?>.from(report['authorization'] as Map)
+        : <String, Object?>{};
+    final localState = report['local_state'] is Map
+        ? Map<String, Object?>.from(report['local_state'] as Map)
+        : <String, Object?>{};
+    final organizationName =
+        authorization['organization_name']?.toString() ?? 'empresa autorizada';
+    final localScope =
+        localState['organization_scope']?.toString() ?? 'desconocida';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.sync_lock_rounded, color: eShokPurple),
+        title: const Text('Re-vincular base local'),
+        content: Text(
+          'Esta base conserva la identidad de una licencia anterior.\\n\\n'
+          'Empresa autorizada ahora: $organizationName\\n'
+          'Identidad local anterior: $localScope\\n\\n'
+          'Se conservarán los clientes, órdenes, inventario, ventas, compras, '
+          'caja y demás datos del taller. Solo se reiniciarán los mapas, '
+          'cursores y colas de Lectura para publicar una instantánea nueva '
+          'en la empresa actual. Los datos remotos de la licencia anterior '
+          'no se combinarán.\\n\\n'
+          'Continúa únicamente si esta es la empresa correcta.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Conservar datos y re-vincular'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _lecturaBusy = true;
+      _lecturaError = null;
+    });
+    try {
+      await LecturaSyncService.shared.rebindPrimaryOrganizationScope(
+        widget.store,
+      );
+      final result = await LecturaSyncService.shared.syncNow(widget.store);
+      await _refreshLecturaInbox();
+      await _refreshLecturaScopeStatus();
+      if (!mounted) return;
+      setState(() {
+        _lecturaResult = result;
+        _lecturaCompletedAt = DateTime.now();
+        _lecturaError = result.failed > 0
+            ? 'La base quedó re-vinculada, pero algunas operaciones siguen pendientes. Se conservaron para reintentar.'
+            : null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Identidad actualizada. Los datos locales se conservaron y se preparó la sincronización con la empresa autorizada.'),
+        ),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _lecturaError = error.toString());
+    } finally {
+      if (mounted) setState(() => _lecturaBusy = false);
+    }
+  }
+
   Future<void> _runLecturaSync({bool silent = false}) async {
     if (_lecturaBusy) return;
     if (_licenseState == null || !_licenseState!.syncAuthorized) {
@@ -114,6 +216,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
       final result = await LecturaSyncService.shared.syncNow(widget.store);
       if (!mounted) return;
       await _refreshLecturaInbox();
+      await _refreshLecturaScopeStatus();
       if (!mounted) return;
       setState(() {
         _lecturaResult = result;
@@ -207,6 +310,41 @@ class _MultibranchPageState extends State<MultibranchPage> {
                 : 'Activa o renueva la licencia empresarial para habilitar Lectura.',
             style: const TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.4),
           ),
+          if (_canRebindLecturaScope) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF5E8),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE7CDA8)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'La base local pertenece a una identidad anterior',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11, color: Color(0xFF80531D)),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Este dispositivo es el principal. Puedes conservar los datos del taller y reiniciar solamente los metadatos de Lectura para esta licencia.',
+                    style: TextStyle(fontSize: 10, color: Color(0xFF80531D), height: 1.4),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _lecturaBusy ? null : _rebindLecturaScope,
+                      icon: const Icon(Icons.sync_lock_rounded),
+                      label: const Text('Re-vincular base local a esta empresa'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (result != null) ...[
             const SizedBox(height: 12),
             Wrap(
