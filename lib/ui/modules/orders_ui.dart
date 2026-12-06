@@ -112,9 +112,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
       });
     } catch (error) {
       if (mounted) setState(() => _loading = false);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudieron cargar los clientes: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudieron cargar los clientes: $error')),
+        );
+      }
     }
   }
 
@@ -165,9 +167,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
       );
       if (mounted) widget.onCreated();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo guardar: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo guardar: $error')),
+        );
+      }
       if (mounted) setState(() => _saving = false);
     }
   }
