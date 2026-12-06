@@ -152,6 +152,8 @@ class NotificationsPage extends StatefulWidget {
 class _NotificationsPageState extends State<NotificationsPage> {
   bool _unreadOnly = false;
   late Future<List<Map<String, Object?>>> _future;
+  final Set<int> _knownNotificationIds = <int>{};
+  bool _hasNotificationBaseline = false;
 
   @override
   void initState() {
@@ -160,8 +162,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Future<List<Map<String, Object?>>> _load() async {
+    if (!_hasNotificationBaseline) {
+      final existing = await widget.store.notifications();
+      _knownNotificationIds.addAll(existing.map((row) => row['id']).whereType<int>());
+      _hasNotificationBaseline = true;
+    }
     await widget.store.refreshOperationalNotifications();
-    return widget.store.notifications(unreadOnly: _unreadOnly);
+    final rows = await widget.store.notifications();
+    final newUnread = rows.where((row) => row['id'] is int && row['read_at'] == null && !_knownNotificationIds.contains(row['id'])).toList();
+    if (newUnread.isNotEmpty) unawaited(AppSoundService.play(AppSound.notification));
+    _knownNotificationIds.addAll(rows.map((row) => row['id']).whereType<int>());
+    return _unreadOnly ? rows.where((row) => row['read_at'] == null).toList() : rows;
   }
 
   Future<void> _refresh() async {

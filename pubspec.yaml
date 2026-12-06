@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  audioplayers: ^6.5.1
   crypto: ^3.0.7
   cryptography: ^2.9.0
   flutter_secure_storage: ^9.2.4
@@ -35,3 +36,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/eshokfix_logo.png
+    - assets/sounds/

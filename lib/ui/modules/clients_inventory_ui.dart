@@ -487,6 +487,7 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
                 minStock: val(minStock), cost: val(cost), price: val(price),
                 location: location.text, priceChangeReason: priceReason.text,
               );
+              if (widget.item == null) unawaited(AppSoundService.play(AppSound.itemCreated));
               if (context.mounted) Navigator.pop(context, true);
             } catch (error) {
               if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));

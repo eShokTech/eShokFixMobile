@@ -286,7 +286,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final note = TextEditingController();
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: Text('Cambiar a ${OrderWorkflow.label(status)}'), content: TextField(controller: note, maxLines: 2, decoration: const InputDecoration(labelText: 'Nota del movimiento (opcional)')), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar'))]));
     if (ok != true) return;
-    try { await widget.store.setOrderStatus(widget.orderId, status, note: note.text); if (mounted) setState(_refresh); }
+    try { await widget.store.setOrderStatus(widget.orderId, status, note: note.text); if (status == 'ENTREGADO') unawaited(AppSoundService.play(AppSound.orderDelivered)); if (mounted) setState(_refresh); }
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
   }
   Future<void> _diagnosis(String current, String notes) async {

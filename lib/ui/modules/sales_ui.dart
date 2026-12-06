@@ -1520,6 +1520,7 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
         }
       }
       if (!mounted) return;
+      unawaited(AppSoundService.play(AppSound.saleComplete));
       Navigator.pop(
         context,
         _SaleReceipt(
@@ -1950,6 +1951,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
     try {
       final result = await widget.onContinuousScan!(code);
       if (!mounted) return;
+      unawaited(AppSoundService.play(AppSound.scanSuccess));
       setState(() {
         final previous = _scannedProducts[result.itemId]?.quantity ?? 0;
         _scannedProducts[result.itemId] = _ScannedProductCounter(
@@ -1966,6 +1968,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
         _feedbackIsError = false;
       });
     } catch (error) {
+      unawaited(AppSoundService.play(AppSound.scanError));
       if (!mounted) return;
       setState(() {
         _feedbackTitle = 'No se pudo agregar el código';
