@@ -136,6 +136,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
         authorization['organization_name']?.toString() ?? 'empresa autorizada';
     final localScope =
         localState['organization_scope']?.toString() ?? 'desconocida';
+    if (!mounted) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
