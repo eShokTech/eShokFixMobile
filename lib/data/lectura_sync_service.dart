@@ -52,6 +52,81 @@ class LecturaSyncService {
   final Random _random = Random.secure();
   bool _running = false;
   bool _liveEnabled = false;
+
+  /// Exposes safe, structured diagnostics without activation tokens or secrets.
+  Future<Map<String, Object?>> diagnosticReport(LocalStore store) async {
+    final license = await _licenseLoader();
+    final rows = await store.db.query('lectura_sync_state', columns: ['key', 'value']);
+    final state = <String, String>{
+      for (final row in rows)
+        row['key']?.toString() ?? '': row['value']?.toString() ?? '',
+    };
+    Object? lastEvent;
+    final rawEvent = state['diagnostic_last_event'];
+    if (rawEvent != null && rawEvent.isNotEmpty) {
+      try { lastEvent = jsonDecode(rawEvent); } catch (_) { lastEvent = rawEvent; }
+    }
+    final payload = license?.payload ?? <String, dynamic>{};
+    return <String, Object?>{
+      'diagnostic_version': 1,
+      'generated_at': DateTime.now().toUtc().toIso8601String(),
+      'app': <String, Object?>{
+        'package': 'com.eshokfix.mobile',
+        'sync_service': 'LecturaSyncService',
+      },
+      'authorization': license == null ? null : <String, Object?>{
+        'sync_authorized': license.syncAuthorized,
+        'signature_valid': license.signatureValid,
+        'remote_revoked': license.remoteRevoked,
+        'license_expired': license.licenseExpired,
+        'organization_id': license.organizationId,
+        'license_id': payload['license_id']?.toString(),
+        'organization_name': payload['organization_name']?.toString(),
+        'branch_id': license.branchId,
+        'branch_code': license.branchCode,
+        'branch_name': license.branchName,
+        'branch_role': license.branchRole,
+        'device_id': license.deviceId,
+        'device_role': license.deviceRole,
+        'installation_id': license.installationId,
+        'lease_expires_at': license.expiresAt?.toIso8601String(),
+        'license_expires_at': license.licenseExpiresAt?.toIso8601String(),
+        'key_id': license.keyId,
+      },
+      'local_state': <String, Object?>{
+        'organization_scope': state['organization_scope'],
+        'server_cursor': int.tryParse(state['server_cursor'] ?? '') ?? 0,
+        'last_error': state['last_error'],
+      },
+      'last_event': lastEvent,
+    };
+  }
+
+  Future<void> _recordDiagnostic(
+    Database db, {
+    required String stage,
+    required String status,
+    Map<String, Object?> details = const <String, Object?>{},
+    Object? error,
+    StackTrace? stackTrace,
+  }) async {
+    final event = <String, Object?>{
+      'at': DateTime.now().toUtc().toIso8601String(),
+      'stage': stage,
+      'status': status,
+      'details': details,
+      if (error != null) 'error': error.toString(),
+      if (error is LecturaSyncException) 'http_status': error.statusCode,
+      if (error is LecturaSyncException) 'error_code': error.code,
+      if (stackTrace != null)
+        'stack': stackTrace.toString().split('\\n').take(24).join('\\n'),
+    };
+    await db.insert(
+      'lectura_sync_state',
+      {'key': 'diagnostic_last_event', 'value': jsonEncode(event)},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
   int _liveGeneration = 0;
   Timer? _livePollTimer;
   LecturaSyncClient? _liveClient;
@@ -204,7 +279,9 @@ class LecturaSyncService {
     var pulled = 0;
     var conflicts = 0;
     var failed = 0;
+    var phase = 'start';
     try {
+      phase = 'load_authorization';
       final license = await _licenseLoader();
       if (license == null || !license.syncAuthorized) {
         throw StateError('La licencia del dispositivo no autoriza la sincronización Lectura.');
@@ -212,18 +289,40 @@ class LecturaSyncService {
       final scope = license.organizationId.isNotEmpty
           ? license.organizationId
           : (license.payload['license_id']?.toString() ?? '');
+      await _recordDiagnostic(
+        store.db,
+        stage: 'authorization_loaded',
+        status: 'ok',
+        details: {
+          'organization_id': license.organizationId,
+          'license_id': license.payload['license_id']?.toString(),
+          'branch_id': license.branchId,
+          'branch_role': license.branchRole,
+          'device_id': license.deviceId,
+          'device_role': license.deviceRole,
+          'installation_id': license.installationId,
+          'sync_authorized': license.syncAuthorized,
+          'signature_valid': license.signatureValid,
+        },
+      );
       if (scope.isEmpty) {
         throw StateError('La autorización no contiene un identificador de empresa para Lectura.');
       }
+      phase = 'validate_organization_scope';
       await _ensureScope(store.db, scope);
+      await _recordDiagnostic(store.db, stage: phase, status: 'ok', details: {'expected_organization_id': scope});
+      phase = 'prepare_initial_snapshot';
       await _queueInitialSnapshot(store.db, license, scope);
       await _normalizeLegacyOutbox(store.db);
+      phase = 'create_gateway_client';
       client = _clientFactory(
         baseUrl: _gatewayUrl(license.serverUrl),
         activationToken: license.activationToken,
         installationId: license.installationId,
       );
 
+      await _recordDiagnostic(store.db, stage: phase, status: 'ok', details: {'gateway_host': Uri.tryParse(_gatewayUrl(license.serverUrl))?.host});
+      phase = 'push_outbox';
       final pending = await store.db.query(
         'sync_outbox',
         where: "sync_state='LOCAL_ONLY'",
@@ -289,6 +388,7 @@ class LecturaSyncService {
         }
       }
 
+      phase = 'pull_changes';
       var cursor = await _readCursor(store.db);
       for (var page = 0; page < 5; page++) {
         try {
@@ -325,6 +425,12 @@ class LecturaSyncService {
 
       if (pulled > 0) store.notifyDataChanged();
       final counts = await _counts(store.db);
+      await _recordDiagnostic(
+        store.db,
+        stage: 'sync_completed',
+        status: failed > 0 ? 'partial' : 'ok',
+        details: {'pushed': pushed, 'pulled': pulled, 'conflicts': conflicts, 'failed': failed, 'cursor': cursor},
+      );
       return LecturaSyncResult(
         pushed: pushed,
         pulled: pulled,
@@ -334,6 +440,21 @@ class LecturaSyncService {
         failed: failed,
         cursor: cursor,
       );
+    } catch (error, stackTrace) {
+      try {
+        await _recordDiagnostic(
+          store.db,
+          stage: phase,
+          status: 'error',
+          error: error,
+          stackTrace: stackTrace,
+          details: {'sync_running': _running},
+        );
+        await _writeSyncError(store.db, error.toString());
+      } catch (_) {
+        // Diagnostics must never hide the original synchronization failure.
+      }
+      rethrow;
     } finally {
       try {
         await client?.close();
@@ -2462,6 +2583,18 @@ class LecturaSyncService {
       return;
     }
     if (rows.first['value'] != scope) {
+      final localScope = rows.first['value']?.toString() ?? '';
+      await _recordDiagnostic(
+        db,
+        stage: 'validate_organization_scope',
+        status: 'error',
+        details: {
+          'local_organization_scope': localScope,
+          'license_organization_id': scope,
+          'matches': false,
+        },
+        error: StateError('ORGANIZATION_SCOPE_MISMATCH'),
+      );
       throw StateError(
         'La base local ya está vinculada a otra empresa. No se mezclarán datos entre licencias.',
       );
