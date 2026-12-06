@@ -17,7 +17,8 @@ permissions:
 
 concurrency:
   group: eshokfix-mobile-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not interrupt Gradle while it installs/unpacks Android SDK components.
+  cancel-in-progress: false
 
 jobs:
   verify-and-build:
