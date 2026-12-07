@@ -379,6 +379,33 @@ class _LicensePageState extends State<EShokLicensePage> {
                     _formatDeadline(_result!.offlineValidUntil),
                   ),
                 ],
+                if (_result?.profileName != null) ...[
+                  const SizedBox(height: 7),
+                  _infoRow('Perfil', _result!.profileName!),
+                ],
+                if (_result?.licenseMode != null) ...[
+                  const SizedBox(height: 7),
+                  _infoRow('Modalidad', _result!.licenseMode!),
+                ],
+                if (_result?.maxDevicesTotal != null) ...[
+                  const SizedBox(height: 7),
+                  _infoRow(
+                    'Dispositivos máximos',
+                    _result!.maxDevicesTotal.toString(),
+                  ),
+                ],
+                if (_result != null) ...[
+                  const SizedBox(height: 7),
+                  _infoRow(
+                    'Módulos',
+                    _result!.hasModuleEntitlements
+                        ? _result!.features
+                            .where((feature) => feature.startsWith('module.'))
+                            .map((feature) => feature.substring(7))
+                            .join(', ')
+                        : 'Compatibilidad sin restricciones de módulos',
+                  ),
+                ],
                 if (_feedback != null) ...[
                   const SizedBox(height: 12),
                   Text(

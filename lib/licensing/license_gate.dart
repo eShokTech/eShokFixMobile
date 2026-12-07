@@ -20,8 +20,10 @@ class LicenseGate extends StatefulWidget {
     this.clientFactory,
   });
 
-  final Widget Function(ValueChanged<LicenseCheckResult> onLicenseChanged)
-      builder;
+  final Widget Function(
+    LicenseCheckResult license,
+    ValueChanged<LicenseCheckResult> onLicenseChanged,
+  ) builder;
   final LicenseKeyValueStore? store;
   final LicenseClientFactory? clientFactory;
 
@@ -35,7 +37,7 @@ class _LicenseGateState extends State<LicenseGate>
   LicenseClient? _client;
   bool _checking = false;
   bool _unlocked = false;
-  Widget? _unlockedChild;
+  LicenseCheckResult? _result;
 
   @override
   void initState() {
@@ -118,6 +120,7 @@ class _LicenseGateState extends State<LicenseGate>
 
     if (!mounted) return;
     setState(() {
+      _result = result;
       _unlocked = result.canUse;
       _checking = false;
     });
@@ -126,6 +129,7 @@ class _LicenseGateState extends State<LicenseGate>
   void _onLicenseChanged(LicenseCheckResult result) {
     if (!mounted) return;
     setState(() {
+      _result = result;
       _unlocked = result.canUse;
     });
   }
@@ -147,8 +151,8 @@ class _LicenseGateState extends State<LicenseGate>
       );
     }
 
-    if (_unlocked) {
-      return _unlockedChild ??= widget.builder(_onLicenseChanged);
+    if (_unlocked && _result != null) {
+      return widget.builder(_result!, _onLicenseChanged);
     }
 
     return Scaffold(

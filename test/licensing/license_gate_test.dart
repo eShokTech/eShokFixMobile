@@ -111,6 +111,22 @@ LicenseClient _client(LicenseKeyValueStore store, _Transport transport) {
 }
 
 void main() {
+  test('module restrictions only apply when explicitly signed', () {
+    const legacy = LicenseCheckResult(status: LicenseStatus.active);
+    expect(legacy.hasModuleEntitlements, isFalse);
+    expect(legacy.allowsModule('pos'), isTrue);
+    expect(legacy.allowsModule('inventory'), isTrue);
+
+    const restricted = LicenseCheckResult(
+      status: LicenseStatus.active,
+      features: ['lectura.sync', 'module.pos', 'module.orders'],
+    );
+    expect(restricted.hasModuleEntitlements, isTrue);
+    expect(restricted.allowsModule('pos'), isTrue);
+    expect(restricted.allowsModule('orders'), isTrue);
+    expect(restricted.allowsModule('inventory'), isFalse);
+  });
+
   testWidgets('workshop is blocked when the device has no license', (tester) async {
     final store = _MemoryStore();
     final transport = _Transport();
@@ -121,7 +137,7 @@ void main() {
           store: store,
           clientFactory: ({required baseUrl, required store}) =>
               _client(store, transport),
-          builder: (_) => const Scaffold(
+          builder: (_, _) => const Scaffold(
             body: Center(child: Text('TALLER DESBLOQUEADO')),
           ),
         ),
@@ -149,7 +165,7 @@ void main() {
           store: store,
           clientFactory: ({required baseUrl, required store}) =>
               _client(store, transport),
-          builder: (_) => const Scaffold(
+          builder: (_, _) => const Scaffold(
             body: Center(child: Text('TALLER DESBLOQUEADO')),
           ),
         ),
@@ -179,7 +195,7 @@ void main() {
           store: store,
           clientFactory: ({required baseUrl, required store}) =>
               _client(store, transport),
-          builder: (_) => const Scaffold(
+          builder: (_, _) => const Scaffold(
             body: Center(child: Text('TALLER DESBLOQUEADO')),
           ),
         ),

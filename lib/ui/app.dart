@@ -31,9 +31,11 @@ class EShokFixShell extends StatefulWidget {
   const EShokFixShell({
     super.key,
     required this.store,
+    required this.license,
     this.onLicenseChanged,
   });
   final LocalStore store;
+  final LicenseCheckResult license;
   final ValueChanged<LicenseCheckResult>? onLicenseChanged;
   @override
   State<EShokFixShell> createState() => _EShokFixShellState();
@@ -41,7 +43,31 @@ class EShokFixShell extends StatefulWidget {
 
 class _EShokFixShellState extends State<EShokFixShell> {
   String _view = 'inicio';
-  void _open(String view) => setState(() => _view = view);
+  String _lockedModule = '';
+
+  static const _moduleByView = <String, String>{
+    'ordenes': 'orders',
+    'clientes': 'clients',
+    'inventario': 'inventory',
+    'pos': 'pos',
+    'caja': 'cash',
+    'garantias': 'warranties',
+    'reportes': 'reports',
+    'usuarios': 'users',
+    'whatsapp': 'whatsapp',
+  };
+
+  void _open(String view) {
+    final module = _moduleByView[view];
+    if (module != null && !widget.license.allowsModule(module)) {
+      setState(() {
+        _lockedModule = module;
+        _view = 'locked';
+      });
+      return;
+    }
+    setState(() => _view = view);
+  }
   int get _selectedNav => switch (_view) {
     'inicio' => 0, 'ordenes' => 1, 'clientes' => 2, 'inventario' => 3, _ => 4,
   };
@@ -56,21 +82,29 @@ class _EShokFixShellState extends State<EShokFixShell> {
 
   @override
   Widget build(BuildContext context) {
-    Widget page = switch (_view) {
-      'inicio' => DashboardPage(store: widget.store, open: _open),
-      'ordenes' => OrdersPage(store: widget.store),
-      'clientes' => ClientsPage(store: widget.store),
-      'inventario' => InventoryPage(store: widget.store),
-      'pos' => SalesPage(store: widget.store),
-      'caja' => CashPage(store: widget.store),
-      'garantias' => WarrantiesPage(store: widget.store),
-      'reportes' => ReportsPage(store: widget.store),
-      'usuarios' => UsersPage(store: widget.store),
-      'configuracion' => SettingsPage(store: widget.store, open: _open),
-      'whatsapp' => WhatsAppEventsPage(store: widget.store),
-      'licencias' => EShokLicensePage(onLicenseChanged: widget.onLicenseChanged),
-      _ => MorePage(open: _open),
-    };
+    final Widget page = _view == 'locked'
+        ? ModuleAccessPage(
+            module: _lockedModule,
+            profileName: widget.license.profileName,
+            openLicensing: () => _open('licencias'),
+          )
+        : switch (_view) {
+            'inicio' => DashboardPage(store: widget.store, open: _open),
+            'ordenes' => OrdersPage(store: widget.store),
+            'clientes' => ClientsPage(store: widget.store),
+            'inventario' => InventoryPage(store: widget.store),
+            'pos' => SalesPage(store: widget.store),
+            'caja' => CashPage(store: widget.store),
+            'garantias' => WarrantiesPage(store: widget.store),
+            'reportes' => ReportsPage(store: widget.store),
+            'usuarios' => UsersPage(store: widget.store),
+            'configuracion' => SettingsPage(store: widget.store, open: _open),
+            'whatsapp' => WhatsAppEventsPage(store: widget.store),
+            'licencias' => EShokLicensePage(
+                onLicenseChanged: widget.onLicenseChanged,
+              ),
+            _ => MorePage(open: _open, license: widget.license),
+          };
     return Scaffold(
       appBar: AppBar(
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -79,8 +113,12 @@ class _EShokFixShellState extends State<EShokFixShell> {
         ]),
         actions: [
           IconButton(
-            tooltip: 'Modo local sin servidor conectado',
-            onPressed: () => _showInfo(context, 'Modo local', 'Los datos y operaciones de esta beta se guardan en el teléfono. La sincronización con PC y el licenciamiento remoto todavía no están conectados.'),
+            tooltip: 'Sincronización de datos con PC pendiente',
+            onPressed: () => _showInfo(
+              context,
+              'Operación local',
+              'La licencia se valida con App Manager. Los datos y operaciones del taller permanecen en el teléfono; la sincronización de clientes, órdenes e inventario con PC todavía está pendiente.',
+            ),
             icon: const Icon(Icons.cloud_off_outlined, color: eShokPurple),
           ),
           const SizedBox(width: 6),
@@ -658,27 +696,277 @@ class _StockDialogState extends State<StockDialog> {
 }
 
 class MorePage extends StatelessWidget {
-  const MorePage({super.key, required this.open});
+  const MorePage({super.key, required this.open, required this.license});
   final ValueChanged<String> open;
+  final LicenseCheckResult license;
+
   @override
-  Widget build(BuildContext context) => PageFrame(child: ListView(children: [
-    const SectionHeading('Más herramientas', subtitle: 'Módulos administrativos y operación comercial'), const SizedBox(height: 14),
-    GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2, childAspectRatio: 1.28, mainAxisSpacing: 10, crossAxisSpacing: 10, children: [
-      _moduleTile(context, 'Punto de venta', 'Ventas y tickets', Icons.point_of_sale_outlined, 'pos', open),
-      _moduleTile(context, 'Caja y cortes', 'Entradas y salidas', Icons.account_balance_wallet_outlined, 'caja', open),
-      _moduleTile(context, 'Garantías', 'Vigencia y expedientes', Icons.verified_user_outlined, 'garantias', open),
-      _moduleTile(context, 'Reportes', 'Resumen del negocio', Icons.query_stats_outlined, 'reportes', open),
-      _moduleTile(context, 'Usuarios', 'Roles y acceso', Icons.manage_accounts_outlined, 'usuarios', open),
-      _moduleTile(context, 'Configuración', 'Taller y reglas', Icons.tune_outlined, 'configuracion', open),
-      _moduleTile(context, 'WhatsApp', 'Eventos automáticos', Icons.chat_bubble_outline, 'whatsapp', open),
-      _moduleTile(context, 'Licencias', 'Servidor de validación', Icons.vpn_key_outlined, 'licencias', open),
+  Widget build(BuildContext context) => PageFrame(
+    child: ListView(children: [
+      const SectionHeading(
+        'Más herramientas',
+        subtitle: 'Tus módulos del taller y sus accesos',
+      ),
+      const SizedBox(height: 14),
+      GridView.count(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisCount: 2,
+        childAspectRatio: 1.28,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        children: [
+          _moduleTile(
+            context, 'Punto de venta', 'Ventas y tickets',
+            Icons.point_of_sale_outlined, 'pos', open,
+            enabled: license.allowsModule('pos'),
+          ),
+          _moduleTile(
+            context, 'Caja y cortes', 'Entradas y salidas',
+            Icons.account_balance_wallet_outlined, 'caja', open,
+            enabled: license.allowsModule('cash'),
+          ),
+          _moduleTile(
+            context, 'Garantías', 'Vigencia y expedientes',
+            Icons.verified_user_outlined, 'garantias', open,
+            enabled: license.allowsModule('warranties'),
+          ),
+          _moduleTile(
+            context, 'Reportes', 'Resumen del negocio',
+            Icons.query_stats_outlined, 'reportes', open,
+            enabled: license.allowsModule('reports'),
+          ),
+          _moduleTile(
+            context, 'Usuarios', 'Roles y acceso',
+            Icons.manage_accounts_outlined, 'usuarios', open,
+            enabled: license.allowsModule('users'),
+          ),
+          _moduleTile(
+            context, 'Configuración', 'Taller y reglas',
+            Icons.tune_outlined, 'configuracion', open,
+            enabled: true,
+          ),
+          _moduleTile(
+            context, 'WhatsApp', 'Eventos automáticos',
+            Icons.chat_bubble_outline, 'whatsapp', open,
+            enabled: license.allowsModule('whatsapp'),
+          ),
+          _moduleTile(
+            context, 'Licencia', 'Estado y validación',
+            Icons.vpn_key_outlined, 'licencias', open,
+            enabled: true,
+          ),
+        ],
+      ),
+      const SizedBox(height: 15),
+      GlassCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Licencia de este taller',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            _statusLine(
+              Icons.verified_user_outlined,
+              'Perfil',
+              license.profileName ?? 'Configuración heredada',
+            ),
+            _statusLine(
+              Icons.devices_outlined,
+              'Modalidad',
+              license.licenseMode ?? 'Compatibilidad',
+            ),
+            _statusLine(
+              Icons.lock_outline,
+              'Módulos explícitos',
+              license.hasModuleEntitlements
+                  ? license.features
+                      .where((feature) => feature.startsWith('module.'))
+                      .map((feature) => feature.substring(7))
+                      .join(', ')
+                  : 'Sin restricciones de módulos',
+            ),
+          ],
+        ),
+      ),
     ]),
-    const SizedBox(height: 15),
-    GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Estado de esta beta', style: TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 9), _statusLine(Icons.check_circle, 'Datos locales SQLite', 'Activo'), _statusLine(Icons.check_circle, 'Clientes, órdenes e inventario', 'Operativos'), _statusLine(Icons.check_circle, 'POS, caja, garantías y reportes', 'Operación local'), _statusLine(Icons.pending_outlined, 'Sincronización con PC', 'Pendiente'), _statusLine(Icons.pending_outlined, 'Servidor de licencias', 'Pendiente'), _statusLine(Icons.pending_outlined, 'WhatsApp Cloud API', 'Pendiente de configuración')])),
-  ]));
+  );
 }
-Widget _moduleTile(BuildContext context, String title, String sub, IconData icon, String view, ValueChanged<String> open) => InkWell(onTap: () => open(view), borderRadius: BorderRadius.circular(18), child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Container(width: 40, height: 40, decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: eShokPurple)), const Spacer(), Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)), const SizedBox(height: 3), Text(sub, style: const TextStyle(fontSize: 9, color: Color(0xFF8B8296)))])));
-Widget _statusLine(IconData icon, String title, String state) => Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: [Icon(icon, size: 16, color: icon == Icons.check_circle ? const Color(0xFF29966F) : const Color(0xFFB88945)), const SizedBox(width: 8), Expanded(child: Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))), Text(state, style: const TextStyle(fontSize: 9, color: Color(0xFF8B8296)))]));
+
+class ModuleAccessPage extends StatelessWidget {
+  const ModuleAccessPage({
+    super.key,
+    required this.module,
+    required this.profileName,
+    required this.openLicensing,
+  });
+
+  final String module;
+  final String? profileName;
+  final VoidCallback openLicensing;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = <String, String>{
+      'orders': 'Órdenes',
+      'clients': 'Clientes',
+      'inventory': 'Inventario',
+      'pos': 'Punto de venta',
+      'cash': 'Caja y cortes',
+      'warranties': 'Garantías',
+      'reports': 'Reportes',
+      'users': 'Usuarios',
+      'whatsapp': 'WhatsApp',
+    };
+    return PageFrame(
+      child: Center(
+        child: GlassCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF1E2),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.lock_outline,
+                  color: Color(0xFFB77928),
+                  size: 25,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                names[module] ?? 'Módulo',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: eShokInk,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Este módulo no está incluido en la licencia actual.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF786F83),
+                  height: 1.4,
+                ),
+              ),
+              if (profileName != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Perfil activo: $profileName',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF82788E),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: openLicensing,
+                icon: const Icon(Icons.vpn_key_outlined),
+                label: const Text('Consultar licencia'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Widget _moduleTile(
+  BuildContext context,
+  String title,
+  String sub,
+  IconData icon,
+  String view,
+  ValueChanged<String> open, {
+  required bool enabled,
+}) =>
+    InkWell(
+      onTap: () => open(view),
+      borderRadius: BorderRadius.circular(18),
+      child: GlassCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: eShokPurpleLight.withValues(alpha: .3),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(icon, color: eShokPurple),
+                ),
+                const Spacer(),
+                if (!enabled)
+                  const Icon(
+                    Icons.lock_outline,
+                    size: 17,
+                    color: Color(0xFFB77928),
+                  ),
+              ],
+            ),
+            const Spacer(),
+            Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              enabled ? sub : 'No incluido en tu licencia',
+              style: const TextStyle(
+                fontSize: 9,
+                color: Color(0xFF8B8296),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+Widget _statusLine(IconData icon, String title, String state) => Padding(
+  padding: const EdgeInsets.only(top: 8),
+  child: Row(
+    children: [
+      Icon(
+        icon,
+        size: 16,
+        color: icon == Icons.check_circle
+            ? const Color(0xFF29966F)
+            : const Color(0xFFB88945),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          title,
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+        ),
+      ),
+      Flexible(
+        child: Text(
+          state,
+          textAlign: TextAlign.end,
+          style: const TextStyle(fontSize: 9, color: Color(0xFF8B8296)),
+        ),
+      ),
+    ],
+  ),
+);
 
 class SalesPage extends StatefulWidget {
   const SalesPage({super.key, required this.store}); final LocalStore store;
