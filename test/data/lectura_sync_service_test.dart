@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
 import 'package:eshokfix_mobile/data/auth_service.dart';
 import 'package:eshokfix_mobile/data/lectura_sync_client.dart';
 import 'package:eshokfix_mobile/data/lectura_sync_service.dart';
@@ -22,6 +24,7 @@ void main() {
   late bool failPush;
   late Map<String, Object?>? remoteChange;
   late int remoteCursor;
+  late Map<String, List<int>> uploadedAttachments;
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -43,11 +46,43 @@ void main() {
     failPush = false;
     remoteChange = null;
     remoteCursor = 2;
+    uploadedAttachments = {};
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     subscription = server.listen((request) async {
       if (WebSocketTransformer.isUpgradeRequest(request)) {
         final socket = await WebSocketTransformer.upgrade(request);
         socket.listen((_) {}, onDone: () {});
+        return;
+      }
+      if (request.uri.path.startsWith('/api/v1/lectura/attachments/')) {
+        final operationId = request.uri.path.split('/').last;
+        if (request.method == 'PUT') {
+          final bytes = await request.fold<List<int>>(
+            <int>[],
+            (previous, chunk) => previous..addAll(chunk),
+          );
+          uploadedAttachments[operationId] = bytes;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode({'stored': true, 'duplicate': false}));
+        } else if (request.method == 'GET') {
+          final bytes = uploadedAttachments[operationId];
+          if (bytes == null) {
+            request.response.statusCode = HttpStatus.notFound;
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(jsonEncode({
+              'detail': {'code': 'ATTACHMENT_NOT_READY'},
+            }));
+          } else {
+            request.response.headers
+              ..set('x-content-sha256', sha256.convert(bytes).toString())
+              ..set('x-file-size', bytes.length.toString());
+            request.response.headers.contentType = ContentType.binary;
+            request.response.add(bytes);
+          }
+        } else {
+          request.response.statusCode = HttpStatus.methodNotAllowed;
+        }
+        await request.response.close();
         return;
       }
       final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
