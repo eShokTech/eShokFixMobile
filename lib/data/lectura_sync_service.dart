@@ -2473,7 +2473,7 @@ class LecturaSyncService {
           });
           break;
 
-        case 'service.evidence':
+        case 'evidence':
           try {
             final operationId = change['operation_id']?.toString() ?? '';
             if (operationId.length != 36 ||
