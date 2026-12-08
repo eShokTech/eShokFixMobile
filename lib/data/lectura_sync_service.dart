@@ -533,7 +533,7 @@ class LecturaSyncService {
             throw const LecturaSyncException('INVALID_CHANGE');
           }
             final change = item.map((key, value) => MapEntry(key.toString(), value));
-            final result = await _applyRemoteChange(store.db, change);
+            final result = await _applyRemoteChange(store.db, change, client);
             pulled++;
             if (result == 'conflict') conflicts++;
           }
@@ -1552,6 +1552,7 @@ class LecturaSyncService {
   Future<String> _applyRemoteChange(
     Database db,
     Map<String, Object?> change,
+    LecturaSyncClient client,
   ) async {
     final sequenceValue = change['sequence'];
     if (sequenceValue is! num) {
@@ -1579,7 +1580,7 @@ class LecturaSyncService {
       'cash.cut',
       'service.evidence',
     }.contains(entityType)) {
-      return _applyRemoteAggregateChange(db, change);
+      return _applyRemoteAggregateChange(db, change, client);
     }
     if (entityType != 'crm.client' &&
         entityType != 'crm.supplier' &&
@@ -2248,6 +2249,7 @@ class LecturaSyncService {
   Future<String> _applyRemoteAggregateChange(
     Database db,
     Map<String, Object?> change,
+    LecturaSyncClient client,
   ) async {
     final sequenceValue = change['sequence'];
     final entityType = change['entity_type']?.toString() ?? '';
@@ -2327,7 +2329,7 @@ class LecturaSyncService {
         await _saveInbox(db, change, 'LOCAL_PENDING_CHANGE');
         return 'unresolved';
       }
-      if (const {'cash_movement', 'cash_cut', 'evidence'}.contains(entity)) {
+      if (const {'cash_movement', 'cash_cut'}.contains(entity)) {
         await db.update(
           'lectura_entity_map',
           {'last_sequence': sequence},
@@ -2456,35 +2458,150 @@ class LecturaSyncService {
           break;
 
         case 'service.evidence':
-          if (data['has_file'] == true) {
-            await _saveInbox(db, change, 'ATTACHMENT_CONTENT_REQUIRES_FILE_TRANSFER');
-            return 'unresolved';
-          }
-          await db.transaction((tx) async {
+          try {
+            final operationId = change['operation_id']?.toString() ?? '';
+            if (operationId.length != 36 ||
+                !RegExp(r'^[0-9a-fA-F-]+$').hasMatch(operationId)) {
+              throw StateError('INVALID_EVIDENCE_OPERATION_ID');
+            }
             final orderRemoteId = data['order_remote_id']?.toString() ?? '';
-            final maps = await tx.query('lectura_entity_map',
+            if (orderRemoteId.isEmpty) throw StateError('EVIDENCE_ORDER_NOT_FOUND');
+            final orderMaps = await db.query(
+              'lectura_entity_map',
               columns: ['local_id'],
               where: 'entity=? AND remote_id=?',
               whereArgs: ['service_order', orderRemoteId],
-              limit: 1);
-            if (maps.isEmpty) throw StateError('EVIDENCE_ORDER_NOT_FOUND');
-            final orderId = (maps.first['local_id'] as num).toInt();
-            final id = await tx.insert('evidences', {
-              'order_id': orderId,
-              'file_path': '',
-              'caption': data['caption'] ?? '',
-              'kind': data['kind'] ?? 'photo',
-              'created_at': data['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
-            });
-            await tx.insert('lectura_entity_map', {
-              'entity': entity,
-              'local_id': id,
-              'remote_id': remoteId,
-              'last_sequence': sequence,
-            });
-          });
-          break;
+              limit: 1,
+            );
+            if (orderMaps.isEmpty) throw StateError('EVIDENCE_ORDER_NOT_FOUND');
+            final orderId = (orderMaps.first['local_id'] as num).toInt();
+            final caption = data['caption']?.toString() ?? '';
+            final kind = data['kind']?.toString() ?? 'photo';
+            final createdAt = data['created_at']?.toString() ??
+                DateTime.now().toUtc().toIso8601String();
+            var filePath = '';
+            if (data['has_file'] == true) {
+              if (data['attachment_id']?.toString() != operationId) {
+                throw StateError('EVIDENCE_ATTACHMENT_ID_MISMATCH');
+              }
+              final sizeValue = data['file_size'];
+              final expectedSize = sizeValue is num ? sizeValue.toInt() : 0;
+              final expectedSha = data['sha256']?.toString() ?? '';
+              if (expectedSize < 1 || expectedSize > 20 * 1024 * 1024 ||
+                  expectedSha.length != 64 ||
+                  !RegExp(r'^[a-f0-9]+$').hasMatch(expectedSha)) {
+                throw StateError('INVALID_EVIDENCE_ATTACHMENT_METADATA');
+              }
+              final bytes = await client.downloadAttachment(
+                operationId: operationId,
+                expectedSize: expectedSize,
+                expectedSha256: expectedSha,
+              );
+              if (sha256.convert(bytes).toString() != expectedSha) {
+                throw StateError('EVIDENCE_ATTACHMENT_HASH_MISMATCH');
+              }
 
+              final mimeType = data['mime_type']?.toString() ?? '';
+              final extension = switch (mimeType) {
+                'image/jpeg' => '.jpg',
+                'image/png' => '.png',
+                'image/webp' => '.webp',
+                'application/pdf' => '.pdf',
+                _ => '.bin',
+              };
+              final documents = await getApplicationDocumentsDirectory();
+              final evidenceDirectory = Directory(p.join(documents.path, 'evidence'));
+              await evidenceDirectory.create(recursive: true);
+              final target = File(p.join(evidenceDirectory.path, 'lectura_' + operationId + extension));
+              final temporary = File(target.path + '.download');
+              await temporary.writeAsBytes(bytes, flush: true);
+              if (await target.exists()) {
+                final existingDigest = sha256.convert(await target.readAsBytes()).toString();
+                if (existingDigest == expectedSha) {
+                  await temporary.delete();
+                } else {
+                  await target.delete();
+                  await temporary.rename(target.path);
+                }
+              } else {
+                await temporary.rename(target.path);
+              }
+              filePath = target.path;
+            }
+
+            await db.transaction((tx) async {
+              final remoteEvidenceMaps = await tx.query(
+                'lectura_entity_map',
+                columns: ['local_id'],
+                where: 'entity=? AND remote_id=?',
+                whereArgs: ['evidence', remoteId],
+                limit: 1,
+              );
+              int? evidenceId = remoteEvidenceMaps.isEmpty
+                  ? null
+                  : (remoteEvidenceMaps.first['local_id'] as num).toInt();
+              if (evidenceId == null) {
+                final placeholders = await tx.query(
+                  'evidences',
+                  columns: ['id'],
+                  where: 'order_id=? AND created_at=? AND (caption=? OR caption LIKE ?)',
+                  whereArgs: [
+                    orderId,
+                    createdAt,
+                    caption,
+                    caption + ' · Archivo pendiente de transferir:%',
+                  ],
+                  orderBy: 'id ASC',
+                  limit: 1,
+                );
+                if (placeholders.isNotEmpty) {
+                  evidenceId = (placeholders.first['id'] as num).toInt();
+                }
+              }
+              final values = <String, Object?>{
+                'order_id': orderId,
+                'file_path': filePath,
+                'caption': caption,
+                'kind': kind,
+                'created_at': createdAt,
+              };
+              if (evidenceId == null) {
+                evidenceId = await tx.insert('evidences', values);
+              } else {
+                await tx.update('evidences', values, where: 'id=?', whereArgs: [evidenceId]);
+              }
+              await tx.insert(
+                'lectura_entity_map',
+                {
+                  'entity': 'evidence',
+                  'local_id': evidenceId,
+                  'remote_id': remoteId,
+                  'last_sequence': sequence,
+                },
+                conflictAlgorithm: ConflictAlgorithm.replace,
+              );
+              await tx.insert(
+                'lectura_inbox',
+                {
+                  'sequence': sequence,
+                  'entity_type': entityType,
+                  'entity_id': remoteId,
+                  'operation_id': operationId,
+                  'action': action,
+                  'payload_json': jsonEncode(data),
+                  'conflict': 0,
+                  'reason': 'APPLIED',
+                  'created_at': change['created_at']?.toString() ?? createdAt,
+                  'resolved_at': DateTime.now().toUtc().toIso8601String(),
+                },
+                conflictAlgorithm: ConflictAlgorithm.replace,
+              );
+            });
+          } catch (error) {
+            await _saveInbox(db, change, 'ATTACHMENT_TRANSFER_FAILED');
+            return 'unresolved';
+          }
+          break;
         case 'sale':
           await _applyRemoteSale(db, change, data, remoteId, sequence, localId);
           break;
