@@ -594,6 +594,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     // Evidence metadata travels with the immutable service-order aggregate.
     // File bytes are handled by the dedicated attachment transfer phase.
     await _outbox('service_order', orderId, 'UPDATE', {'evidence_added': id});
+    await _outbox('evidence', id, 'CREATE', {'order_id': orderId});
   }
   Future<void> addOrderPayment(
     int orderId,
