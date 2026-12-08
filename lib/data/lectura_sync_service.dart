@@ -447,6 +447,7 @@ class LecturaSyncService {
       );
 
       await _recordDiagnostic(store.db, stage: phase, status: 'ok', details: {'gateway_host': Uri.tryParse(_gatewayUrl(license.serverUrl))?.host});
+      await _retryPendingEvidenceAttachments(store.db, client);
       phase = 'push_outbox';
       final pending = await store.db.query(
         'sync_outbox',
@@ -2617,6 +2618,44 @@ class LecturaSyncService {
     }
   }
 
+  Future<void> _retryPendingEvidenceAttachments(
+    Database db,
+    LecturaSyncClient client,
+  ) async {
+    final rows = await db.query(
+      'lectura_inbox',
+      where: "entity_type=? AND reason=? AND resolved_at IS NULL",
+      whereArgs: ['service.evidence', 'ATTACHMENT_TRANSFER_FAILED'],
+      orderBy: 'sequence ASC',
+      limit: 100,
+    );
+    for (final row in rows) {
+      try {
+        final payload = jsonDecode(row['payload_json']?.toString() ?? '{}');
+        if (payload is! Map) continue;
+        final change = <String, Object?>{
+          'sequence': row['sequence'],
+          'entity_type': row['entity_type'],
+          'entity_id': row['entity_id'],
+          'operation_id': row['operation_id'],
+          'action': row['action'],
+          'payload': payload,
+          'conflict': row['conflict'] == 1,
+          'created_at': row['created_at'],
+        };
+        await _applyRemoteAggregateChange(db, change, client);
+      } catch (error, stackTrace) {
+        await _recordDiagnostic(
+          db,
+          stage: 'retry_evidence_attachment',
+          status: 'error',
+          error: error,
+          stackTrace: stackTrace,
+          details: {'sequence': row['sequence'], 'operation_id': row['operation_id']},
+        );
+      }
+    }
+  }
   Future<int?> _resolveRemoteClient(
     DatabaseExecutor tx,
     Map<String, Object?>? client,
