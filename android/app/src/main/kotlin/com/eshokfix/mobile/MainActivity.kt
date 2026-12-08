@@ -103,6 +103,47 @@ class MainActivity : FlutterFragmentActivity() {
                         result.error("BACKUP_PICKER", error.message, null)
                     }
                 }
+                "exportEvidence" -> {
+                    if (backupResult != null) {
+                        result.error("BACKUP_BUSY", "Ya hay una operación de archivos en curso.", null)
+                        return@setMethodCallHandler
+                    }
+                    val sourcePath = call.argument<String>("sourcePath")
+                    if (sourcePath.isNullOrBlank()) {
+                        result.error("EVIDENCE_SOURCE", "No se indicó la fotografía que se va a exportar.", null)
+                        return@setMethodCallHandler
+                    }
+                    val source = File(sourcePath)
+                    if (!source.exists() || !source.isFile || source.length() !in 1L..(20L * 1024 * 1024)) {
+                        result.error("EVIDENCE_SOURCE", "La fotografía no existe o supera el tamaño permitido.", null)
+                        return@setMethodCallHandler
+                    }
+                    val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
+                    if (mimeType !in setOf("image/jpeg", "image/png", "image/webp")) {
+                        result.error("EVIDENCE_MIME", "El formato de imagen no está permitido para exportar.", null)
+                        return@setMethodCallHandler
+                    }
+                    val requestedName = call.argument<String>("fileName").orEmpty()
+                    val fileName = requestedName
+                        .substringAfterLast('/')
+                        .substringAfterLast('\\')
+                        .takeIf { it.isNotBlank() } ?: source.name
+
+                    backupResult = result
+                    backupAction = ACTION_EXPORT_EVIDENCE
+                    backupSourcePath = source.absolutePath
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = mimeType
+                        putExtra(Intent.EXTRA_TITLE, fileName)
+                    }
+                    try {
+                        startActivityForResult(intent, REQUEST_EXPORT_EVIDENCE)
+                    } catch (error: Exception) {
+                        clearPending()
+                        result.error("EVIDENCE_PICKER", error.message, null)
+                    }
+                }
                 "pickDatabaseBackup" -> {
                     if (backupResult != null) {
                         result.error("BACKUP_BUSY", "Ya hay una operación de respaldo en curso.", null)
@@ -349,7 +390,9 @@ class MainActivity : FlutterFragmentActivity() {
     @Deprecated("Deprecated by Android, retained for FlutterActivity compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_EXPORT && requestCode != REQUEST_IMPORT) return
+        if (requestCode != REQUEST_EXPORT &&
+            requestCode != REQUEST_IMPORT &&
+            requestCode != REQUEST_EXPORT_EVIDENCE) return
         val callback = backupResult ?: return
         try {
             if (resultCode != Activity.RESULT_OK || data?.data == null) {
@@ -357,10 +400,13 @@ class MainActivity : FlutterFragmentActivity() {
                 return
             }
             val uri = data.data!!
-            if (requestCode == REQUEST_EXPORT) {
+            if (requestCode == REQUEST_EXPORT || requestCode == REQUEST_EXPORT_EVIDENCE) {
                 val sourcePath = backupSourcePath
-                    ?: throw IllegalStateException("Se perdió la ruta de la copia.")
+                    ?: throw IllegalStateException("Se perdió la ruta del archivo que se va a exportar.")
                 val source = File(sourcePath)
+                if (!source.exists() || !source.isFile) {
+                    throw IllegalStateException("El archivo que se va a exportar ya no existe.")
+                }
                 val output = contentResolver.openOutputStream(uri, "w")
                     ?: throw IllegalStateException("No se pudo abrir el destino seleccionado.")
                 output.use { stream ->
@@ -398,8 +444,10 @@ class MainActivity : FlutterFragmentActivity() {
         private const val DEVICE_KEY_ALIAS = "com.eshokfix.mobile.device.identity.v1"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val REQUEST_EXPORT = 7411
+        private const val REQUEST_EXPORT_EVIDENCE = 7413
         private const val REQUEST_IMPORT = 7412
         private const val ACTION_EXPORT = "EXPORT"
+        private const val ACTION_EXPORT_EVIDENCE = "EXPORT_EVIDENCE"
         private const val ACTION_IMPORT = "IMPORT"
     }
 }

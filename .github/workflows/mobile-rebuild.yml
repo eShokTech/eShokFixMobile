@@ -212,7 +212,7 @@ jobs:
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
           EXPECTED_VERSION_NAME: 0.0.1.0040
-          MINIMUM_INSTALLED_VERSION_CODE: 815
+          MINIMUM_INSTALLED_VERSION_CODE: 817
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
@@ -335,5 +335,8 @@ jobs:
             - Inicio con una sola cita diaria en español, sin rótulo de sección; formulario Nueva orden convertido en pantalla completa con secciones, navegación integrada y regreso.
             - Espacio de anuncios preparado y oculto hasta que exista una campaña activa.
             - Atribución explícita a ChatGPT para el texto de bienvenida generado cuando el catálogo no esté disponible.
+            - Al tocar una evidencia del expediente, se abre a pantalla completa con zoom para mostrarla en el teléfono principal y en las sucursales.
+            - Cada evidencia incluye Exportar: abre el selector de Android para guardar la imagen en la ubicación elegida.
+            - Dejar eShokFix en segundo plano, abrir la cámara o usar el selector de archivos ya no revoca la sesión; el PIN se solicita por cierre de sesión, inactividad o vencimiento real.
           files: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
           make_latest: true

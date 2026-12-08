@@ -389,6 +389,7 @@ class OrderDetailPage extends StatefulWidget {
 class _OrderDetailPageState extends State<OrderDetailPage> {
   late Future<Map<String, Object?>?> _data;
   bool _evidenceInProgress = false;
+  bool _exportingEvidence = false;
   @override
   void initState() { super.initState(); _refresh(); }
   void _refresh() => _data = widget.store.order(widget.orderId);
@@ -702,6 +703,126 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       if (mounted) setState(() => _evidenceInProgress = false);
     }
   }
+  Future<void> _previewEvidence(Map<String, Object?> evidence) async {
+    final path = _str(evidence['file_path']);
+    final file = File(path);
+    if (path.isEmpty || !await file.exists()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se encontró el archivo de esta evidencia.')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) => Dialog.fullscreen(
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            title: Text(
+              _str(evidence['caption'], 'Evidencia del expediente'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15),
+            ),
+            leading: IconButton(
+              tooltip: 'Cerrar imagen',
+              onPressed: () => Navigator.pop(dialogContext),
+              icon: const Icon(Icons.close),
+            ),
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              minScale: 0.8,
+              maxScale: 5,
+              child: Image.file(
+                file,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.broken_image_outlined, color: Colors.white70, size: 48),
+                      SizedBox(height: 12),
+                      Text(
+                        'No se pudo abrir esta imagen.',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _exportEvidence(Map<String, Object?> evidence) async {
+    if (_exportingEvidence) return;
+    final path = _str(evidence['file_path']);
+    final file = File(path);
+    if (path.isEmpty || !await file.exists()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se encontró el archivo que quieres exportar.')),
+        );
+      }
+      return;
+    }
+
+    final extension = p.extension(path).toLowerCase();
+    final mimeType = switch (extension) {
+      '.jpg' || '.jpeg' => 'image/jpeg',
+      '.png' => 'image/png',
+      '.webp' => 'image/webp',
+      _ => null,
+    };
+    if (mimeType == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('El formato de esta evidencia no se puede exportar como imagen.')),
+        );
+      }
+      return;
+    }
+
+    setState(() => _exportingEvidence = true);
+    try {
+      final uri = await DatabaseBackupService().exportEvidence(
+        sourcePath: file.path,
+        suggestedName: 'eShokFix_Orden_${widget.orderId}_${p.basename(path)}',
+        mimeType: mimeType,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            uri == null
+                ? 'Exportación cancelada.'
+                : 'Evidencia guardada en la ubicación seleccionada.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo exportar la evidencia: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exportingEvidence = false);
+    }
+  }
+
   Future<void> _printTicket(Map<String, Object?> o) async {
     final business = await _ticketBusinessInfo(widget.store);
     final doc = pw.Document();
@@ -887,14 +1008,143 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             label: Text(_evidenceInProgress ? 'Guardando…' : 'Tomar foto'),
           )]),
         const SizedBox(height: 8),
-        FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvidence(widget.orderId), builder: (context, evidenceSnap) {
-          final rows = evidenceSnap.data ?? [];
-          if (rows.isEmpty) return const EmptyState(title: 'Sin evidencias', message: 'Las fotografías que tomes quedarán asociadas a este expediente.');
-          return Column(children: rows.map((e) => Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassCard(child: Row(children: [
-            SizedBox(width: 72, height: 72, child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(_str(e['file_path'])), fit: BoxFit.cover, errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFFF0ECF6), child: Icon(Icons.broken_image_outlined, color: eShokPurple))))),
-            const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_str(e['caption'], 'Evidencia'), style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 4), Text(_date(e['created_at']), style: const TextStyle(fontSize: 10, color: Color(0xFF8A8095)))])),
-          ])))).toList());
-        }),
+        FutureBuilder<List<Map<String, Object?>>?>(
+          future: widget.store.orderEvidence(widget.orderId),
+          builder: (context, evidenceSnap) {
+            if (evidenceSnap.connectionState == ConnectionState.waiting &&
+                !evidenceSnap.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (evidenceSnap.hasError) {
+              return EmptyState(
+                title: 'No se pudieron cargar las evidencias',
+                message: '${evidenceSnap.error}',
+              );
+            }
+            final rows = evidenceSnap.data ?? const <Map<String, Object?>>[];
+            if (rows.isEmpty) {
+              return const EmptyState(
+                title: 'Sin evidencias',
+                message: 'Las fotografías que tomes quedarán asociadas a este expediente.',
+              );
+            }
+            return Column(
+              children: rows.map((e) {
+                final filePath = _str(e['file_path']);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: GlassCard(
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Tooltip(
+                              message: 'Toca para ver la imagen en grande',
+                              child: Material(
+                                color: const Color(0xFFF0ECF6),
+                                borderRadius: BorderRadius.circular(10),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => _previewEvidence(e),
+                                  child: SizedBox(
+                                    width: 82,
+                                    height: 82,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          Image.file(
+                                            File(filePath),
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, _, _) => const ColoredBox(
+                                              color: Color(0xFFF0ECF6),
+                                              child: Icon(
+                                                Icons.broken_image_outlined,
+                                                color: eShokPurple,
+                                              ),
+                                            ),
+                                          ),
+                                          const Positioned(
+                                            right: 4,
+                                            bottom: 4,
+                                            child: DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                color: Colors.black54,
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: Padding(
+                                                padding: EdgeInsets.all(4),
+                                                child: Icon(
+                                                  Icons.zoom_in,
+                                                  color: Colors.white,
+                                                  size: 15,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _str(e['caption'], 'Evidencia'),
+                                    style: const TextStyle(fontWeight: FontWeight.w800),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _date(e['created_at']),
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: Color(0xFF8A8095),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  const Text(
+                                    'Toca la foto para ampliarla',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: Color(0xFF8A8095),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton.icon(
+                            onPressed: _exportingEvidence
+                                ? null
+                                : () => _exportEvidence(e),
+                            icon: _exportingEvidence
+                                ? const SizedBox(
+                                    width: 15,
+                                    height: 15,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.file_download_outlined, size: 17),
+                            label: Text(_exportingEvidence ? 'Exportando…' : 'Exportar'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
         const SizedBox(height: 12),
         const SectionHeading('Historial del expediente'), const SizedBox(height: 8),
         FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvents(widget.orderId), builder: (context, eventSnap) => Column(children: (eventSnap.data ?? []).map((e) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.radio_button_checked, color: eShokPurple, size: 18), title: Text(_str(e['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(e['created_at'])}  ·  ${_str(e['from_status'])} → ${_str(e['to_status'])}', style: const TextStyle(fontSize: 9)))).toList())),

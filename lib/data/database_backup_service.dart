@@ -18,4 +18,16 @@ class DatabaseBackupService {
   Future<String?> pickDatabaseBackup() {
     return _channel.invokeMethod<String>('pickDatabaseBackup');
   }
+  Future<String?> exportEvidence({
+    required String sourcePath,
+    required String suggestedName,
+    required String mimeType,
+  }) {
+    return _channel.invokeMethod<String>('exportEvidence', {
+      'sourcePath': sourcePath,
+      'fileName': suggestedName,
+      'mimeType': mimeType,
+    });
+  }
+
 }
