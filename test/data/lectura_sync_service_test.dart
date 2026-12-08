@@ -1282,6 +1282,7 @@ void main() {
     final first = await service().syncNow(store);
     expect(first.failed, 0);
     expect(first.unresolved, 0);
+    expect(first.pulled, 1);
     var evidenceRows = await store.orderEvidence(orderId);
     expect(evidenceRows, hasLength(1));
     final localPath = evidenceRows.single['file_path']?.toString() ?? '';
