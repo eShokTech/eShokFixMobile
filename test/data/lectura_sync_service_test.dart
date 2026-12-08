@@ -113,9 +113,8 @@ void main() {
           'service': 'lectura-eshok',
           'changes': returnConflict
               ? <Object?>[]
-              : remoteChanges != null
-                  ? remoteChanges
-                  : remoteChange != null
+              : remoteChanges ??
+                  (remoteChange != null
                       ? [remoteChange]
                       : [
                       {
@@ -141,7 +140,7 @@ void main() {
                         'conflict_with_sequence': null,
                         'created_at': '2026-12-02T12:00:00.000Z',
                       },
-                    ],
+                    ]),
           'next_cursor': returnConflict ? 1 : remoteCursor,
           'server_cursor': returnConflict ? 1 : remoteCursor,
           'has_more': false,

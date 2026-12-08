@@ -2657,7 +2657,7 @@ class LecturaSyncService {
               stackTrace: stackTrace,
               details: {
                 'sequence': sequence,
-                'operation_id': operationId,
+                'operation_id': change['operation_id']?.toString() ?? '',
                 'remote_evidence_id': remoteId,
               },
             );
