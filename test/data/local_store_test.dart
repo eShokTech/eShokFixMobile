@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -633,5 +636,60 @@ void main() {
     expect(history.single['changed_by'], 1);
     expect(history.single['reason'], 'Nuevo costo del proveedor');
   });
+
+
+  test('saving order evidence persists the file, audit, and binary-transfer outbox atomically', () async {
+    final clientId = await store.saveClient(name: 'Cliente evidencia');
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      brand: 'Samsung',
+      model: 'Galaxy A26',
+      failure: 'Pantalla dañada',
+      condition: 'Cristal roto',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico de prueba',
+    );
+    final directory = await Directory.systemTemp.createTemp('eshok-evidence-test-');
+    final photo = File(p.join(directory.path, 'evidence.jpg'));
+    await photo.writeAsBytes([0xFF, 0xD8, 0xFF, 0xD9]);
+
+    try {
+      await store.addEvidence(orderId, photo.path, 'Estado al recibir');
+
+      final evidences = await store.orderEvidence(orderId);
+      expect(evidences, hasLength(1));
+      expect(evidences.single['file_path'], photo.path);
+      expect(evidences.single['caption'], 'Estado al recibir');
+
+      final evidenceId = evidences.single['id'] as int;
+      final audit = await store.db.query(
+        'audit_log',
+        where: "entity='evidence' AND entity_id=?",
+        whereArgs: [evidenceId],
+      );
+      expect(audit, hasLength(1));
+
+      final outbox = await store.db.query(
+        'sync_outbox',
+        where: "entity='evidence' AND entity_id=?",
+        whereArgs: [evidenceId],
+      );
+      expect(outbox, hasLength(1));
+      expect(outbox.single['sync_state'], 'LOCAL_ONLY');
+      final payload = jsonDecode(outbox.single['payload'] as String) as Map;
+      expect(payload['order_id'], orderId);
+      expect(payload['_lectura_evidence_transfer_version'], 1);
+
+      final orderOutbox = await store.db.query(
+        'sync_outbox',
+        where: "entity='service_order' AND entity_id=?",
+        whereArgs: [orderId],
+      );
+      expect(orderOutbox, isNotEmpty);
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
+
 
 }

@@ -873,3 +873,19 @@ Widget _statusLine(IconData icon, String title, String state) => Padding(
 );
 
 
+
+
+/// Prevents a native camera/document picker from being mistaken for an app exit.
+class ExternalActivitySessionGuard {
+  static int _activeOperations = 0;
+
+  static bool get isActive => _activeOperations > 0;
+
+  static void enter() {
+    _activeOperations++;
+  }
+
+  static void leave() {
+    if (_activeOperations > 0) _activeOperations--;
+  }
+}

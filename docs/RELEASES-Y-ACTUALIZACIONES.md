@@ -2,14 +2,14 @@
 
 ## Canal estable
 
-La última publicación estable confirmada antes de la Etapa B es:
+La última publicación estable confirmada es:
 
-- Versión: `0.0.1.0038`
-- Release: `mobile-790`
+- Versión: `0.0.1.0039`
+- Release: `mobile-815`
 - `versionCode`: `790`
 - APK: `eShokFix-Mobile-release.apk`
 
-La siguiente publicación de esta rama es **`0.0.1.0039`**, con un `versionCode` generado por `github.run_number` superior a 790.
+La siguiente publicación de esta rama será **`0.0.1.0040`**, con un `versionCode` generado por `github.run_number` superior a 815.
 
 ## Reglas obligatorias de continuidad
 
@@ -32,13 +32,13 @@ El workflow compara la firma del APK nuevo con esta huella. Si faltan los secret
 
 ## Workflow y ramas autorizadas
 
-La publicación de `0.0.1.0039` se compila desde:
+`0.0.1.0040` se compila desde:
 
 `feature/mobile-total-sync-0024`
 
 Las ramas que actualmente tienen reglas de publicación firmada también incluyen `main`, `feature/mobile-navigation-pos-ux`, `feature/lectura-eshok-mobile-sync` y `feature/appmanager-secure-activation-sync`. La rama activa de integración multisucursal debe conservarse en esa allowlist.
 
-Cada publicación crea un GitHub Release `mobile-<run_number>` y adjunta `eShokFix-Mobile-release.apk`. Antes de publicar, el workflow comprueba package ID, versionName, versionCode, tamaño y certificado de firma, y exige que el versionCode supere 790.
+Cada publicación crea un GitHub Release `mobile-<run_number>` y adjunta `eShokFix-Mobile-release.apk`. Antes de publicar, el workflow comprueba package ID, versionName, versionCode, tamaño y certificado de firma, y exige que el versionCode supere 815.
 
 ## Distribución desde App Manager
 
@@ -51,12 +51,12 @@ eShokFix utiliza la autoridad HTTPS de App Manager guardada durante la activaci�
 
 El móvil valida el paquete `com.eshokfix.mobile` y que el versionCode sea mayor. Android conserva los datos privados cuando el APK nuevo usa el mismo package ID y certificado.
 
-## Lista de comprobación de .0039
+## Lista de comprobación de .0040
 
 1. `flutter analyze --fatal-infos` sin errores, warnings ni infos fatales.
 2. Todos los tests Flutter y de SQLite pasan.
 3. Pruebas de App Manager para autorización de adjuntos, integridad SHA-256, aislamiento de licencia y cursor bloqueado hasta que el archivo esté listo.
-4. APK release firmado con versionName `0.0.1.0039` y versionCode superior a 790.
+4. APK release firmado con versionName `0.0.1.0040` y versionCode superior a 790.
 5. Firma verificada contra la huella histórica y package ID `com.eshokfix.mobile`.
 6. APK publicado como `eShokFix-Mobile-release.apk` en el canal estable.
 7. App Manager puede consultar y descargar el APK.

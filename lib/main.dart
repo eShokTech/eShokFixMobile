@@ -216,10 +216,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.paused) {
-      // A backgrounded/closed app must not leave the employee session open.
-      // Keep the local database and pending operations intact; only revoke the
-      // current authentication session. Reopening requires the employee PIN.
-      unawaited(_logout());
+      // Android also pauses this activity while the native camera is open.
+      // Keep the employee session only for that explicitly guarded capture flow.
+      if (!ExternalActivitySessionGuard.isActive) {
+        unawaited(_logout());
+      }
       unawaited(LecturaSyncService.shared.stopLiveSync());
     }
     if (_isForeground && _authReady) {

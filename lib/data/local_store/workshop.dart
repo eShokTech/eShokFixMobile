@@ -582,22 +582,56 @@ extension LocalStoreWorkshopOperations on LocalStore {
     requirePermission('orders.view'); return db.query('evidences', where: 'order_id=?', whereArgs: [id], orderBy: 'id DESC'); }
   Future<void> addEvidence(int orderId, String path, String caption) async {
     requirePermission('orders.manage');
-    
-    
-    
-    
-
+    if (path.trim().isEmpty) {
+      throw ArgumentError('Selecciona una fotografía para guardar.');
+    }
+    final file = File(path);
+    if (!await file.exists()) {
+      throw StateError('El archivo de evidencia ya no existe.');
+    }
+    final fileSize = await file.length();
+    if (fileSize < 1 || fileSize > 20 * 1024 * 1024) {
+      throw StateError('La evidencia debe pesar entre 1 byte y 20 MB.');
+    }
 
     final now = _now();
-    final id = await db.insert('evidences', {'order_id': orderId, 'file_path': path, 'caption': caption, 'kind': 'photo', 'created_at': now});
-    await _audit('evidence', id, 'CREATE', caption);
-    // Evidence metadata travels with the immutable service-order aggregate.
-    // File bytes are handled by the dedicated attachment transfer phase.
-    await _outbox('service_order', orderId, 'UPDATE', {'evidence_added': id});
-    await _outbox('evidence', id, 'CREATE', {
-      'order_id': orderId,
-      '_lectura_evidence_transfer_version': 1,
+    late final int id;
+    await db.transaction((tx) async {
+      id = await tx.insert('evidences', {
+        'order_id': orderId,
+        'file_path': path,
+        'caption': caption.trim(),
+        'kind': 'photo',
+        'created_at': now,
+      });
+      await tx.insert('audit_log', {
+        'entity': 'evidence',
+        'entity_id': id,
+        'action': 'CREATE',
+        'detail': caption.trim(),
+        'created_at': now,
+      });
+      // Evidence metadata travels with the immutable service-order aggregate.
+      // File bytes are handled by the dedicated attachment transfer phase.
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order',
+        'entity_id': orderId,
+        'operation': 'UPDATE',
+        'payload': jsonEncode({'evidence_added': id}),
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'evidence',
+        'entity_id': id,
+        'operation': 'CREATE',
+        'payload': jsonEncode({
+          'order_id': orderId,
+          '_lectura_evidence_transfer_version': 1,
+        }),
+        'created_at': now,
+      });
     });
+    notifyDataChanged();
   }
   Future<void> addOrderPayment(
     int orderId,

@@ -388,6 +388,7 @@ class OrderDetailPage extends StatefulWidget {
 }
 class _OrderDetailPageState extends State<OrderDetailPage> {
   late Future<Map<String, Object?>?> _data;
+  bool _evidenceInProgress = false;
   @override
   void initState() { super.initState(); _refresh(); }
   void _refresh() => _data = widget.store.order(widget.orderId);
@@ -596,29 +597,54 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     ref.dispose();
   }
   Future<void> _evidence() async {
-    final picker = ImagePicker();
-    final image = await picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 82,
-      maxWidth: 1600,
-    );
-    if (image == null || !mounted) return;
+    if (_evidenceInProgress) return;
+    setState(() => _evidenceInProgress = true);
 
-    final docs = await getApplicationDocumentsDirectory();
-    if (!mounted) return;
-    final evidenceDir = Directory(p.join(docs.path, 'evidence'));
-    await evidenceDir.create(recursive: true);
-    if (!mounted) return;
-    final safeCopy = await File(image.path).copy(
-      p.join(
-        evidenceDir.path,
-        'order_${widget.orderId}_${DateTime.now().microsecondsSinceEpoch}.jpg',
-      ),
-    );
-    if (!mounted) return;
-
+    File? stagedFile;
+    var persisted = false;
     final caption = TextEditingController();
     try {
+      XFile? image;
+      ExternalActivitySessionGuard.enter();
+      try {
+        image = await ImagePicker().pickImage(
+          source: ImageSource.camera,
+          imageQuality: 82,
+          maxWidth: 1600,
+        );
+      } finally {
+        ExternalActivitySessionGuard.leave();
+      }
+      if (image == null || !mounted) return;
+
+      final sourceFile = File(image.path);
+      if (!await sourceFile.exists()) {
+        throw StateError('La cámara no entregó un archivo válido.');
+      }
+      final sourceSize = await sourceFile.length();
+      if (sourceSize < 1 || sourceSize > 20 * 1024 * 1024) {
+        throw StateError('La fotografía debe pesar entre 1 byte y 20 MB.');
+      }
+
+      final docs = await getApplicationDocumentsDirectory();
+      final evidenceDir = Directory(p.join(docs.path, 'evidence'));
+      await evidenceDir.create(recursive: true);
+      final extension = p.extension(image.path).toLowerCase();
+      final safeExtension = const {'.jpg', '.jpeg', '.png', '.webp'}
+              .contains(extension)
+          ? extension
+          : '.jpg';
+      stagedFile = await sourceFile.copy(
+        p.join(
+          evidenceDir.path,
+          'order_${widget.orderId}_${DateTime.now().microsecondsSinceEpoch}$safeExtension',
+        ),
+      );
+      if (await stagedFile!.length() != sourceSize) {
+        throw StateError('No se pudo copiar completa la fotografía.');
+      }
+      if (!mounted) return;
+
       final result = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -641,12 +667,39 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           ],
         ),
       );
-      if (result == true) {
-        await widget.store.addEvidence(widget.orderId, safeCopy.path, caption.text);
-        if (mounted) setState(_refresh);
+      if (result != true) return;
+
+      await widget.store.addEvidence(
+        widget.orderId,
+        stagedFile!.path,
+        caption.text.trim(),
+      );
+      persisted = true;
+      if (!mounted) return;
+      setState(_refresh);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Evidencia guardada en este dispositivo. Se sincronizará cuando haya conexión.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo guardar la evidencia: $error')),
+        );
       }
     } finally {
       caption.dispose();
+      if (!persisted && stagedFile != null) {
+        try {
+          if (await stagedFile!.exists()) await stagedFile!.delete();
+        } catch (_) {
+          // A failed cleanup must not hide the original save error.
+        }
+      }
+      if (mounted) setState(() => _evidenceInProgress = false);
     }
   }
   Future<void> _printTicket(Map<String, Object?> o) async {
@@ -822,7 +875,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           },
         ),
         const SizedBox(height: 12),
-        Row(children: [const Expanded(child: SectionHeading('Evidencias')), if (_can('orders.manage')) FilledButton.tonalIcon(onPressed: _evidence, icon: const Icon(Icons.add_a_photo_outlined, size: 17), label: const Text('Tomar foto'))]),
+        Row(children: [const Expanded(child: SectionHeading('Evidencias')), if (_can('orders.manage')) FilledButton.tonalIcon(
+            onPressed: _evidenceInProgress ? null : _evidence,
+            icon: _evidenceInProgress
+                ? const SizedBox(
+                    width: 17,
+                    height: 17,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.add_a_photo_outlined, size: 17),
+            label: Text(_evidenceInProgress ? 'Guardando…' : 'Tomar foto'),
+          )]),
         const SizedBox(height: 8),
         FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvidence(widget.orderId), builder: (context, evidenceSnap) {
           final rows = evidenceSnap.data ?? [];
