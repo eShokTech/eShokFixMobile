@@ -672,9 +672,25 @@ class LecturaSyncService {
     final action = operationName == 'DELETE' ? 'delete' : 'upsert';
     // Read the live row before allocating a remote identity. A CREATE followed
     // by a local DELETE while offline must not generate a phantom remote record.
-    final payload = action == 'delete'
+    Map<String, Object?>? frozenEvidencePayload;
+    if (syncEntity == 'evidence' && action == 'upsert') {
+      try {
+        final stored = jsonDecode(row['payload']?.toString() ?? '{}');
+        if (stored is Map && stored['_lectura_snapshot_version'] == 1) {
+          final storedPayload = stored['payload'];
+          if (storedPayload is Map) {
+            frozenEvidencePayload = Map<String, Object?>.from(
+              storedPayload.map((key, value) => MapEntry(key.toString(), value)),
+            );
+          }
+        }
+      } on FormatException {
+        // A fresh outbox row starts with an empty JSON object.
+      }
+    }
+    Map<String, Object?>? payload = action == 'delete'
         ? <String, Object?>{}
-        : await _snapshot(
+        : frozenEvidencePayload ?? await _snapshot(
             db,
             syncEntity,
             localId,
@@ -727,6 +743,48 @@ class LecturaSyncService {
       (resolvedMapping['last_sequence'] as num?)?.toInt() ?? 0,
     );
 
+    if (syncEntity == 'evidence' && action == 'upsert') {
+      payload = Map<String, Object?>.from(payload ?? const {});
+      payload!['attachment_id'] = operationMetadata['operation_id'];
+      if (frozenEvidencePayload == null) {
+        await db.update(
+          'sync_outbox',
+          {
+            'payload': jsonEncode({
+              '_lectura_snapshot_version': 1,
+              'payload': payload,
+            }),
+          },
+          where: 'id=?',
+          whereArgs: [outboxId],
+        );
+      }
+      if (payload['has_file'] == true) {
+        final evidenceRows = await db.query(
+          'evidences',
+          columns: ['file_path'],
+          where: 'id=?',
+          whereArgs: [localId],
+          limit: 1,
+        );
+        final filePath = evidenceRows.isEmpty
+            ? ''
+            : evidenceRows.first['file_path']?.toString() ?? '';
+        final file = filePath.isEmpty ? null : File(filePath);
+        if (file == null || !await file.exists()) {
+          throw StateError('EVIDENCE_SOURCE_FILE_MISSING');
+        }
+        final fileSize = await file.length();
+        if (fileSize != payload['file_size']) {
+          throw StateError('EVIDENCE_FILE_CHANGED');
+        }
+        final digest = await sha256.bind(file.openRead()).first;
+        if (digest.toString() != payload['sha256']) {
+          throw StateError('EVIDENCE_FILE_CHANGED');
+        }
+      }
+    }
+
     final response = await client.pushOperation({
       'operation_id': operationMetadata['operation_id'],
       'entity_type': _entityType(syncEntity),
@@ -757,6 +815,26 @@ class LecturaSyncService {
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       });
       return 'conflict';
+    }
+
+    if (syncEntity == 'evidence' && action == 'upsert' && payload?['has_file'] == true) {
+      final evidenceRows = await db.query(
+        'evidences',
+        columns: ['file_path'],
+        where: 'id=?',
+        whereArgs: [localId],
+        limit: 1,
+      );
+      final filePath = evidenceRows.isEmpty
+          ? ''
+          : evidenceRows.first['file_path']?.toString() ?? '';
+      if (filePath.isEmpty) throw StateError('EVIDENCE_SOURCE_FILE_MISSING');
+      await client.uploadAttachment(
+        operationId: operationMetadata['operation_id'].toString(),
+        file: File(filePath),
+        expectedSize: (payload?['file_size'] as num).toInt(),
+        mimeType: payload?['mime_type']?.toString() ?? 'application/octet-stream',
+      );
     }
 
     await db.transaction((tx) async {
