@@ -1177,7 +1177,6 @@ void main() {
   });
 
 
-}
   test('uploads evidence binaries and reuses the same operation on retry', () async {
     await store.removeDemoDataForEnterprise();
     final clientId = await store.saveClient(
@@ -1303,3 +1302,4 @@ void main() {
     expect(await File(evidenceRows.single['file_path'] as String).readAsBytes(), fileBytes);
     if (await localFile.exists()) await localFile.delete();
   });
+}
