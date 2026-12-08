@@ -115,7 +115,7 @@ void main() {
               ? <Object?>[]
               : remoteChanges ??
                   (remoteChange != null
-                      ? [remoteChange]
+                      ? [remoteChange!]
                       : [
                       {
                         'sequence': 2,
