@@ -5,7 +5,6 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'local_store.dart';
@@ -2510,8 +2509,8 @@ class LecturaSyncService {
                 'application/pdf' => '.pdf',
                 _ => '.bin',
               };
-              final documents = await getApplicationDocumentsDirectory();
-              final evidenceDirectory = Directory(p.join(documents.path, 'evidence'));
+              final appDataDirectory = await getDatabasesPath();
+              final evidenceDirectory = Directory(p.join(appDataDirectory, 'evidence'));
               await evidenceDirectory.create(recursive: true);
               final target = File(p.join(evidenceDirectory.path, 'lectura_' + operationId + extension));
               final temporary = File(target.path + '.download');
