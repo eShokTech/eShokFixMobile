@@ -1278,18 +1278,18 @@ class LecturaSyncService {
     if (rows.isEmpty) return null;
     final row = rows.first;
     final filePath = row['file_path']?.toString() ?? '';
-    final file = filePath.isEmpty ? null : File(filePath);
-    final hasFile = file != null && await file.exists();
+    final hasFile = filePath.isNotEmpty && await File(filePath).exists();
     final payload = <String, Object?>{
       'order_remote_id': await _remoteIdFor(db, 'service_order', row['order_id']),
       'caption': row['caption'] ?? '',
       'kind': row['kind'] ?? 'photo',
       'created_at': row['created_at'],
-      'file_name': file == null ? '' : p.basename(filePath),
+      'file_name': hasFile ? p.basename(filePath) : '',
       'has_file': hasFile,
     };
-    if (!hasFile || file == null) return payload;
+    if (!hasFile) return payload;
 
+    final file = File(filePath);
     final size = await file.length();
     if (size < 1 || size > 20 * 1024 * 1024) {
       throw StateError('EVIDENCE_FILE_SIZE_OUT_OF_RANGE');
@@ -2512,8 +2512,10 @@ class LecturaSyncService {
               final appDataDirectory = await getDatabasesPath();
               final evidenceDirectory = Directory(p.join(appDataDirectory, 'evidence'));
               await evidenceDirectory.create(recursive: true);
-              final target = File(p.join(evidenceDirectory.path, 'lectura_' + operationId + extension));
-              final temporary = File(target.path + '.download');
+              final target = File(
+                p.join(evidenceDirectory.path, 'lectura_${operationId}${extension}'),
+              );
+              final temporary = File('${target.path}.download');
               await temporary.writeAsBytes(bytes, flush: true);
               if (await target.exists()) {
                 final existingDigest = sha256.convert(await target.readAsBytes()).toString();
@@ -2549,7 +2551,7 @@ class LecturaSyncService {
                     orderId,
                     createdAt,
                     caption,
-                    caption + ' · Archivo pendiente de transferir:%',
+                    '${caption} · Archivo pendiente de transferir:%',
                   ],
                   orderBy: 'id ASC',
                   limit: 1,
