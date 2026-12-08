@@ -1,65 +1,71 @@
-# eShokFix Mobile | Paquete Android Studio
+# eShokFix Mobile
 
-Esta carpeta ya incluye el proyecto Flutter y la estructura Android/Gradle. No necesitas crear el proyecto Android manualmente.
+Aplicación Android Flutter para operación de talleres, con SQLite local y arquitectura offline-first. La sincronización empresarial se realiza con **eShok App Manager**, que conserva la autoridad central de licencias, organizaciones, dispositivos, sucursales y auditoría.
 
-## Abrir y probar
+## Arquitectura
 
-1. Descomprime el ZIP.
-2. Abre Android Studio y pulsa **Open**.
-3. Selecciona esta carpeta principal, la que contiene `pubspec.yaml`, `lib` y `android`.
-4. Espera a que Android Studio cargue el proyecto y resuelva las dependencias.
-5. Conecta tu teléfono Android o selecciona un emulador y pulsa **Run**.
-6. Para crear el APK, usa **Build > Flutter > Build APK**.
+- **eShok App Manager PC:** autoridad de licencias y gateway central de Lectura eShok.
+- **eShokFix Mobile:** aplicación operativa para el taller; cada teléfono mantiene sus datos locales y una cola durable.
+- **Sucursales:** se incorporan a la misma empresa mediante la licencia y aprobación de App Manager.
+- **Lectura eShok:** transporte HTTPS/WebSocket para publicar operaciones y recuperar cambios confirmados.
+- **Identidad:** UUID remotos por entidad y UUID idempotentes por operación; las claves primarias SQLite no se comparten.
+- **Offline-first:** si se pierde Internet, el taller continúa trabajando y las operaciones pendientes se reintentan al recuperar conexión.
 
-El APK de depuración se genera en:
+No se utiliza una base administrativa paralela en cada sucursal ni se requiere ADB para el transporte remoto. Las conexiones remotas deben usar HTTPS.
 
-`build/app/outputs/flutter-apk/app-debug.apk`
+## Módulos de negocio conectados
 
-También se incluye `CREAR_APK_DESDE_AQUI.bat` como alternativa para compilar desde Windows. No es necesario usarlo si vas a trabajar dentro de Android Studio.
+Lectura eShok sincroniza clientes, proveedores, catálogo, órdenes de servicio, ventas/POS, compras, recepción, movimientos de inventario, pagos, caja, cortes y evidencias. Las órdenes conservan sus relaciones con cliente/equipo, eventos, estados, autorización, piezas, pagos, devoluciones y garantías.
 
-## Importante
+Los movimientos financieros y de inventario se transmiten como operaciones idempotentes. Los cambios concurrentes se conservan como conflictos para resolución explícita, en lugar de sobrescribir silenciosamente datos de otra sucursal.
 
-- Abre la carpeta raíz del proyecto, no solamente `android`.
-- Requiere Android Studio con el plugin Flutter y un Flutter SDK instalado. Si ya compilaste otros proyectos Flutter, usa ese mismo SDK.
-- La primera carga necesita Internet para resolver y descargar paquetes y Gradle.
-- La app contiene datos de demostración para probar operaciones locales. No uses información real de clientes en esta beta.
+### Evidencias y archivos
 
-## Estado actual
+Los metadatos del expediente se sincronizan junto con la orden. Los archivos binarios se transfieren por una ruta autenticada separada:
 
-Esta beta trabaja con SQLite local y modo offline-first. Incluye módulos para inicio, clientes, órdenes, diagnóstico, evidencias, pagos, inventario, POS, caja, garantías, reportes, proveedores y compras.
+- UUID de operación estable.
+- Límite de 20 MB por archivo.
+- MIME, tamaño y SHA-256 verificados.
+- Almacenamiento asociado a la licencia en App Manager.
+- Descarga autenticada por la sucursal autorizada.
+- Reintentos idempotentes y actualización de la evidencia pendiente, sin duplicar filas.
 
-### Usuarios y seguridad local
+Consulta el contrato técnico en [docs/LECTURA-MOBILE-SYNC.md](docs/LECTURA-MOBILE-SYNC.md).
 
-- En la primera apertura se solicita crear una cuenta administradora. Ya no existe una contraseña predeterminada.
-- Las contraseñas se almacenan como hashes PBKDF2-HMAC-SHA256 con salt aleatorio por usuario, nunca en texto plano.
-- La sesión se guarda en Android Keystore mediante almacenamiento seguro. Tiene una duración máxima de 12 horas y se invalida si la app permanece en segundo plano más de 30 minutos.
-- Cinco intentos fallidos bloquean temporalmente la cuenta durante 15 minutos.
-- Los roles ADMIN, ENCARGADO, TECNICO y CAJA tienen permisos distintos. Los permisos se validan también en la capa de datos, no solo ocultando opciones de pantalla.
-- El administrador puede crear cuentas, cambiar roles, desactivar usuarios y restablecer contraseñas. Al desactivar una cuenta o restablecer su contraseña se revocan sus sesiones.
+## Licenciamiento y autoridad
 
-### Arquitectura pendiente
+La activación empresarial, las invitaciones de sucursales, la aprobación de dispositivos, los leases Ed25519, los usuarios compartidos por licencia y las revocaciones se administran desde eShok App Manager. El teléfono principal administra el directorio empresarial; las sucursales autorizadas consumen ese directorio y conservan una caché local para operar sin conexión.
 
-- La app aún no se conecta a un servidor. La futura sincronización se hará contra un backend nuevo, diseñado y construido desde cero para eShokFix, no contra la aplicación de escritorio.
-- El servidor, la sincronización multi-dispositivo, el licenciamiento remoto y WhatsApp Cloud API se abordarán en una fase posterior.
-- La autenticación de esta etapa protege las cuentas locales de la instalación. Cuando exista el backend, la identidad y los permisos deberán validarse también en el servidor; una app móvil local no puede ser la autoridad final frente a un dispositivo comprometido o una APK modificada.
+La app no crea licencias ni mantiene políticas comerciales propias. App Manager PC sigue siendo la autoridad única.
 
-Los datos de demostración se incluyen para explorar operaciones locales. Retíralos desde Configuración antes de registrar información real.
+## Actualizaciones Android
 
+El canal estable publica APK release firmado desde GitHub Releases. App Manager consulta la publicación privada con su token de solo lectura y entrega los metadatos y el APK a eShokFix. El teléfono valida el package ID, la firma y el versionCode antes de solicitar la instalación nativa.
 
-### Validación de la rama
+- Package ID: `com.eshokfix.mobile`
+- Última versión estable previa a esta etapa: `0.0.1.0038`, release `mobile-790`
+- Versión objetivo de esta etapa: `0.0.1.0039`
+- El APK debe conservar la firma estable y superar el versionCode 790 para instalarse encima sin borrar datos.
 
-La verificación de esta etapa se ejecuta en GitHub Actions: resolución de dependencias, análisis estático, pruebas automatizadas y compilación de APK debug. La APK solo se considera lista para prueba cuando los cuatro pasos terminan correctamente.
+Consulta las reglas en [docs/RELEASES-Y-ACTUALIZACIONES.md](docs/RELEASES-Y-ACTUALIZACIONES.md).
 
+## Compilar y probar
 
-## Actualizaciones desde eShok App Manager
+Requiere Flutter estable, Android SDK Platform 36 y JDK 17.
 
-El actualizador de Android ya no consulta directamente las publicaciones privadas de GitHub. Consulta el feed local de eShok App Manager en `127.0.0.1:8787`, que obtiene la publicación privada y sirve el APK sin entregar credenciales al teléfono.
+```bash
+flutter pub get
+flutter analyze --fatal-infos
+flutter test
+flutter build apk --debug
+```
 
-Requisitos para comprobar e instalar una actualización:
+Para distribución se utiliza el workflow firmado de GitHub Actions. El APK debug es diagnóstico y no sustituye el APK release firmado.
 
-1. App Manager debe estar actualizado y su servicio Windows iniciado.
-2. La PC debe tener configurado el token GitHub fine-grained de solo lectura para `eShokTech/eShokFixMobile`.
-3. Conecta el teléfono principal por USB, autoriza la depuración y ejecuta `INICIAR_ESHOK.bat` desde App Manager. El lanzador configura `adb reverse tcp:8787 tcp:8787`.
-4. Inicia sesión en eShokFix Mobile. La app comprobará si existe una versión más reciente y permitirá descargarla e instalarla sin borrar los datos locales.
+## Seguridad y datos
 
-El actualizador valida tamaño y cabecera del APK antes de invocar el instalador nativo de Android. Las versiones deben conservar el mismo certificado de firma y el mismo identificador de paquete `com.eshokfix.mobile`. No desinstales la aplicación para actualizarla.
+- Los PIN/credenciales no se envían en texto plano ni se guardan en preferencias ordinarias.
+- El token de activación se conserva en almacenamiento seguro.
+- App Manager verifica la licencia, instalación, dispositivo y autorización.
+- Los datos operativos permanecen en SQLite local; las copias de seguridad y migraciones deben conservarse entre actualizaciones.
+- Las revocaciones explícitas confirmadas por App Manager son terminales, aunque el dispositivo pueda continuar trabajando localmente ante una desconexión temporal.
