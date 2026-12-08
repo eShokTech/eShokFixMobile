@@ -60,6 +60,6 @@ El móvil valida el paquete `com.eshokfix.mobile` y que el versionCode sea mayor
 5. Firma verificada contra la huella histórica y package ID `com.eshokfix.mobile`.
 6. APK publicado como `eShokFix-Mobile-release.apk` en el canal estable.
 7. App Manager puede consultar y descargar el APK.
-8. Instalación in-place sobre .0038 y prueba física entre el teléfono principal y al menos una sucursal.
+8. Instalación in-place sobre .0039 y prueba física entre el teléfono principal y al menos una sucursal.
 
 La publicación automatizada no sustituye la última comprobación física entre dos dispositivos autorizados.
