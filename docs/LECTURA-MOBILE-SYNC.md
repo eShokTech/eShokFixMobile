@@ -1,45 +1,74 @@
 # Lectura eShok Mobile
 
-## Alcance de esta integración
+## Propósito
 
-La rama `feature/lectura-eshok-mobile-sync` integra eShokFix Mobile con el gateway de Lectura de eShok App Manager. El cliente HTTP y WebSocket vive en `lib/data/lectura_sync_client.dart`; el adaptador SQLite y la cola durable viven en `lib/data/lectura_sync_service.dart`.
+Lectura eShok conecta todas las sucursales autorizadas de una misma licencia empresarial mediante el gateway HTTPS/WebSocket de eShok App Manager. La PC conserva la autoridad única de licencias, empresas, dispositivos, sucursales y auditoría. Cada teléfono conserva su SQLite local y una cola durable de operaciones.
 
-### Adaptadores activos
+La interconexión no replica archivos SQLite ni comparte claves primarias locales. Cada entidad usa un UUID remoto estable y cada operación conserva un UUID idempotente, una secuencia base y su estado de entrega.
 
-| Módulo | Entidad de Lectura | Comportamiento |
+## Módulos conectados
+
+| Módulo | Entidad Lectura | Contrato |
 |---|---|---|
-| Clientes | `crm.client` | Alta, actualización y baja cuando no existen dependencias locales |
-| Proveedores | `crm.supplier` | Alta, actualización y baja cuando no existen compras vinculadas |
-| Inventario / catálogo | `catalog.product` | Alta, actualización y baja cuando el artículo no tiene movimientos o referencias |
+| Clientes | `crm.client` | Altas, cambios y bajas, con protección de dependencias |
+| Proveedores | `crm.supplier` | Altas, cambios y bajas, conservando referencias de compras |
+| Catálogo / artículos | `catalog.product` | Datos de artículo e identidad remota |
+| Órdenes de servicio | `service.order` | Cliente, equipo, folio, diagnóstico, estado, eventos, autorización, piezas, pagos, devoluciones, garantía y datos del expediente |
+| Evidencias | `service.evidence` | Metadatos más transferencia independiente del archivo binario |
+| Ventas / POS | `sales.ticket` | Ticket completo, artículos, referencias, pagos y devoluciones |
+| Compras | `purchases.order` | Proveedor, artículos, costos, recepción y pagos |
+| Inventario | `inventory.movement` / `catalog.stock` | Movimientos como deltas; los dispositivos compiten sobre la identidad remota del mismo artículo |
+| Caja | `cash.movement` | Entradas y salidas con referencias de venta u orden |
+| Cortes | `cash.cut` | Apertura, cierre, valores esperados, conteo y diferencia |
+| Identidad empresarial | Directorio de App Manager | Usuarios, roles y PIN compartidos por licencia; solo el principal administra el directorio |
 
-Los IDs autoincrementales de SQLite no se comparten. `lectura_entity_map` mantiene un UUID remoto estable por entidad y por ID local. `lectura_outbox_state` conserva el UUID de operación y su versión base para que los reintentos sean idempotentes incluso si la app se cierra después de enviar una operación.
+Los movimientos financieros y de inventario no se sincronizan reemplazando saldos arbitrariamente. Se transmiten como operaciones idempotentes y conservan su relación con la entidad de origen. Cuando la misma entidad recibe cambios concurrentes, Lectura registra el conflicto en la bandeja local para resolución explícita.
 
-El cursor del servidor queda en `lectura_sync_state`. Los conflictos, entidades que todavía no tienen adaptador y errores de aplicación se conservan en `lectura_inbox`. Un conflicto nunca se aplica automáticamente encima de los datos locales.
+## Evidencias: transferencia de archivo
 
-## Ejecución
+Las órdenes publican primero sus metadatos de evidencia. Cada evidencia con archivo tiene además una operación `service.evidence` con un UUID de operación estable, tamaño, MIME y SHA-256.
 
-La sincronización se intenta después de restaurar/iniciar sesión y al regresar a primer plano. También está disponible desde **Más > Interconexión multisucursal > Lectura eShok > Sincronizar ahora**. El trabajo de negocio local no se bloquea cuando App Manager no está disponible; las operaciones siguen en la cola para otro intento.
+El flujo de archivo es independiente del JSON de la operación:
 
-La licencia debe tener un lease firmado vigente. El cliente toma el token de activación y el fingerprint ya almacenados por `MultibranchLicenseService`. Para el servidor local transforma el puerto administrativo 8787 en el puerto del gateway 8788. Los servidores remotos deben usar HTTPS; HTTP solo se acepta para loopback durante desarrollo.
+1. El dispositivo de origen guarda en la cola un snapshot inmutable de la evidencia y su huella.
+2. Envía la operación a Lectura usando el UUID idempotente.
+3. Sube los bytes mediante `PUT /api/v1/lectura/attachments/{operation_id}`, autenticado con el token de activación y el ID de instalación.
+4. App Manager valida que la operación pertenezca a esa licencia/dispositivo y a una evidencia; limita el archivo a 20 MB; verifica tamaño, MIME y SHA-256; y lo guarda bajo la carpeta de datos de la licencia.
+5. El gateway notifica a las otras sucursales. El servidor no entrega el evento a una sucursal ni mueve su cursor más allá de esa evidencia hasta que el binario está almacenado y validado.
+6. El dispositivo receptor descarga por `GET /api/v1/lectura/attachments/{operation_id}`, valida tamaño y SHA-256, guarda el archivo en almacenamiento privado y actualiza la evidencia pendiente del expediente.
+7. Si se pierde una respuesta o se interrumpe la red, el mismo UUID permite reintentar sin duplicar ni reemplazar otro archivo. Los fallos de descarga quedan en `lectura_inbox` y se reintentan en la siguiente sincronización.
 
-## Entidades pendientes
+Tipos MIME admitidos: JPEG, PNG, WebP, PDF y binario genérico. El límite de transferencia es 20 MB por archivo. Los nombres originales se conservan como metadatos; no se utilizan como rutas de almacenamiento.
 
-Las acciones existentes de órdenes, pagos, piezas, ventas, devoluciones, compras, caja, garantías, evidencias y usuarios todavía generan eventos en `sync_outbox`, pero permanecen como `LOCAL_ONLY` hasta que tengan adaptadores seguros. El panel muestra cuántas operaciones siguen pendientes sin adaptador.
+## Offline-first, cursor y conflictos
 
-No se replica directamente un archivo SQLite completo ni se copian claves primarias locales. Los módulos pendientes contienen relaciones entre tablas, movimientos financieros inmutables y/o archivos que requieren contratos y mapeo propios. No deben sincronizarse mediante una copia genérica de filas.
+La app sigue operando localmente aunque App Manager o Internet no estén disponibles. Las escrituras permanecen en `sync_outbox`; cada operación conserva su UUID y secuencia base. Los cambios remotos se aplican a SQLite en transacciones antes de confirmar el cursor. Las notificaciones WebSocket son avisos; la fuente durable es el pull HTTP paginado.
 
-## Migración SQLite
+- La cola vuelve a intentar operaciones y archivos pendientes al sincronizar.
+- Los UUID duplicados con el mismo payload son reintentos idempotentes; reutilizar un UUID con un payload diferente se rechaza.
+- Los conflictos y operaciones no aplicables no se pisan silenciosamente.
+- Las evidencias binarias no se consideran entregadas hasta verificar el archivo.
+- La cola y los cursores están aislados por organización/licencia.
+- El principal publica el snapshot inicial de entidades ya existentes; las sucursales secundarias no reemplazan el ámbito empresarial por sí solas.
 
-La base local pasa de la versión 13 a la 14. La migración crea las tablas de identidad remota, metadatos de idempotencia, cursor y bandeja de entrada. Las copias de seguridad antiguas de versión 13 siguen siendo restaurables y se migran al volver a abrir la app. La transferencia P2P de una base entre sucursales exige que ambos teléfonos usen la misma versión de esquema.
+## Endpoints del gateway
 
-## Pruebas
+- `POST /api/v1/lectura/operations`: publicar operación de negocio.
+- `POST /api/v1/lectura/changes`: descargar operaciones y confirmar cursor.
+- `POST /api/v1/lectura/status`: estado del cursor y operaciones pendientes.
+- `GET /api/v1/lectura/listen`: notificaciones WebSocket.
+- `PUT /api/v1/lectura/attachments/{operation_id}`: cargar evidencia binaria.
+- `GET /api/v1/lectura/attachments/{operation_id}`: descargar evidencia binaria.
 
-- Transporte HTTP push/pull y WebSocket.
-- Rechazo de HTTP remoto no cifrado y URLs ambiguas.
-- Persistencia de IDs remotos y UUID de operación.
-- Aplicación de cambios remotos de clientes.
-- Adaptadores de inventario y proveedores.
-- Conservación de conflictos.
-- Aislamiento del cursor por organización licenciada.
+Todos los servidores remotos utilizan HTTPS. Las credenciales no se guardan en preferencias sin cifrar ni se requieren conexiones ADB para la sincronización remota.
 
-La sincronización completa de eShokFix no debe anunciarse hasta implementar y probar los adaptadores de órdenes, ventas, inventario como movimientos entre sucursales, compras, caja, archivos de evidencia, resolución de conflictos y recuperación ante cierres/reconexiones de red.
+## Validación requerida para .0039
+
+- Análisis estático Flutter sin errores, warnings ni infos fatales.
+- Pruebas unitarias y de SQLite para push/pull, mapeos, idempotencia y conflictos.
+- Pruebas de archivo: tamaño, MIME, hash, archivo ausente, reintento de subida, reintento de descarga y no duplicación.
+- Pruebas del servidor para autorización de dispositivo, aislamiento de licencia, cursor bloqueado hasta que el archivo esté listo y descarga autenticada.
+- APK release con `applicationId com.eshokfix.mobile`, certificado estable y `versionCode` mayor que 790.
+- Instalación in-place sobre .0038 y prueba física con dos teléfonos, uno principal y una sucursal.
+
+La conclusión de sincronización total solo se declara cuando CI y las pruebas entre dispositivos reales terminan correctamente.
