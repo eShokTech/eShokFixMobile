@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'local_store.dart';
@@ -434,6 +437,7 @@ class LecturaSyncService {
       await _recordDiagnostic(store.db, stage: phase, status: 'ok', details: {'expected_organization_id': scope});
       phase = 'prepare_initial_snapshot';
       await _queueInitialSnapshot(store.db, license, scope);
+      await _queueInitialEvidenceSnapshot(store.db, license, scope);
       await _normalizeLegacyOutbox(store.db);
       phase = 'create_gateway_client';
       client = _clientFactory(
@@ -1186,17 +1190,45 @@ class LecturaSyncService {
   }
 
   Future<Map<String, Object?>?> _snapshotEvidence(Database db, int evidenceId) async {
-    final rows = await db.query('evidences', where: 'id=?', whereArgs: [evidenceId], limit: 1);
+    final rows = await db.query(
+      'evidences',
+      where: 'id=?',
+      whereArgs: [evidenceId],
+      limit: 1,
+    );
     if (rows.isEmpty) return null;
     final row = rows.first;
     final filePath = row['file_path']?.toString() ?? '';
-    return {
+    final file = filePath.isEmpty ? null : File(filePath);
+    final hasFile = file != null && await file.exists();
+    final payload = <String, Object?>{
       'order_remote_id': await _remoteIdFor(db, 'service_order', row['order_id']),
       'caption': row['caption'] ?? '',
       'kind': row['kind'] ?? 'photo',
       'created_at': row['created_at'],
-      'file_name': filePath.split(RegExp(r'[/\\]')).last,
-      'has_file': filePath.isNotEmpty && File(filePath).existsSync(),
+      'file_name': file == null ? '' : p.basename(filePath),
+      'has_file': hasFile,
+    };
+    if (!hasFile || file == null) return payload;
+
+    final size = await file.length();
+    if (size < 1 || size > 20 * 1024 * 1024) {
+      throw StateError('EVIDENCE_FILE_SIZE_OUT_OF_RANGE');
+    }
+    final extension = p.extension(filePath).toLowerCase();
+    final mimeType = switch (extension) {
+      '.jpg' || '.jpeg' => 'image/jpeg',
+      '.png' => 'image/png',
+      '.webp' => 'image/webp',
+      '.pdf' => 'application/pdf',
+      _ => 'application/octet-stream',
+    };
+    final digest = await sha256.bind(file.openRead()).first;
+    return {
+      ...payload,
+      'mime_type': mimeType,
+      'file_size': size,
+      'sha256': digest.toString(),
     };
   }
 
@@ -1339,6 +1371,7 @@ class LecturaSyncService {
         [],
         refreshMapped: true,
       );
+      await enqueue('evidence', 'evidences', '1=1', []);
       await enqueue('sale', 'sales', '1=1', []);
       await enqueue('purchase', 'purchases', '1=1', []);
       await enqueue('cash_cut', 'cash_cuts', '1=1', []);
@@ -1365,6 +1398,58 @@ class LecturaSyncService {
       );
     });
   }
+  Future<void> _queueInitialEvidenceSnapshot(
+    Database db,
+    MultibranchLicenseState license,
+    String scope,
+  ) async {
+    if (!license.isPrimaryDevice) return;
+    const markerKey = 'initial_evidence_snapshot_v1';
+    final marker = await db.query(
+      'lectura_sync_state',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: [markerKey],
+      limit: 1,
+    );
+    if (marker.isNotEmpty && marker.first['value'] == scope) return;
+
+    await db.transaction((tx) async {
+      final rows = await tx.query('evidences', columns: ['id'], orderBy: 'id ASC');
+      for (final row in rows) {
+        final id = (row['id'] as num).toInt();
+        final mapped = await tx.query(
+          'lectura_entity_map',
+          columns: ['local_id'],
+          where: 'entity=? AND local_id=?',
+          whereArgs: ['evidence', id],
+          limit: 1,
+        );
+        final pending = await tx.query(
+          'sync_outbox',
+          columns: ['id'],
+          where: "entity='evidence' AND entity_id=? AND sync_state IN ('LOCAL_ONLY','CONFLICT')",
+          whereArgs: [id],
+          limit: 1,
+        );
+        if (mapped.isNotEmpty || pending.isNotEmpty) continue;
+        await tx.insert('sync_outbox', {
+          'entity': 'evidence',
+          'entity_id': id,
+          'operation': 'CREATE',
+          'payload': '{}',
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+          'sync_state': 'LOCAL_ONLY',
+        });
+      }
+      await tx.insert(
+        'lectura_sync_state',
+        {'key': markerKey, 'value': scope},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+  }
+
   Future<void> _recordOutboxFailure(Database db, int outboxId, Object error) async {
     final rows = await db.query(
       'lectura_outbox_state',
