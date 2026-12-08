@@ -640,7 +640,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           'order_${widget.orderId}_${DateTime.now().microsecondsSinceEpoch}$safeExtension',
         ),
       );
-      if (await stagedFile!.length() != sourceSize) {
+      if (await stagedFile.length() != sourceSize) {
         throw StateError('No se pudo copiar completa la fotografía.');
       }
       if (!mounted) return;
@@ -671,7 +671,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
       await widget.store.addEvidence(
         widget.orderId,
-        stagedFile!.path,
+        stagedFile.path,
         caption.text.trim(),
       );
       persisted = true;
@@ -694,7 +694,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       caption.dispose();
       if (!persisted && stagedFile != null) {
         try {
-          if (await stagedFile!.exists()) await stagedFile!.delete();
+          if (await stagedFile.exists()) await stagedFile.delete();
         } catch (_) {
           // A failed cleanup must not hide the original save error.
         }
