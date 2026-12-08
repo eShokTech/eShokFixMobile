@@ -744,22 +744,23 @@ class LecturaSyncService {
     );
 
     if (syncEntity == 'evidence' && action == 'upsert') {
-      payload = Map<String, Object?>.from(payload ?? const {});
-      payload!['attachment_id'] = operationMetadata['operation_id'];
+      final evidencePayload = Map<String, Object?>.from(payload ?? const {});
+      evidencePayload['attachment_id'] = operationMetadata['operation_id'];
+      payload = evidencePayload;
       if (frozenEvidencePayload == null) {
         await db.update(
           'sync_outbox',
           {
             'payload': jsonEncode({
               '_lectura_snapshot_version': 1,
-              'payload': payload,
+              'payload': evidencePayload,
             }),
           },
           where: 'id=?',
           whereArgs: [outboxId],
         );
       }
-      if (payload['has_file'] == true) {
+      if (evidencePayload['has_file'] == true) {
         final evidenceRows = await db.query(
           'evidences',
           columns: ['file_path'],
@@ -775,11 +776,11 @@ class LecturaSyncService {
           throw StateError('EVIDENCE_SOURCE_FILE_MISSING');
         }
         final fileSize = await file.length();
-        if (fileSize != payload['file_size']) {
+        if (fileSize != evidencePayload['file_size']) {
           throw StateError('EVIDENCE_FILE_CHANGED');
         }
         final digest = await sha256.bind(file.openRead()).first;
-        if (digest.toString() != payload['sha256']) {
+        if (digest.toString() != evidencePayload['sha256']) {
           throw StateError('EVIDENCE_FILE_CHANGED');
         }
       }
