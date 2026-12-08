@@ -6,7 +6,7 @@ La última publicación estable confirmada es:
 
 - Versión: `0.0.1.0039`
 - Release: `mobile-815`
-- `versionCode`: `790`
+- `versionCode`: `815`
 - APK: `eShokFix-Mobile-release.apk`
 
 La siguiente publicación de esta rama será **`0.0.1.0040`**, con un `versionCode` generado por `github.run_number` superior a 815.
@@ -56,7 +56,7 @@ El móvil valida el paquete `com.eshokfix.mobile` y que el versionCode sea mayor
 1. `flutter analyze --fatal-infos` sin errores, warnings ni infos fatales.
 2. Todos los tests Flutter y de SQLite pasan.
 3. Pruebas de App Manager para autorización de adjuntos, integridad SHA-256, aislamiento de licencia y cursor bloqueado hasta que el archivo esté listo.
-4. APK release firmado con versionName `0.0.1.0040` y versionCode superior a 790.
+4. APK release firmado con versionName `0.0.1.0040` y versionCode superior a 815.
 5. Firma verificada contra la huella histórica y package ID `com.eshokfix.mobile`.
 6. APK publicado como `eShokFix-Mobile-release.apk` en el canal estable.
 7. App Manager puede consultar y descargar el APK.
