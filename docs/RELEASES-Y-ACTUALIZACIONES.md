@@ -1,53 +1,65 @@
 # Publicación y actualización de eShokFix Mobile
 
-## Regla de distribución
+## Canal estable
 
-Cada versión que se entrega para probar o usar como actualización debe conservar:
+La última publicación estable confirmada antes de la Etapa B es:
 
-- applicationId Android: `com.eshokfix.mobile`;
-- certificado persistente de la publicación estable;
-- un `versionCode` mayor al ya instalado;
-- APK de tipo **release** firmado, publicado como `eShokFix-Mobile-release.apk`.
+- Versión: `0.0.1.0038`
+- Release: `mobile-790`
+- `versionCode`: `790`
+- APK: `eShokFix-Mobile-release.apk`
 
-El APK `eShokFix-Mobile-debug` es solo un artefacto auxiliar de diagnóstico. No debe entregarse como reemplazo de la actualización estable.
+La siguiente publicación de esta rama es **`0.0.1.0039`**, con un `versionCode` generado por `github.run_number` superior a 790.
 
-## Certificado de continuidad
+## Reglas obligatorias de continuidad
 
-La versión estable `mobile-486` (`0.0.1.012`, versionCode `486`) se verificó con este SHA-256 de certificado:
+Cada APK que se distribuya como actualización debe conservar:
+
+- Android `applicationId`: `com.eshokfix.mobile`.
+- El certificado persistente de publicación estable.
+- Un `versionCode` superior al de la instalación previa.
+- Un APK `release` firmado, con nombre `eShokFix-Mobile-release.apk`.
+
+El APK debug es únicamente un artefacto auxiliar de diagnóstico. No debe entregarse como reemplazo de la actualización estable.
+
+## Certificado de firma
+
+La huella SHA-256 histórica del certificado estable es:
 
 `ecaa2ef2860ab4157aaff88260ddda142d67b0dce90b0b06f5a345b3c2bae3e9`
 
-El workflow compara las firmas de debug y release y exige que coincidan con esta huella. Si faltan secretos de firma o cambia el certificado, la publicación se detiene. No se permite completar silenciosamente solo con un APK debug.
+El workflow compara la firma del APK nuevo con esta huella. Si faltan los secretos de firma o cambia el certificado, la publicación debe detenerse. No se permite publicar silenciosamente un APK debug ni generar una nueva identidad de firma.
 
-## Versionado y workflow
+## Workflow y ramas autorizadas
 
-La versión de aplicación se incrementa de `0.0.1.012` a `0.0.1.013`. El workflow asigna el `versionCode` con `github.run_number`, que debe ser superior al último publicado.
+La publicación de `0.0.1.0039` se compila desde:
 
-Las ramas autorizadas para crear una actualización firmada son:
+`feature/mobile-total-sync-0024`
 
-- `main`;
-- `feature/mobile-navigation-pos-ux`;
-- `feature/lectura-eshok-mobile-sync`.
+Las ramas que actualmente tienen reglas de publicación firmada también incluyen `main`, `feature/mobile-navigation-pos-ux`, `feature/lectura-eshok-mobile-sync` y `feature/appmanager-secure-activation-sync`. La rama activa de integración multisucursal debe conservarse en esa allowlist.
 
-Cada publicación crea un GitHub Release `mobile-<run_number>` y adjunta `eShokFix-Mobile-release.apk` como última versión. El workflow verifica applicationId, versionName, versionCode y certificado antes de publicar.
+Cada publicación crea un GitHub Release `mobile-<run_number>` y adjunta `eShokFix-Mobile-release.apk`. Antes de publicar, el workflow comprueba package ID, versionName, versionCode, tamaño y certificado de firma, y exige que el versionCode supere 790.
 
-## Cómo la encuentra e instala el teléfono
+## Distribución desde App Manager
 
-App Manager consulta la publicación más reciente de GitHub usando su token de solo lectura y expone:
+eShok App Manager obtiene la publicación privada más reciente con su token de solo lectura y expone:
 
-- `GET /api/v1/apps/eshokfix/updates/latest`;
-- `GET /api/v1/apps/eshokfix/updates/latest/apk`.
+- `GET /api/v1/apps/eshokfix/updates/latest`
+- `GET /api/v1/apps/eshokfix/updates/latest/apk`
 
-El móvil usa la dirección de App Manager guardada durante la activación de la licencia. No debe fijar `127.0.0.1` como servidor, porque en Android esa dirección representa al propio teléfono y no a la PC que ejecuta App Manager.
+eShokFix utiliza la autoridad HTTPS de App Manager guardada durante la activación empresarial. No debe fijar `127.0.0.1` como dirección del servidor en un teléfono, porque esa dirección apunta al propio dispositivo.
 
-Android valida que el APK pertenezca a `com.eshokfix.mobile` y tenga un versionCode mayor. Al instalarse sobre la misma firma y el mismo applicationId, Android conserva los datos privados de la instalación existente.
+El móvil valida el paquete `com.eshokfix.mobile` y que el versionCode sea mayor. Android conserva los datos privados cuando el APK nuevo usa el mismo package ID y certificado.
 
-## Lista de comprobación de cada entrega
+## Lista de comprobación de .0039
 
-1. Flutter analyze y todos los tests pasan.
-2. Se configura la keystore estable. La falta de secretos debe fallar la ejecución.
-3. Se compila el APK release con la versión y versionCode nuevos.
-4. Se verifica la firma contra la huella histórica y el package ID.
-5. Se valida que versionCode supere la última versión publicada.
-6. Se publica el GitHub Release como última versión.
-7. App Manager puede consultar/descargar esa publicación y el teléfono puede instalarla sobre la instalación existente.
+1. `flutter analyze --fatal-infos` sin errores, warnings ni infos fatales.
+2. Todos los tests Flutter y de SQLite pasan.
+3. Pruebas de App Manager para autorización de adjuntos, integridad SHA-256, aislamiento de licencia y cursor bloqueado hasta que el archivo esté listo.
+4. APK release firmado con versionName `0.0.1.0039` y versionCode superior a 790.
+5. Firma verificada contra la huella histórica y package ID `com.eshokfix.mobile`.
+6. APK publicado como `eShokFix-Mobile-release.apk` en el canal estable.
+7. App Manager puede consultar y descargar el APK.
+8. Instalación in-place sobre .0038 y prueba física entre el teléfono principal y al menos una sucursal.
+
+La publicación automatizada no sustituye la última comprobación física entre dos dispositivos autorizados.
