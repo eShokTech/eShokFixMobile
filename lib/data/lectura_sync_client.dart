@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 bool _isRevocationSignalText(String value) {
   final normalized = value.toUpperCase();
@@ -70,6 +71,144 @@ class LecturaSyncClient {
     'installation_id': installationId,
     'operation': operation,
   });
+
+  Future<void> uploadAttachment({
+    required String operationId,
+    required File file,
+    required int expectedSize,
+    required String mimeType,
+  }) async {
+    if (_closed) throw StateError('LecturaSyncClient is closed.');
+    if (expectedSize < 1 || expectedSize > 20 * 1024 * 1024) {
+      throw const LecturaSyncException('ATTACHMENT_SIZE_INVALID');
+    }
+    final actualSize = await file.length();
+    if (actualSize != expectedSize) {
+      throw const LecturaSyncException('ATTACHMENT_FILE_CHANGED');
+    }
+
+    try {
+      final request = await _httpClient
+          .putUrl(_route('/api/v1/lectura/attachments/${Uri.encodeComponent(operationId)}'))
+          .timeout(_timeout);
+      request.followRedirects = false;
+      request.contentLength = expectedSize;
+      request.headers.contentType = ContentType.parse(mimeType);
+      request.headers.set('x-activation-token', activationToken);
+      request.headers.set('x-installation-id', installationId);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      await request.addStream(file.openRead()).timeout(
+        const Duration(minutes: 2),
+      );
+      final response = await request.close().timeout(_timeout);
+      final body = await utf8.decoder.bind(response).join().timeout(_timeout);
+      if (body.length > 64 * 1024) {
+        throw const LecturaSyncException('ATTACHMENT_RESPONSE_TOO_LARGE');
+      }
+      final decoded = body.trim().isEmpty ? <String, Object?>{} : jsonDecode(body);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final detail = decoded is Map ? decoded['detail'] : decoded;
+        final detailMap = detail is Map ? detail : decoded;
+        final code = detailMap is Map
+            ? (detailMap['code'] ?? (decoded is Map ? decoded['code'] : null))
+                ?.toString()
+            : null;
+        final message = detail is Map
+            ? (detail['message'] ?? detail['detail'] ?? detail['code'])?.toString()
+            : detail?.toString();
+        throw LecturaSyncException(
+          code ?? message ?? 'ATTACHMENT_UPLOAD_HTTP_${response.statusCode}',
+          statusCode: response.statusCode,
+        );
+      }
+      if (response.isRedirect || decoded is! Map || decoded['stored'] != true) {
+        throw const LecturaSyncException('INVALID_ATTACHMENT_UPLOAD_RESPONSE');
+      }
+    } on LecturaSyncException {
+      rethrow;
+    } on TimeoutException {
+      throw const LecturaSyncException('ATTACHMENT_UPLOAD_TIMEOUT');
+    } on SocketException {
+      throw const LecturaSyncException('ATTACHMENT_UPLOAD_NETWORK_UNAVAILABLE');
+    } on HttpException {
+      throw const LecturaSyncException('ATTACHMENT_UPLOAD_NETWORK_ERROR');
+    } on FormatException {
+      throw const LecturaSyncException('INVALID_ATTACHMENT_UPLOAD_RESPONSE');
+    }
+  }
+
+  Future<Uint8List> downloadAttachment({
+    required String operationId,
+    required int expectedSize,
+    required String expectedSha256,
+  }) async {
+    if (_closed) throw StateError('LecturaSyncClient is closed.');
+    if (expectedSize < 1 || expectedSize > 20 * 1024 * 1024) {
+      throw const LecturaSyncException('ATTACHMENT_SIZE_INVALID');
+    }
+    try {
+      final request = await _httpClient
+          .getUrl(_route('/api/v1/lectura/attachments/${Uri.encodeComponent(operationId)}'))
+          .timeout(_timeout);
+      request.followRedirects = false;
+      request.headers.set('x-activation-token', activationToken);
+      request.headers.set('x-installation-id', installationId);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/octet-stream');
+      final response = await request.close().timeout(_timeout);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final body = await utf8.decoder.bind(response).join().timeout(_timeout);
+        final decoded = body.trim().isEmpty ? <String, Object?>{} : jsonDecode(body);
+        final detail = decoded is Map ? decoded['detail'] : decoded;
+        final detailMap = detail is Map ? detail : decoded;
+        final code = detailMap is Map
+            ? (detailMap['code'] ?? (decoded is Map ? decoded['code'] : null))
+                ?.toString()
+            : null;
+        final message = detail is Map
+            ? (detail['message'] ?? detail['detail'] ?? detail['code'])?.toString()
+            : detail?.toString();
+        throw LecturaSyncException(
+          code ?? message ?? 'ATTACHMENT_DOWNLOAD_HTTP_${response.statusCode}',
+          statusCode: response.statusCode,
+        );
+      }
+      if (response.isRedirect) {
+        throw const LecturaSyncException('INVALID_ATTACHMENT_RESPONSE');
+      }
+      final reportedHash = response.headers.value('x-content-sha256');
+      final reportedSize = int.tryParse(
+        response.headers.value('x-file-size') ?? '',
+      );
+      if (reportedHash != expectedSha256 || reportedSize != expectedSize) {
+        throw const LecturaSyncException('ATTACHMENT_METADATA_MISMATCH');
+      }
+      final bytes = await response.fold<BytesBuilder>(
+        BytesBuilder(copy: false),
+        (builder, chunk) {
+          if (builder.length + chunk.length > 20 * 1024 * 1024) {
+            throw const LecturaSyncException('ATTACHMENT_RESPONSE_TOO_LARGE');
+          }
+          builder.add(chunk);
+          return builder;
+        },
+      ).timeout(const Duration(minutes: 2));
+      final result = bytes.takeBytes();
+      if (result.length != expectedSize) {
+        throw const LecturaSyncException('ATTACHMENT_SIZE_MISMATCH');
+      }
+      return result;
+    } on LecturaSyncException {
+      rethrow;
+    } on TimeoutException {
+      throw const LecturaSyncException('ATTACHMENT_DOWNLOAD_TIMEOUT');
+    } on SocketException {
+      throw const LecturaSyncException('ATTACHMENT_DOWNLOAD_NETWORK_UNAVAILABLE');
+    } on HttpException {
+      throw const LecturaSyncException('ATTACHMENT_DOWNLOAD_NETWORK_ERROR');
+    } on FormatException {
+      throw const LecturaSyncException('INVALID_ATTACHMENT_RESPONSE');
+    }
+  }
 
   Future<Map<String, Object?>> pullChanges({
     int after = 0,
