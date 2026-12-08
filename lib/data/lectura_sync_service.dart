@@ -533,7 +533,7 @@ class LecturaSyncService {
             throw const LecturaSyncException('INVALID_CHANGE');
           }
             final change = item.map((key, value) => MapEntry(key.toString(), value));
-            final result = await _applyRemoteChange(store.db, change);
+            final result = await _applyRemoteChange(store.db, change, client);
             pulled++;
             if (result == 'conflict') conflicts++;
           }
@@ -1552,6 +1552,7 @@ class LecturaSyncService {
   Future<String> _applyRemoteChange(
     Database db,
     Map<String, Object?> change,
+    LecturaSyncClient client,
   ) async {
     final sequenceValue = change['sequence'];
     if (sequenceValue is! num) {
@@ -1579,7 +1580,7 @@ class LecturaSyncService {
       'cash.cut',
       'service.evidence',
     }.contains(entityType)) {
-      return _applyRemoteAggregateChange(db, change);
+      return _applyRemoteAggregateChange(db, change, client);
     }
     if (entityType != 'crm.client' &&
         entityType != 'crm.supplier' &&
@@ -2248,6 +2249,7 @@ class LecturaSyncService {
   Future<String> _applyRemoteAggregateChange(
     Database db,
     Map<String, Object?> change,
+    LecturaSyncClient client,
   ) async {
     final sequenceValue = change['sequence'];
     final entityType = change['entity_type']?.toString() ?? '';
@@ -2327,7 +2329,7 @@ class LecturaSyncService {
         await _saveInbox(db, change, 'LOCAL_PENDING_CHANGE');
         return 'unresolved';
       }
-      if (const {'cash_movement', 'cash_cut', 'evidence'}.contains(entity)) {
+      if (const {'cash_movement', 'cash_cut'}.contains(entity)) {
         await db.update(
           'lectura_entity_map',
           {'last_sequence': sequence},
@@ -2456,32 +2458,1096 @@ class LecturaSyncService {
           break;
 
         case 'service.evidence':
-          if (data['has_file'] == true) {
-            await _saveInbox(db, change, 'ATTACHMENT_CONTENT_REQUIRES_FILE_TRANSFER');
-            return 'unresolved';
+          final operationId = change['operation_id']?.toString() ?? '';
+          if (!RegExp(r'^[0-9a-fA-F-]{36}
+        case 'sale':
+          await _applyRemoteSale(db, change, data, remoteId, sequence, localId);
+          break;
+
+        case 'purchase':
+          await _applyRemotePurchase(db, change, data, remoteId, sequence, localId);
+          break;
+      }
+      return 'applied';
+    } catch (error) {
+      await _saveInbox(db, change, error.toString());
+      return 'unresolved';
+    }
+  }
+
+  Future<int?> _resolveRemoteClient(
+    DatabaseExecutor tx,
+    Map<String, Object?>? client,
+    String remoteId,
+    int sequence,
+  ) async {
+    if (remoteId.isNotEmpty) {
+      final maps = await tx.query('lectura_entity_map',
+        columns: ['local_id'],
+        where: 'entity=? AND remote_id=?',
+        whereArgs: ['client', remoteId],
+        limit: 1);
+      if (maps.isNotEmpty) return (maps.first['local_id'] as num).toInt();
+    }
+    if (client == null) return null;
+    final name = client['name']?.toString().trim() ?? '';
+    if (name.isEmpty) throw StateError('INVALID_AGGREGATE_CLIENT');
+    final phone = client['phone']?.toString() ?? '';
+    final matches = await tx.query('clients',
+      columns: ['id'],
+      where: "name=? AND COALESCE(phone,'')=?",
+      whereArgs: [name, phone],
+      limit: 1);
+    int id;
+    if (matches.isNotEmpty) {
+      id = (matches.first['id'] as num).toInt();
+    } else {
+      id = await tx.insert('clients', {
+        'name': name,
+        'phone': phone,
+        'whatsapp': client['whatsapp'] ?? '',
+        'email': client['email'] ?? '',
+        'address': client['address'] ?? '',
+        'notes': client['notes'] ?? '',
+        'created_at': client['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+        'updated_at': client['updated_at'] ?? DateTime.now().toUtc().toIso8601String(),
+        'is_demo': 0,
+      });
+    }
+    if (remoteId.isNotEmpty) {
+      await tx.insert('lectura_entity_map', {
+        'entity': 'client',
+        'local_id': id,
+        'remote_id': remoteId,
+        'last_sequence': sequence,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    return id;
+  }
+
+  Future<int> _resolveRemoteInventoryItem(
+    DatabaseExecutor tx,
+    String sku,
+    String name,
+    int sequence,
+  ) async {
+    final rows = sku.isNotEmpty
+        ? await tx.query('inventory_items', where: 'sku=?', whereArgs: [sku], limit: 1)
+        : await tx.query('inventory_items', where: 'name=?', whereArgs: [name], limit: 1);
+    if (rows.isEmpty) throw StateError('AGGREGATE_INVENTORY_ITEM_MISSING: $sku $name');
+    return (rows.first['id'] as num).toInt();
+  }
+
+  Future<void> _applyRemoteSale(
+    Database db,
+    Map<String, Object?> change,
+    Map<String, Object?> data,
+    String remoteId,
+    int sequence,
+    int? mappedLocalId,
+  ) async {
+    await db.transaction((tx) async {
+      final client = data['client'] is Map
+          ? Map<String, Object?>.from((data['client'] as Map).map((k,v)=>MapEntry(k.toString(),v)))
+          : null;
+      final clientId = await _resolveRemoteClient(
+        tx, client, data['client_remote_id']?.toString() ?? '', sequence,
+      );
+      final rawItems = data['items'];
+      if (rawItems is! List) throw StateError('SALE_ITEMS_MISSING');
+      final preparedItems = <Map<String, Object?>>[];
+      for (final raw in rawItems) {
+        if (raw is! Map) continue;
+        final item = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+        final sku = item['sku']?.toString() ?? '';
+        final itemName = item['item_name']?.toString() ?? item['description']?.toString() ?? '';
+        final itemId = sku.isEmpty && itemName.isEmpty
+            ? null
+            : await _resolveRemoteInventoryItem(tx, sku, itemName, sequence);
+        preparedItems.add({...item, 'item_id': itemId});
+      }
+      final rawFolio = data['folio']?.toString().trim() ?? '';
+      if (rawFolio.isEmpty) throw StateError('SALE_FOLIO_MISSING');
+      var folio = rawFolio;
+      final collision = await tx.query('sales',
+        columns: ['id'],
+        where: 'folio=?',
+        whereArgs: [folio],
+        limit: 1);
+      if (mappedLocalId == null && collision.isNotEmpty) {
+        folio = '$rawFolio-${remoteId.substring(0, remoteId.length < 6 ? remoteId.length : 6)}';
+      }
+      final values = <String, Object?>{
+        'folio': folio,
+        'client_id': clientId,
+        'subtotal': (data['subtotal'] as num?)?.toDouble() ?? 0,
+        'discount': (data['discount'] as num?)?.toDouble() ?? 0,
+        'total': (data['total'] as num?)?.toDouble() ?? 0,
+        'payment_method': data['payment_method'] ?? data['method'] ?? 'EFECTIVO',
+        'amount_paid': (data['amount_paid'] as num?)?.toDouble() ?? (data['total'] as num?)?.toDouble() ?? 0,
+        'status': data['status'] ?? 'COMPLETED',
+        'refunded_total': (data['refunded_total'] as num?)?.toDouble() ?? 0,
+        'notes': data['notes'] ?? '',
+        'created_at': data['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+      };
+      int saleId;
+      if (mappedLocalId == null) {
+        saleId = await tx.insert('sales', values);
+        await tx.insert('lectura_entity_map', {
+          'entity': 'sale', 'local_id': saleId, 'remote_id': remoteId, 'last_sequence': sequence,
+        });
+      } else {
+        saleId = mappedLocalId;
+        await tx.update('sales', values, where: 'id=?', whereArgs: [saleId]);
+        await tx.update('lectura_entity_map', {'last_sequence': sequence},
+          where: 'entity=? AND local_id=?', whereArgs: ['sale', saleId]);
+      }
+      await tx.delete('sale_returns', where: 'sale_id=?', whereArgs: [saleId]);
+      await tx.delete('sale_payments', where: 'sale_id=?', whereArgs: [saleId]);
+      await tx.delete('sale_items', where: 'sale_id=?', whereArgs: [saleId]);
+      await tx.delete('cash_movements', where: 'related_sale_id=?', whereArgs: [saleId]);
+      final localSaleItemIds = <int>[];
+      for (final item in preparedItems) {
+        final id = await tx.insert('sale_items', {
+          'sale_id': saleId,
+          'item_id': item['item_id'],
+          'description': item['description'] ?? item['item_name'] ?? '',
+          'quantity': item['quantity'] ?? 0,
+          'unit_price': item['unit_price'] ?? 0,
+          'line_total': item['line_total'] ?? 0,
+          'returned_quantity': item['returned_quantity'] ?? 0,
+        });
+        localSaleItemIds.add(id);
+      }
+      final rawPayments = data['payments'];
+      if (rawPayments is List) {
+        for (final raw in rawPayments) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          await tx.insert('sale_payments', {'sale_id': saleId, ...value});
+        }
+      }
+      final rawReturns = data['returns'];
+      if (rawReturns is List) {
+        for (final raw in rawReturns) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          final rawReturnItems = value.remove('items');
+          final returnId = await tx.insert('sale_returns', {'sale_id': saleId, ...value});
+          if (rawReturnItems is List) {
+            for (final rawItem in rawReturnItems) {
+              if (rawItem is! Map) continue;
+              final returnItem = Map<String, Object?>.from(rawItem.map((k,v)=>MapEntry(k.toString(),v)));
+              final index = (returnItem['sale_item_index'] as num?)?.toInt() ?? -1;
+              if (index < 0 || index >= localSaleItemIds.length) continue;
+              await tx.insert('sale_return_items', {
+                'return_id': returnId,
+                'sale_item_id': localSaleItemIds[index],
+                'quantity': returnItem['quantity'] ?? 0,
+                'amount': returnItem['amount'] ?? 0,
+              });
+            }
           }
+        }
+      }
+      final rawCash = data['cash_movements'];
+      if (rawCash is List) {
+        for (final raw in rawCash) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          await tx.insert('cash_movements', {
+            ...value,
+            'related_sale_id': saleId,
+            'related_order_id': null,
+          });
+        }
+      }
+    });
+  }
+
+  Future<void> _applyRemotePurchase(
+    Database db,
+    Map<String, Object?> change,
+    Map<String, Object?> data,
+    String remoteId,
+    int sequence,
+    int? mappedLocalId,
+  ) async {
+    await db.transaction((tx) async {
+      final supplierRaw = data['supplier'];
+      int supplierId;
+      final supplierRemoteId = data['supplier_remote_id']?.toString() ?? '';
+      if (supplierRemoteId.isNotEmpty) {
+        final maps = await tx.query('lectura_entity_map', columns: ['local_id'],
+          where: 'entity=? AND remote_id=?',
+          whereArgs: ['supplier', supplierRemoteId], limit: 1);
+        if (maps.isNotEmpty) {
+          supplierId = (maps.first['local_id'] as num).toInt();
+        } else if (supplierRaw is Map) {
+          final supplier = Map<String, Object?>.from(supplierRaw.map((k,v)=>MapEntry(k.toString(),v)));
+          supplierId = await tx.insert('suppliers', {
+            'name': supplier['name'] ?? '',
+            'phone': supplier['phone'] ?? '',
+            'whatsapp': supplier['whatsapp'] ?? '',
+            'email': supplier['email'] ?? '',
+            'tax_id': supplier['tax_id'] ?? '',
+            'address': supplier['address'] ?? '',
+            'notes': supplier['notes'] ?? '',
+            'created_at': supplier['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+            'updated_at': supplier['updated_at'] ?? DateTime.now().toUtc().toIso8601String(),
+          });
+          await tx.insert('lectura_entity_map', {
+            'entity': 'supplier', 'local_id': supplierId,
+            'remote_id': supplierRemoteId, 'last_sequence': sequence,
+          });
+        } else {
+          throw StateError('PURCHASE_SUPPLIER_MISSING');
+        }
+      } else if (supplierRaw is Map) {
+        final supplier = Map<String, Object?>.from(supplierRaw.map((k,v)=>MapEntry(k.toString(),v)));
+        final matches = await tx.query('suppliers', columns: ['id'],
+          where: 'name=? AND COALESCE(phone,\'\')=?',
+          whereArgs: [supplier['name'] ?? '', supplier['phone'] ?? ''], limit: 1);
+        if (matches.isNotEmpty) {
+          supplierId = (matches.first['id'] as num).toInt();
+        } else {
+          supplierId = await tx.insert('suppliers', {
+            'name': supplier['name'] ?? '',
+            'phone': supplier['phone'] ?? '',
+            'whatsapp': supplier['whatsapp'] ?? '',
+            'email': supplier['email'] ?? '',
+            'tax_id': supplier['tax_id'] ?? '',
+            'address': supplier['address'] ?? '',
+            'notes': supplier['notes'] ?? '',
+            'created_at': supplier['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+            'updated_at': supplier['updated_at'] ?? DateTime.now().toUtc().toIso8601String(),
+          });
+        }
+      } else {
+        throw StateError('PURCHASE_SUPPLIER_MISSING');
+      }
+      final rawItems = data['items'];
+      if (rawItems is! List) throw StateError('PURCHASE_ITEMS_MISSING');
+      final preparedItems = <Map<String, Object?>>[];
+      for (final raw in rawItems) {
+        if (raw is! Map) continue;
+        final item = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+        final sku = item['sku']?.toString() ?? '';
+        final itemName = item['item_name']?.toString() ?? item['description']?.toString() ?? '';
+        final itemId = await _resolveRemoteInventoryItem(tx, sku, itemName, sequence);
+        preparedItems.add({...item, 'item_id': itemId});
+      }
+      final rawFolio = data['folio']?.toString().trim() ?? '';
+      if (rawFolio.isEmpty) throw StateError('PURCHASE_FOLIO_MISSING');
+      var folio = rawFolio;
+      final collision = await tx.query('purchases', columns: ['id'],
+        where: 'folio=?', whereArgs: [folio], limit: 1);
+      if (mappedLocalId == null && collision.isNotEmpty) {
+        folio = '$rawFolio-${remoteId.substring(0, remoteId.length < 6 ? remoteId.length : 6)}';
+      }
+      final values = <String, Object?>{
+        'folio': folio,
+        'supplier_id': supplierId,
+        'subtotal': (data['subtotal'] as num?)?.toDouble() ?? 0,
+        'discount': (data['discount'] as num?)?.toDouble() ?? 0,
+        'total': (data['total'] as num?)?.toDouble() ?? 0,
+        'paid': (data['paid'] as num?)?.toDouble() ?? 0,
+        'payment_status': data['payment_status'] ?? 'PENDIENTE',
+        'status': data['status'] ?? 'ORDERED',
+        'payment_method': data['payment_method'] ?? 'EFECTIVO',
+        'notes': data['notes'] ?? '',
+        'received_at': data['received_at'] ?? DateTime.now().toUtc().toIso8601String(),
+        'created_at': data['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+      };
+      int purchaseId;
+      if (mappedLocalId == null) {
+        purchaseId = await tx.insert('purchases', values);
+        await tx.insert('lectura_entity_map', {
+          'entity': 'purchase', 'local_id': purchaseId, 'remote_id': remoteId, 'last_sequence': sequence,
+        });
+      } else {
+        purchaseId = mappedLocalId;
+        await tx.update('purchases', values, where: 'id=?', whereArgs: [purchaseId]);
+        await tx.update('lectura_entity_map', {'last_sequence': sequence},
+          where: 'entity=? AND local_id=?', whereArgs: ['purchase', purchaseId]);
+      }
+      await tx.delete('purchase_returns', where: 'purchase_id=?', whereArgs: [purchaseId]);
+      await tx.delete('purchase_payments', where: 'purchase_id=?', whereArgs: [purchaseId]);
+      await tx.delete('purchase_items', where: 'purchase_id=?', whereArgs: [purchaseId]);
+      final localPurchaseItemIds = <int>[];
+      for (final item in preparedItems) {
+        final id = await tx.insert('purchase_items', {
+          'purchase_id': purchaseId,
+          'item_id': item['item_id'],
+          'description': item['description'] ?? item['item_name'] ?? '',
+          'quantity': item['quantity'] ?? 0,
+          'received_quantity': item['received_quantity'] ?? item['quantity'] ?? 0,
+          'unit_cost': item['unit_cost'] ?? 0,
+          'line_total': item['line_total'] ?? 0,
+          'returned_quantity': item['returned_quantity'] ?? 0,
+        });
+        localPurchaseItemIds.add(id);
+      }
+      final rawPayments = data['payments'];
+      if (rawPayments is List) {
+        for (final raw in rawPayments) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          await tx.insert('purchase_payments', {'purchase_id': purchaseId, ...value});
+        }
+      }
+      final rawReturns = data['returns'];
+      if (rawReturns is List) {
+        for (final raw in rawReturns) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          final rawReturnItems = value.remove('items');
+          final returnId = await tx.insert('purchase_returns', {'purchase_id': purchaseId, ...value});
+          if (rawReturnItems is List) {
+            for (final rawItem in rawReturnItems) {
+              if (rawItem is! Map) continue;
+              final returnItem = Map<String, Object?>.from(rawItem.map((k,v)=>MapEntry(k.toString(),v)));
+              final index = (returnItem['purchase_item_index'] as num?)?.toInt() ?? -1;
+              if (index < 0 || index >= localPurchaseItemIds.length) continue;
+              await tx.insert('purchase_return_items', {
+                'return_id': returnId,
+                'purchase_item_id': localPurchaseItemIds[index],
+                'item_id': preparedItems[index]['item_id'],
+                'quantity': returnItem['quantity'] ?? 0,
+                'unit_cost': returnItem['unit_cost'] ?? 0,
+                'line_total': returnItem['line_total'] ?? 0,
+              });
+            }
+          }
+        }
+      }
+      final rawCash = data['cash_movements'];
+      if (rawCash is List) {
+        for (final raw in rawCash) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          final duplicate = await tx.query(
+            'cash_movements',
+            columns: ['id'],
+            where: 'movement_type=? AND amount=? AND concept=? AND created_at=?',
+            whereArgs: [
+              value['movement_type'], value['amount'], value['concept'], value['created_at'],
+            ],
+            limit: 1,
+          );
+          if (duplicate.isEmpty) await tx.insert('cash_movements', value);
+        }
+      }
+    });
+  }
+
+  Future<void> _saveInbox(
+    Database db,
+    Map<String, Object?> change,
+    String reason,
+  ) async {
+    await db.insert('lectura_inbox', {
+      'sequence': (change['sequence'] as num).toInt(),
+      'entity_type': change['entity_type']?.toString() ?? 'unknown',
+      'entity_id': change['entity_id']?.toString() ?? '',
+      'operation_id': change['operation_id']?.toString() ?? '',
+      'action': change['action']?.toString() ?? 'upsert',
+      'payload_json': jsonEncode(change['payload'] ?? <String, Object?>{}),
+      'conflict': change['conflict'] == true ? 1 : 0,
+      'reason': reason,
+      'created_at': change['created_at']?.toString() ?? DateTime.now().toUtc().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> _ensureScope(Database db, String scope) async {
+    final rows = await db.query(
+      'lectura_sync_state',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['organization_scope'],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      await db.insert('lectura_sync_state', {
+        'key': 'organization_scope',
+        'value': scope,
+      });
+      return;
+    }
+    if (rows.first['value'] != scope) {
+      final localScope = rows.first['value']?.toString() ?? '';
+      await _recordDiagnostic(
+        db,
+        stage: 'validate_organization_scope',
+        status: 'error',
+        details: {
+          'local_organization_scope': localScope,
+          'license_organization_id': scope,
+          'matches': false,
+        },
+        error: StateError('ORGANIZATION_SCOPE_MISMATCH'),
+      );
+      throw StateError(
+        'La base local ya está vinculada a otra empresa. No se mezclarán datos entre licencias.',
+      );
+    }
+  }
+
+  Future<int> _readCursor(Database db) async {
+    final rows = await db.query(
+      'lectura_sync_state',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['server_cursor'],
+      limit: 1,
+    );
+    return rows.isEmpty ? 0 : int.tryParse(rows.first['value'].toString()) ?? 0;
+  }
+
+  Future<void> _writeCursor(Database db, int cursor) async {
+    await db.insert(
+      'lectura_sync_state',
+      {'key': 'server_cursor', 'value': cursor.toString()},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> _writeSyncError(Database db, String error) async {
+    await db.insert(
+      'lectura_sync_state',
+      {'key': 'last_error', 'value': error},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<Map<String, int>> _counts(Database db) async {
+    final unresolved = Sqflite.firstIntValue(await db.rawQuery(
+      'SELECT COUNT(*) FROM lectura_inbox WHERE resolved_at IS NULL',
+    )) ?? 0;
+    final unsupported = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT COUNT(*) FROM sync_outbox WHERE sync_state='LOCAL_ONLY' "
+      "AND entity NOT IN ('client','inventory_item','supplier','service_order','payment','order_part',"
+      "'sale','purchase','cash_movement','cash_cut','inventory_movement','evidence')",
+    )) ?? 0;
+    return {'unresolved': unresolved, 'unsupported': unsupported};
+  }
+}
+).hasMatch(operationId)) {
+            throw StateError('INVALID_EVIDENCE_OPERATION_ID');
+          }
+          final orderRemoteId = data['order_remote_id']?.toString() ?? '';
+          if (orderRemoteId.isEmpty) throw StateError('EVIDENCE_ORDER_NOT_FOUND');
+          final orderMaps = await db.query(
+            'lectura_entity_map',
+            columns: ['local_id'],
+            where: 'entity=? AND remote_id=?',
+            whereArgs: ['service_order', orderRemoteId],
+            limit: 1,
+          );
+          if (orderMaps.isEmpty) throw StateError('EVIDENCE_ORDER_NOT_FOUND');
+          final orderId = (orderMaps.first['local_id'] as num).toInt();
+          final caption = data['caption']?.toString() ?? '';
+          final kind = data['kind']?.toString() ?? 'photo';
+          final createdAt = data['created_at']?.toString() ??
+              DateTime.now().toUtc().toIso8601String();
+          var filePath = '';
+          if (data['has_file'] == true) {
+            if (data['attachment_id']?.toString() != operationId) {
+              throw StateError('EVIDENCE_ATTACHMENT_ID_MISMATCH');
+            }
+            final sizeValue = data['file_size'];
+            final expectedSize = sizeValue is num ? sizeValue.toInt() : 0;
+            final expectedSha = data['sha256']?.toString() ?? '';
+            if (expectedSize < 1 ||
+                expectedSize > 20 * 1024 * 1024 ||
+                !RegExp(r'^[a-f0-9]{64}
+        case 'sale':
+          await _applyRemoteSale(db, change, data, remoteId, sequence, localId);
+          break;
+
+        case 'purchase':
+          await _applyRemotePurchase(db, change, data, remoteId, sequence, localId);
+          break;
+      }
+      return 'applied';
+    } catch (error) {
+      await _saveInbox(db, change, error.toString());
+      return 'unresolved';
+    }
+  }
+
+  Future<int?> _resolveRemoteClient(
+    DatabaseExecutor tx,
+    Map<String, Object?>? client,
+    String remoteId,
+    int sequence,
+  ) async {
+    if (remoteId.isNotEmpty) {
+      final maps = await tx.query('lectura_entity_map',
+        columns: ['local_id'],
+        where: 'entity=? AND remote_id=?',
+        whereArgs: ['client', remoteId],
+        limit: 1);
+      if (maps.isNotEmpty) return (maps.first['local_id'] as num).toInt();
+    }
+    if (client == null) return null;
+    final name = client['name']?.toString().trim() ?? '';
+    if (name.isEmpty) throw StateError('INVALID_AGGREGATE_CLIENT');
+    final phone = client['phone']?.toString() ?? '';
+    final matches = await tx.query('clients',
+      columns: ['id'],
+      where: "name=? AND COALESCE(phone,'')=?",
+      whereArgs: [name, phone],
+      limit: 1);
+    int id;
+    if (matches.isNotEmpty) {
+      id = (matches.first['id'] as num).toInt();
+    } else {
+      id = await tx.insert('clients', {
+        'name': name,
+        'phone': phone,
+        'whatsapp': client['whatsapp'] ?? '',
+        'email': client['email'] ?? '',
+        'address': client['address'] ?? '',
+        'notes': client['notes'] ?? '',
+        'created_at': client['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+        'updated_at': client['updated_at'] ?? DateTime.now().toUtc().toIso8601String(),
+        'is_demo': 0,
+      });
+    }
+    if (remoteId.isNotEmpty) {
+      await tx.insert('lectura_entity_map', {
+        'entity': 'client',
+        'local_id': id,
+        'remote_id': remoteId,
+        'last_sequence': sequence,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    return id;
+  }
+
+  Future<int> _resolveRemoteInventoryItem(
+    DatabaseExecutor tx,
+    String sku,
+    String name,
+    int sequence,
+  ) async {
+    final rows = sku.isNotEmpty
+        ? await tx.query('inventory_items', where: 'sku=?', whereArgs: [sku], limit: 1)
+        : await tx.query('inventory_items', where: 'name=?', whereArgs: [name], limit: 1);
+    if (rows.isEmpty) throw StateError('AGGREGATE_INVENTORY_ITEM_MISSING: $sku $name');
+    return (rows.first['id'] as num).toInt();
+  }
+
+  Future<void> _applyRemoteSale(
+    Database db,
+    Map<String, Object?> change,
+    Map<String, Object?> data,
+    String remoteId,
+    int sequence,
+    int? mappedLocalId,
+  ) async {
+    await db.transaction((tx) async {
+      final client = data['client'] is Map
+          ? Map<String, Object?>.from((data['client'] as Map).map((k,v)=>MapEntry(k.toString(),v)))
+          : null;
+      final clientId = await _resolveRemoteClient(
+        tx, client, data['client_remote_id']?.toString() ?? '', sequence,
+      );
+      final rawItems = data['items'];
+      if (rawItems is! List) throw StateError('SALE_ITEMS_MISSING');
+      final preparedItems = <Map<String, Object?>>[];
+      for (final raw in rawItems) {
+        if (raw is! Map) continue;
+        final item = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+        final sku = item['sku']?.toString() ?? '';
+        final itemName = item['item_name']?.toString() ?? item['description']?.toString() ?? '';
+        final itemId = sku.isEmpty && itemName.isEmpty
+            ? null
+            : await _resolveRemoteInventoryItem(tx, sku, itemName, sequence);
+        preparedItems.add({...item, 'item_id': itemId});
+      }
+      final rawFolio = data['folio']?.toString().trim() ?? '';
+      if (rawFolio.isEmpty) throw StateError('SALE_FOLIO_MISSING');
+      var folio = rawFolio;
+      final collision = await tx.query('sales',
+        columns: ['id'],
+        where: 'folio=?',
+        whereArgs: [folio],
+        limit: 1);
+      if (mappedLocalId == null && collision.isNotEmpty) {
+        folio = '$rawFolio-${remoteId.substring(0, remoteId.length < 6 ? remoteId.length : 6)}';
+      }
+      final values = <String, Object?>{
+        'folio': folio,
+        'client_id': clientId,
+        'subtotal': (data['subtotal'] as num?)?.toDouble() ?? 0,
+        'discount': (data['discount'] as num?)?.toDouble() ?? 0,
+        'total': (data['total'] as num?)?.toDouble() ?? 0,
+        'payment_method': data['payment_method'] ?? data['method'] ?? 'EFECTIVO',
+        'amount_paid': (data['amount_paid'] as num?)?.toDouble() ?? (data['total'] as num?)?.toDouble() ?? 0,
+        'status': data['status'] ?? 'COMPLETED',
+        'refunded_total': (data['refunded_total'] as num?)?.toDouble() ?? 0,
+        'notes': data['notes'] ?? '',
+        'created_at': data['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+      };
+      int saleId;
+      if (mappedLocalId == null) {
+        saleId = await tx.insert('sales', values);
+        await tx.insert('lectura_entity_map', {
+          'entity': 'sale', 'local_id': saleId, 'remote_id': remoteId, 'last_sequence': sequence,
+        });
+      } else {
+        saleId = mappedLocalId;
+        await tx.update('sales', values, where: 'id=?', whereArgs: [saleId]);
+        await tx.update('lectura_entity_map', {'last_sequence': sequence},
+          where: 'entity=? AND local_id=?', whereArgs: ['sale', saleId]);
+      }
+      await tx.delete('sale_returns', where: 'sale_id=?', whereArgs: [saleId]);
+      await tx.delete('sale_payments', where: 'sale_id=?', whereArgs: [saleId]);
+      await tx.delete('sale_items', where: 'sale_id=?', whereArgs: [saleId]);
+      await tx.delete('cash_movements', where: 'related_sale_id=?', whereArgs: [saleId]);
+      final localSaleItemIds = <int>[];
+      for (final item in preparedItems) {
+        final id = await tx.insert('sale_items', {
+          'sale_id': saleId,
+          'item_id': item['item_id'],
+          'description': item['description'] ?? item['item_name'] ?? '',
+          'quantity': item['quantity'] ?? 0,
+          'unit_price': item['unit_price'] ?? 0,
+          'line_total': item['line_total'] ?? 0,
+          'returned_quantity': item['returned_quantity'] ?? 0,
+        });
+        localSaleItemIds.add(id);
+      }
+      final rawPayments = data['payments'];
+      if (rawPayments is List) {
+        for (final raw in rawPayments) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          await tx.insert('sale_payments', {'sale_id': saleId, ...value});
+        }
+      }
+      final rawReturns = data['returns'];
+      if (rawReturns is List) {
+        for (final raw in rawReturns) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          final rawReturnItems = value.remove('items');
+          final returnId = await tx.insert('sale_returns', {'sale_id': saleId, ...value});
+          if (rawReturnItems is List) {
+            for (final rawItem in rawReturnItems) {
+              if (rawItem is! Map) continue;
+              final returnItem = Map<String, Object?>.from(rawItem.map((k,v)=>MapEntry(k.toString(),v)));
+              final index = (returnItem['sale_item_index'] as num?)?.toInt() ?? -1;
+              if (index < 0 || index >= localSaleItemIds.length) continue;
+              await tx.insert('sale_return_items', {
+                'return_id': returnId,
+                'sale_item_id': localSaleItemIds[index],
+                'quantity': returnItem['quantity'] ?? 0,
+                'amount': returnItem['amount'] ?? 0,
+              });
+            }
+          }
+        }
+      }
+      final rawCash = data['cash_movements'];
+      if (rawCash is List) {
+        for (final raw in rawCash) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          await tx.insert('cash_movements', {
+            ...value,
+            'related_sale_id': saleId,
+            'related_order_id': null,
+          });
+        }
+      }
+    });
+  }
+
+  Future<void> _applyRemotePurchase(
+    Database db,
+    Map<String, Object?> change,
+    Map<String, Object?> data,
+    String remoteId,
+    int sequence,
+    int? mappedLocalId,
+  ) async {
+    await db.transaction((tx) async {
+      final supplierRaw = data['supplier'];
+      int supplierId;
+      final supplierRemoteId = data['supplier_remote_id']?.toString() ?? '';
+      if (supplierRemoteId.isNotEmpty) {
+        final maps = await tx.query('lectura_entity_map', columns: ['local_id'],
+          where: 'entity=? AND remote_id=?',
+          whereArgs: ['supplier', supplierRemoteId], limit: 1);
+        if (maps.isNotEmpty) {
+          supplierId = (maps.first['local_id'] as num).toInt();
+        } else if (supplierRaw is Map) {
+          final supplier = Map<String, Object?>.from(supplierRaw.map((k,v)=>MapEntry(k.toString(),v)));
+          supplierId = await tx.insert('suppliers', {
+            'name': supplier['name'] ?? '',
+            'phone': supplier['phone'] ?? '',
+            'whatsapp': supplier['whatsapp'] ?? '',
+            'email': supplier['email'] ?? '',
+            'tax_id': supplier['tax_id'] ?? '',
+            'address': supplier['address'] ?? '',
+            'notes': supplier['notes'] ?? '',
+            'created_at': supplier['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+            'updated_at': supplier['updated_at'] ?? DateTime.now().toUtc().toIso8601String(),
+          });
+          await tx.insert('lectura_entity_map', {
+            'entity': 'supplier', 'local_id': supplierId,
+            'remote_id': supplierRemoteId, 'last_sequence': sequence,
+          });
+        } else {
+          throw StateError('PURCHASE_SUPPLIER_MISSING');
+        }
+      } else if (supplierRaw is Map) {
+        final supplier = Map<String, Object?>.from(supplierRaw.map((k,v)=>MapEntry(k.toString(),v)));
+        final matches = await tx.query('suppliers', columns: ['id'],
+          where: 'name=? AND COALESCE(phone,\'\')=?',
+          whereArgs: [supplier['name'] ?? '', supplier['phone'] ?? ''], limit: 1);
+        if (matches.isNotEmpty) {
+          supplierId = (matches.first['id'] as num).toInt();
+        } else {
+          supplierId = await tx.insert('suppliers', {
+            'name': supplier['name'] ?? '',
+            'phone': supplier['phone'] ?? '',
+            'whatsapp': supplier['whatsapp'] ?? '',
+            'email': supplier['email'] ?? '',
+            'tax_id': supplier['tax_id'] ?? '',
+            'address': supplier['address'] ?? '',
+            'notes': supplier['notes'] ?? '',
+            'created_at': supplier['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+            'updated_at': supplier['updated_at'] ?? DateTime.now().toUtc().toIso8601String(),
+          });
+        }
+      } else {
+        throw StateError('PURCHASE_SUPPLIER_MISSING');
+      }
+      final rawItems = data['items'];
+      if (rawItems is! List) throw StateError('PURCHASE_ITEMS_MISSING');
+      final preparedItems = <Map<String, Object?>>[];
+      for (final raw in rawItems) {
+        if (raw is! Map) continue;
+        final item = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+        final sku = item['sku']?.toString() ?? '';
+        final itemName = item['item_name']?.toString() ?? item['description']?.toString() ?? '';
+        final itemId = await _resolveRemoteInventoryItem(tx, sku, itemName, sequence);
+        preparedItems.add({...item, 'item_id': itemId});
+      }
+      final rawFolio = data['folio']?.toString().trim() ?? '';
+      if (rawFolio.isEmpty) throw StateError('PURCHASE_FOLIO_MISSING');
+      var folio = rawFolio;
+      final collision = await tx.query('purchases', columns: ['id'],
+        where: 'folio=?', whereArgs: [folio], limit: 1);
+      if (mappedLocalId == null && collision.isNotEmpty) {
+        folio = '$rawFolio-${remoteId.substring(0, remoteId.length < 6 ? remoteId.length : 6)}';
+      }
+      final values = <String, Object?>{
+        'folio': folio,
+        'supplier_id': supplierId,
+        'subtotal': (data['subtotal'] as num?)?.toDouble() ?? 0,
+        'discount': (data['discount'] as num?)?.toDouble() ?? 0,
+        'total': (data['total'] as num?)?.toDouble() ?? 0,
+        'paid': (data['paid'] as num?)?.toDouble() ?? 0,
+        'payment_status': data['payment_status'] ?? 'PENDIENTE',
+        'status': data['status'] ?? 'ORDERED',
+        'payment_method': data['payment_method'] ?? 'EFECTIVO',
+        'notes': data['notes'] ?? '',
+        'received_at': data['received_at'] ?? DateTime.now().toUtc().toIso8601String(),
+        'created_at': data['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+      };
+      int purchaseId;
+      if (mappedLocalId == null) {
+        purchaseId = await tx.insert('purchases', values);
+        await tx.insert('lectura_entity_map', {
+          'entity': 'purchase', 'local_id': purchaseId, 'remote_id': remoteId, 'last_sequence': sequence,
+        });
+      } else {
+        purchaseId = mappedLocalId;
+        await tx.update('purchases', values, where: 'id=?', whereArgs: [purchaseId]);
+        await tx.update('lectura_entity_map', {'last_sequence': sequence},
+          where: 'entity=? AND local_id=?', whereArgs: ['purchase', purchaseId]);
+      }
+      await tx.delete('purchase_returns', where: 'purchase_id=?', whereArgs: [purchaseId]);
+      await tx.delete('purchase_payments', where: 'purchase_id=?', whereArgs: [purchaseId]);
+      await tx.delete('purchase_items', where: 'purchase_id=?', whereArgs: [purchaseId]);
+      final localPurchaseItemIds = <int>[];
+      for (final item in preparedItems) {
+        final id = await tx.insert('purchase_items', {
+          'purchase_id': purchaseId,
+          'item_id': item['item_id'],
+          'description': item['description'] ?? item['item_name'] ?? '',
+          'quantity': item['quantity'] ?? 0,
+          'received_quantity': item['received_quantity'] ?? item['quantity'] ?? 0,
+          'unit_cost': item['unit_cost'] ?? 0,
+          'line_total': item['line_total'] ?? 0,
+          'returned_quantity': item['returned_quantity'] ?? 0,
+        });
+        localPurchaseItemIds.add(id);
+      }
+      final rawPayments = data['payments'];
+      if (rawPayments is List) {
+        for (final raw in rawPayments) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          await tx.insert('purchase_payments', {'purchase_id': purchaseId, ...value});
+        }
+      }
+      final rawReturns = data['returns'];
+      if (rawReturns is List) {
+        for (final raw in rawReturns) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          final rawReturnItems = value.remove('items');
+          final returnId = await tx.insert('purchase_returns', {'purchase_id': purchaseId, ...value});
+          if (rawReturnItems is List) {
+            for (final rawItem in rawReturnItems) {
+              if (rawItem is! Map) continue;
+              final returnItem = Map<String, Object?>.from(rawItem.map((k,v)=>MapEntry(k.toString(),v)));
+              final index = (returnItem['purchase_item_index'] as num?)?.toInt() ?? -1;
+              if (index < 0 || index >= localPurchaseItemIds.length) continue;
+              await tx.insert('purchase_return_items', {
+                'return_id': returnId,
+                'purchase_item_id': localPurchaseItemIds[index],
+                'item_id': preparedItems[index]['item_id'],
+                'quantity': returnItem['quantity'] ?? 0,
+                'unit_cost': returnItem['unit_cost'] ?? 0,
+                'line_total': returnItem['line_total'] ?? 0,
+              });
+            }
+          }
+        }
+      }
+      final rawCash = data['cash_movements'];
+      if (rawCash is List) {
+        for (final raw in rawCash) {
+          if (raw is! Map) continue;
+          final value = Map<String, Object?>.from(raw.map((k,v)=>MapEntry(k.toString(),v)));
+          final duplicate = await tx.query(
+            'cash_movements',
+            columns: ['id'],
+            where: 'movement_type=? AND amount=? AND concept=? AND created_at=?',
+            whereArgs: [
+              value['movement_type'], value['amount'], value['concept'], value['created_at'],
+            ],
+            limit: 1,
+          );
+          if (duplicate.isEmpty) await tx.insert('cash_movements', value);
+        }
+      }
+    });
+  }
+
+  Future<void> _saveInbox(
+    Database db,
+    Map<String, Object?> change,
+    String reason,
+  ) async {
+    await db.insert('lectura_inbox', {
+      'sequence': (change['sequence'] as num).toInt(),
+      'entity_type': change['entity_type']?.toString() ?? 'unknown',
+      'entity_id': change['entity_id']?.toString() ?? '',
+      'operation_id': change['operation_id']?.toString() ?? '',
+      'action': change['action']?.toString() ?? 'upsert',
+      'payload_json': jsonEncode(change['payload'] ?? <String, Object?>{}),
+      'conflict': change['conflict'] == true ? 1 : 0,
+      'reason': reason,
+      'created_at': change['created_at']?.toString() ?? DateTime.now().toUtc().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> _ensureScope(Database db, String scope) async {
+    final rows = await db.query(
+      'lectura_sync_state',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['organization_scope'],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      await db.insert('lectura_sync_state', {
+        'key': 'organization_scope',
+        'value': scope,
+      });
+      return;
+    }
+    if (rows.first['value'] != scope) {
+      final localScope = rows.first['value']?.toString() ?? '';
+      await _recordDiagnostic(
+        db,
+        stage: 'validate_organization_scope',
+        status: 'error',
+        details: {
+          'local_organization_scope': localScope,
+          'license_organization_id': scope,
+          'matches': false,
+        },
+        error: StateError('ORGANIZATION_SCOPE_MISMATCH'),
+      );
+      throw StateError(
+        'La base local ya está vinculada a otra empresa. No se mezclarán datos entre licencias.',
+      );
+    }
+  }
+
+  Future<int> _readCursor(Database db) async {
+    final rows = await db.query(
+      'lectura_sync_state',
+      columns: ['value'],
+      where: 'key=?',
+      whereArgs: ['server_cursor'],
+      limit: 1,
+    );
+    return rows.isEmpty ? 0 : int.tryParse(rows.first['value'].toString()) ?? 0;
+  }
+
+  Future<void> _writeCursor(Database db, int cursor) async {
+    await db.insert(
+      'lectura_sync_state',
+      {'key': 'server_cursor', 'value': cursor.toString()},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> _writeSyncError(Database db, String error) async {
+    await db.insert(
+      'lectura_sync_state',
+      {'key': 'last_error', 'value': error},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<Map<String, int>> _counts(Database db) async {
+    final unresolved = Sqflite.firstIntValue(await db.rawQuery(
+      'SELECT COUNT(*) FROM lectura_inbox WHERE resolved_at IS NULL',
+    )) ?? 0;
+    final unsupported = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT COUNT(*) FROM sync_outbox WHERE sync_state='LOCAL_ONLY' "
+      "AND entity NOT IN ('client','inventory_item','supplier','service_order','payment','order_part',"
+      "'sale','purchase','cash_movement','cash_cut','inventory_movement','evidence')",
+    )) ?? 0;
+    return {'unresolved': unresolved, 'unsupported': unsupported};
+  }
+}
+).hasMatch(expectedSha)) {
+              throw StateError('INVALID_EVIDENCE_ATTACHMENT_METADATA');
+            }
+            final bytes = await client.downloadAttachment(
+              operationId: operationId,
+              expectedSize: expectedSize,
+              expectedSha256: expectedSha,
+            );
+            final actualSha = sha256.convert(bytes).toString();
+            if (actualSha != expectedSha) {
+              throw StateError('EVIDENCE_ATTACHMENT_HASH_MISMATCH');
+            }
+
+            final mimeType = data['mime_type']?.toString() ?? '';
+            final extension = switch (mimeType) {
+              'image/jpeg' => '.jpg',
+              'image/png' => '.png',
+              'image/webp' => '.webp',
+              'application/pdf' => '.pdf',
+              _ => '.bin',
+            };
+            final documents = await getApplicationDocumentsDirectory();
+            final evidenceDirectory = Directory(p.join(documents.path, 'evidence'));
+            await evidenceDirectory.create(recursive: true);
+            final target = File(p.join(evidenceDirectory.path, 'lectura_$operationId$extension'));
+            final temporary = File('${target.path}.download');
+            await temporary.writeAsBytes(bytes, flush: true);
+            if (await target.exists()) {
+              final existingDigest = sha256.convert(await target.readAsBytes()).toString();
+              if (existingDigest == expectedSha) {
+                await temporary.delete();
+              } else {
+                await target.delete();
+                await temporary.rename(target.path);
+              }
+            } else {
+              await temporary.rename(target.path);
+            }
+            filePath = target.path;
+          }
+
           await db.transaction((tx) async {
-            final orderRemoteId = data['order_remote_id']?.toString() ?? '';
-            final maps = await tx.query('lectura_entity_map',
+            final remoteEvidenceMaps = await tx.query(
+              'lectura_entity_map',
               columns: ['local_id'],
               where: 'entity=? AND remote_id=?',
-              whereArgs: ['service_order', orderRemoteId],
-              limit: 1);
-            if (maps.isEmpty) throw StateError('EVIDENCE_ORDER_NOT_FOUND');
-            final orderId = (maps.first['local_id'] as num).toInt();
-            final id = await tx.insert('evidences', {
+              whereArgs: ['evidence', remoteId],
+              limit: 1,
+            );
+            int? evidenceId = remoteEvidenceMaps.isEmpty
+                ? null
+                : (remoteEvidenceMaps.first['local_id'] as num).toInt();
+
+            if (evidenceId == null) {
+              final placeholders = await tx.query(
+                'evidences',
+                columns: ['id'],
+                where: 'order_id=? AND created_at=? AND (caption=? OR caption LIKE ?)',
+                whereArgs: [
+                  orderId,
+                  createdAt,
+                  caption,
+                  '$caption · Archivo pendiente de transferir:%',
+                ],
+                orderBy: 'id ASC',
+                limit: 1,
+              );
+              if (placeholders.isNotEmpty) {
+                evidenceId = (placeholders.first['id'] as num).toInt();
+              }
+            }
+
+            final values = <String, Object?>{
               'order_id': orderId,
-              'file_path': '',
-              'caption': data['caption'] ?? '',
-              'kind': data['kind'] ?? 'photo',
-              'created_at': data['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
-            });
-            await tx.insert('lectura_entity_map', {
-              'entity': entity,
-              'local_id': id,
-              'remote_id': remoteId,
-              'last_sequence': sequence,
-            });
+              'file_path': filePath,
+              'caption': caption,
+              'kind': kind,
+              'created_at': createdAt,
+            };
+            if (evidenceId == null) {
+              evidenceId = await tx.insert('evidences', values);
+            } else {
+              await tx.update(
+                'evidences',
+                values,
+                where: 'id=?',
+                whereArgs: [evidenceId],
+              );
+            }
+            await tx.insert(
+              'lectura_entity_map',
+              {
+                'entity': 'evidence',
+                'local_id': evidenceId,
+                'remote_id': remoteId,
+                'last_sequence': sequence,
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+            await tx.insert(
+              'lectura_inbox',
+              {
+                'sequence': sequence,
+                'entity_type': entityType,
+                'entity_id': remoteId,
+                'operation_id': operationId,
+                'action': action,
+                'payload_json': jsonEncode(data),
+                'conflict': 0,
+                'reason': 'APPLIED',
+                'created_at': change['created_at']?.toString() ?? createdAt,
+                'resolved_at': DateTime.now().toUtc().toIso8601String(),
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
           });
           break;
 
