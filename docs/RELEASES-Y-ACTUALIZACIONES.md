@@ -72,3 +72,12 @@ La publicación automatizada no sustituye la última comprobación física entre
 - El botón **Exportar** abre el selector de documentos de Android para guardar la fotografía en la ubicación elegida.
 - Compartir directamente por WhatsApp queda reservado para una siguiente actualización.
 - Cambiar a otra aplicación, abrir la cámara o utilizar el selector de archivos no revoca la sesión. La autenticación continúa aplicando el límite de inactividad de 30 minutos y la vigencia absoluta de 12 horas; cerrar sesión manualmente sigue revocándola.
+
+
+## Corrección de evidencias remotas (.0040, publicación correctiva)
+
+- La sincronización vuelve a intentar adjuntos pendientes al terminar de aplicar el lote de cambios, cuando ya existen los expedientes y sus relaciones locales.
+- La fotografía provisional se vincula por expediente y nombre de archivo cuando el formato de fecha del snapshot no coincide exactamente con el evento binario.
+- El botón de actualización del expediente solicita una sincronización real a Lectura; ya no se limita a volver a consultar SQLite local.
+- Mientras el archivo no esté disponible se identifica como pendiente de sincronizar, y tocar la miniatura intenta recuperar el adjunto.
+- Se conserva la verificación de tamaño y SHA-256 antes de guardar el archivo.

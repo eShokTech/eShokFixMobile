@@ -390,9 +390,38 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   late Future<Map<String, Object?>?> _data;
   bool _evidenceInProgress = false;
   bool _exportingEvidence = false;
+  bool _refreshingExpediente = false;
   @override
   void initState() { super.initState(); _refresh(); }
   void _refresh() => _data = widget.store.order(widget.orderId);
+
+  Future<void> _refreshFromServer() async {
+    if (_refreshingExpediente) return;
+    setState(() => _refreshingExpediente = true);
+    LecturaSyncResult? result;
+    Object? syncError;
+    try {
+      result = await LecturaSyncService.shared.syncNow(widget.store);
+    } catch (error) {
+      syncError = error;
+    }
+    if (!mounted) return;
+    setState(() {
+      _refresh();
+      _refreshingExpediente = false;
+    });
+    final message = syncError != null
+        ? (syncError.toString().contains('Lectura ya está sincronizando')
+            ? 'La sincronización ya está en curso. Se actualizó la vista local.'
+            : 'No se pudo completar la sincronización. Los datos locales se conservaron.')
+        : (result!.failed > 0 || result.unresolved > 0
+            ? 'La orden se actualizó, pero quedan datos pendientes de sincronizar.'
+            : 'Expediente sincronizado y actualizado.');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   bool _can(String permission) => AuthService.can(widget.store.authenticatedUser?.role ?? '', permission);
   Future<void> _cancelOrder() async {
     final reason = TextEditingController();
@@ -843,7 +872,23 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: eShokCanvas,
-    appBar: AppBar(title: const Text('Expediente'), actions: [IconButton(onPressed: () => setState(_refresh), icon: const Icon(Icons.refresh)), const SizedBox(width: 4)]),
+    appBar: AppBar(
+      title: const Text('Expediente'),
+      actions: [
+        IconButton(
+          tooltip: 'Sincronizar expediente',
+          onPressed: _refreshingExpediente ? null : _refreshFromServer,
+          icon: _refreshingExpediente
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.sync),
+        ),
+        const SizedBox(width: 4),
+      ],
+    ),
     body: FutureBuilder<Map<String, Object?>?>(future: _data, builder: (context, snap) {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final o = snap.data;
@@ -1031,6 +1076,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             return Column(
               children: rows.map((e) {
                 final filePath = _str(e['file_path']);
+                final evidenceFileAvailable =
+                    filePath.isNotEmpty && File(filePath).existsSync();
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: GlassCard(
@@ -1039,13 +1086,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         Row(
                           children: [
                             Tooltip(
-                              message: 'Toca para ver la imagen en grande',
+                              message: evidenceFileAvailable
+                                  ? 'Toca para ver la imagen en grande'
+                                  : 'Toca para reintentar la sincronización',
                               child: Material(
                                 color: const Color(0xFFF0ECF6),
                                 borderRadius: BorderRadius.circular(10),
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(10),
-                                  onTap: () => _previewEvidence(e),
+                                  onTap: evidenceFileAvailable
+                                      ? () => _previewEvidence(e)
+                                      : _refreshFromServer,
                                   child: SizedBox(
                                     width: 82,
                                     height: 82,
@@ -1054,17 +1105,29 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                       child: Stack(
                                         fit: StackFit.expand,
                                         children: [
-                                          Image.file(
-                                            File(filePath),
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, _, _) => const ColoredBox(
+                                          if (evidenceFileAvailable)
+                                            Image.file(
+                                              File(filePath),
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) => const ColoredBox(
+                                                color: Color(0xFFF0ECF6),
+                                                child: Icon(
+                                                  Icons.broken_image_outlined,
+                                                  color: eShokPurple,
+                                                ),
+                                              ),
+                                            )
+                                          else
+                                            const ColoredBox(
                                               color: Color(0xFFF0ECF6),
-                                              child: Icon(
-                                                Icons.broken_image_outlined,
-                                                color: eShokPurple,
+                                              child: Center(
+                                                child: Icon(
+                                                  Icons.cloud_sync_outlined,
+                                                  color: eShokPurple,
+                                                  size: 28,
+                                                ),
                                               ),
                                             ),
-                                          ),
                                           const Positioned(
                                             right: 4,
                                             bottom: 4,
@@ -1108,9 +1171,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                     ),
                                   ),
                                   const SizedBox(height: 4),
-                                  const Text(
-                                    'Toca la foto para ampliarla',
-                                    style: TextStyle(
+                                  Text(
+                                    evidenceFileAvailable
+                                        ? 'Toca la foto para ampliarla'
+                                        : 'Foto pendiente. Toca para reintentar.',
+                                    style: const TextStyle(
                                       fontSize: 10,
                                       color: Color(0xFF8A8095),
                                     ),
@@ -1124,7 +1189,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: OutlinedButton.icon(
-                            onPressed: _exportingEvidence
+                            onPressed: _exportingEvidence || !evidenceFileAvailable
                                 ? null
                                 : () => _exportEvidence(e),
                             icon: _exportingEvidence

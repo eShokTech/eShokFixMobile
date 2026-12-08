@@ -23,6 +23,7 @@ void main() {
   late bool returnConflict;
   late bool failPush;
   late Map<String, Object?>? remoteChange;
+  late List<Map<String, Object?>>? remoteChanges;
   late int remoteCursor;
   late Map<String, List<int>> uploadedAttachments;
 
@@ -45,6 +46,7 @@ void main() {
     returnConflict = false;
     failPush = false;
     remoteChange = null;
+    remoteChanges = null;
     remoteCursor = 2;
     uploadedAttachments = {};
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -111,9 +113,11 @@ void main() {
           'service': 'lectura-eshok',
           'changes': returnConflict
               ? <Object?>[]
-              : remoteChange != null
-                  ? [remoteChange]
-                  : [
+              : remoteChanges != null
+                  ? remoteChanges
+                  : remoteChange != null
+                      ? [remoteChange]
+                      : [
                       {
                         'sequence': 2,
                         'branch_id': 'branch-remote',
@@ -1226,6 +1230,143 @@ void main() {
     } finally {
       if (await file.exists()) await file.delete();
     }
+  });
+
+  test('recovers evidence when its event arrives before its order snapshot', () async {
+    await store.removeDemoDataForEnterprise();
+    const orderRemoteId = 'remote-order-photo-before-order';
+    const operationId = '00000000-0000-4000-8000-000000000302';
+    const evidenceRemoteId = 'remote-evidence-before-order';
+    const fileName = 'order_2_1796696229614483.jpg';
+    const caption = 'sin pantalla';
+    const fileBytes = <int>[
+      0xFF, 0xD8, 0xFF, 0xD9, 0x45, 0x53, 0x48, 0x4F, 0x4B,
+    ];
+    final digest = sha256.convert(fileBytes).toString();
+    uploadedAttachments[operationId] = fileBytes;
+    remoteCursor = 3;
+    remoteChanges = [
+      {
+        'sequence': 2,
+        'branch_id': 'branch-primary',
+        'device_id': 'device-primary',
+        'operation_id': operationId,
+        'entity_type': 'service.evidence',
+        'entity_id': evidenceRemoteId,
+        'action': 'upsert',
+        'base_sequence': 1,
+        'payload': {
+          'attachment_id': operationId,
+          'order_remote_id': orderRemoteId,
+          'caption': caption,
+          'kind': 'photo',
+          'created_at': '2026-12-07T20:17:00.000Z',
+          'file_name': fileName,
+          'mime_type': 'image/jpeg',
+          'file_size': fileBytes.length,
+          'sha256': digest,
+          'has_file': true,
+        },
+        'conflict': false,
+        'conflict_with_sequence': null,
+        'created_at': '2026-12-07T20:17:00.000Z',
+      },
+      {
+        'sequence': 3,
+        'branch_id': 'branch-primary',
+        'device_id': 'device-primary',
+        'operation_id': '00000000-0000-4000-8000-000000000303',
+        'entity_type': 'service.order',
+        'entity_id': orderRemoteId,
+        'action': 'upsert',
+        'base_sequence': 1,
+        'payload': {
+          'folio': 'OT-PHOTO-BEFORE-ORDER',
+          'client_remote_id': '',
+          'client': {
+            'name': 'Cliente con evidencia pendiente',
+            'phone': '8997776622',
+            'whatsapp': '',
+            'email': '',
+            'address': '',
+            'notes': '',
+            'created_at': '2026-12-07T20:00:00.000Z',
+            'updated_at': '2026-12-07T20:00:00.000Z',
+          },
+          'device': {
+            'brand': 'Samsung',
+            'model': 'Galaxy de prueba',
+            'color': '',
+            'imei': '',
+            'serial': '',
+            'accessories': '',
+            'condition_note': '',
+            'notes': '',
+            'created_at': '2026-12-07T20:00:00.000Z',
+          },
+          'status': 'RECIBIDO',
+          'failure_description': 'Sin pantalla',
+          'diagnosis': '',
+          'technician': 'Técnico principal',
+          'received_at': '2026-12-07T20:00:00.000Z',
+          'labor': 0,
+          'parts_total': 0,
+          'discount': 0,
+          'total': 0,
+          'paid': 0,
+          'deposit': 0,
+          'refunded_total': 0,
+          'warranty_days': 30,
+          'notes': '',
+          'authorization_status': 'PENDING',
+          'evidences': [
+            {
+              'caption': caption,
+              'kind': 'photo',
+              // Deliberately differs from the dedicated evidence event. The
+              // filename fallback must still pair the provisional row.
+              'created_at': '2026-12-07T20:16:59.000Z',
+              'file_name': fileName,
+              'has_file': true,
+            },
+          ],
+          'events': [],
+          'payments': [],
+          'refunds': [],
+          'parts': [],
+          'cash_movements': [],
+          'warranty': null,
+        },
+        'conflict': false,
+        'conflict_with_sequence': null,
+        'created_at': '2026-12-07T20:00:00.000Z',
+      },
+    ];
+
+    final result = await service().syncNow(store);
+
+    expect(result.failed, 0);
+    expect(result.pulled, 2);
+    final orders = await store.db.query(
+      'service_orders',
+      where: 'folio=?',
+      whereArgs: ['OT-PHOTO-BEFORE-ORDER'],
+    );
+    expect(orders, hasLength(1));
+    final evidence = await store.orderEvidence((orders.single['id'] as num).toInt());
+    expect(evidence, hasLength(1));
+    expect(evidence.single['caption'], caption);
+    final filePath = evidence.single['file_path']?.toString() ?? '';
+    expect(filePath, isNotEmpty);
+    final localFile = File(filePath);
+    expect(await localFile.exists(), isTrue);
+    expect(await localFile.readAsBytes(), fileBytes);
+    final pending = await store.db.query(
+      'lectura_inbox',
+      where: "entity_type=? AND reason=? AND resolved_at IS NULL",
+      whereArgs: ['service.evidence', 'ATTACHMENT_TRANSFER_FAILED'],
+    );
+    expect(pending, isEmpty);
   });
 
   test('downloads remote evidence into the order and does not duplicate it', () async {

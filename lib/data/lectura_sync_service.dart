@@ -400,6 +400,7 @@ class LecturaSyncService {
     var pulled = 0;
     var conflicts = 0;
     var failed = 0;
+    var recoveredEvidence = 0;
     var phase = 'start';
     String? expectedOrganizationId;
     try {
@@ -446,7 +447,10 @@ class LecturaSyncService {
       );
 
       await _recordDiagnostic(store.db, stage: phase, status: 'ok', details: {'gateway_host': Uri.tryParse(_gatewayUrl(license.serverUrl))?.host});
-      await _retryPendingEvidenceAttachments(store.db, client);
+      recoveredEvidence += await _retryPendingEvidenceAttachments(
+        store.db,
+        client,
+      );
       phase = 'push_outbox';
       final pending = await store.db.query(
         'sync_outbox',
@@ -564,13 +568,30 @@ class LecturaSyncService {
         }
       }
 
-      if (pulled > 0) store.notifyDataChanged();
+      // Evidence operations can arrive before their parent order in a
+      // paged pull (for example after reconnecting or rebinding a device).
+      // Retry failed attachments after the entire page batch has been applied,
+      // so the parent order mapping and provisional evidence row now exist.
+      phase = 'retry_evidence_attachments_after_pull';
+      recoveredEvidence += await _retryPendingEvidenceAttachments(
+        store.db,
+        client,
+      );
+
+      if (pulled > 0 || recoveredEvidence > 0) store.notifyDataChanged();
       final counts = await _counts(store.db);
       await _recordDiagnostic(
         store.db,
         stage: 'sync_completed',
         status: failed > 0 ? 'partial' : 'ok',
-        details: {'pushed': pushed, 'pulled': pulled, 'conflicts': conflicts, 'failed': failed, 'cursor': cursor},
+        details: {
+          'pushed': pushed,
+          'pulled': pulled,
+          'conflicts': conflicts,
+          'failed': failed,
+          'recovered_evidence_attachments': recoveredEvidence,
+          'cursor': cursor,
+        },
       );
       return LecturaSyncResult(
         pushed: pushed,
@@ -2559,21 +2580,33 @@ class LecturaSyncService {
                   ? null
                   : (remoteEvidenceMaps.first['local_id'] as num).toInt();
               if (evidenceId == null) {
+                // The service-order snapshot can create a provisional evidence
+                // row before its binary event is applied. Prefer the exact
+                // timestamp/caption pair, but fall back to the unique staged
+                // filename because SQLite timestamp formatting or a later
+                // order snapshot must not strand the photo permanently.
+                final fileName = data['file_name']?.toString() ?? '';
                 final placeholders = await tx.query(
                   'evidences',
-                  columns: ['id'],
-                  where: 'order_id=? AND created_at=? AND (caption=? OR caption LIKE ?)',
-                  whereArgs: [
-                    orderId,
-                    createdAt,
-                    caption,
-                    '$caption · Archivo pendiente de transferir:%',
-                  ],
+                  columns: ['id', 'caption', 'created_at'],
+                  where: "order_id=? AND file_path=''",
+                  whereArgs: [orderId],
                   orderBy: 'id ASC',
-                  limit: 1,
                 );
-                if (placeholders.isNotEmpty) {
-                  evidenceId = (placeholders.first['id'] as num).toInt();
+                const pendingMarker = ' · Archivo pendiente de transferir: ';
+                for (final placeholder in placeholders) {
+                  final placeholderCaption =
+                      placeholder['caption']?.toString() ?? '';
+                  final sameTimestamp =
+                      placeholder['created_at']?.toString() == createdAt;
+                  final sameCaption = placeholderCaption == caption ||
+                      placeholderCaption.startsWith('$caption$pendingMarker');
+                  final sameFileName = fileName.isNotEmpty &&
+                      placeholderCaption.endsWith('$pendingMarker$fileName');
+                  if ((sameTimestamp && sameCaption) || sameFileName) {
+                    evidenceId = (placeholder['id'] as num).toInt();
+                    break;
+                  }
                 }
               }
               final values = <String, Object?>{
@@ -2615,7 +2648,19 @@ class LecturaSyncService {
                 conflictAlgorithm: ConflictAlgorithm.replace,
               );
             });
-          } catch (error) {
+          } catch (error, stackTrace) {
+            await _recordDiagnostic(
+              db,
+              stage: 'receive_evidence_attachment',
+              status: 'error',
+              error: error,
+              stackTrace: stackTrace,
+              details: {
+                'sequence': sequence,
+                'operation_id': operationId,
+                'remote_evidence_id': remoteId,
+              },
+            );
             await _saveInbox(db, change, 'ATTACHMENT_TRANSFER_FAILED');
             return 'unresolved';
           }
@@ -2635,7 +2680,7 @@ class LecturaSyncService {
     }
   }
 
-  Future<void> _retryPendingEvidenceAttachments(
+  Future<int> _retryPendingEvidenceAttachments(
     Database db,
     LecturaSyncClient client,
   ) async {
@@ -2646,6 +2691,7 @@ class LecturaSyncService {
       orderBy: 'sequence ASC',
       limit: 100,
     );
+    var recovered = 0;
     for (final row in rows) {
       try {
         final payload = jsonDecode(row['payload_json']?.toString() ?? '{}');
@@ -2660,7 +2706,8 @@ class LecturaSyncService {
           'conflict': row['conflict'] == 1,
           'created_at': row['created_at'],
         };
-        await _applyRemoteAggregateChange(db, change, client);
+        final result = await _applyRemoteAggregateChange(db, change, client);
+        if (result == 'applied') recovered++;
       } catch (error, stackTrace) {
         await _recordDiagnostic(
           db,
@@ -2672,6 +2719,7 @@ class LecturaSyncService {
         );
       }
     }
+    return recovered;
   }
   Future<int?> _resolveRemoteClient(
     DatabaseExecutor tx,
