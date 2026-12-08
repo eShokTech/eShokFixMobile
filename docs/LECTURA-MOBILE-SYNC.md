@@ -26,7 +26,7 @@ Los movimientos financieros y de inventario no se sincronizan reemplazando saldo
 
 ## Evidencias: transferencia de archivo
 
-Las órdenes publican primero sus metadatos de evidencia. Cada evidencia con archivo tiene además una operación `service.evidence` con un UUID de operación estable, tamaño, MIME y SHA-256.
+Las órdenes publican primero sus metadatos de evidencia. Cada evidencia con archivo tiene además una operación `service.evidence` con un UUID de operación estable, tamaño, MIME y SHA-256. Las operaciones nuevas llevan un marcador explícito de transferencia binaria para que el normalizador de filas legacy no las convierta en simples actualizaciones de orden; los registros antiguos de metadatos conservan su ruta de compatibilidad.
 
 El flujo de archivo es independiente del JSON de la operación:
 
