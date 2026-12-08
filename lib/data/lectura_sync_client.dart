@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
 bool _isRevocationSignalText(String value) {
   final normalized = value.toUpperCase();
   return normalized.contains('REVOK') ||
@@ -195,6 +197,9 @@ class LecturaSyncClient {
       final result = bytes.takeBytes();
       if (result.length != expectedSize) {
         throw const LecturaSyncException('ATTACHMENT_SIZE_MISMATCH');
+      }
+      if (sha256.convert(result).toString() != expectedSha256) {
+        throw const LecturaSyncException('ATTACHMENT_HASH_MISMATCH');
       }
       return result;
     } on LecturaSyncException {
