@@ -1,6 +1,6 @@
 name: eShokFix Mobile
-run-name: eShokFix Mobile 0.0.1.0038 (${{ github.ref_name }})
-# Stable in-app update channel: publish a signed 0.0.1.0038 APK directly to GitHub Releases.
+run-name: eShokFix Mobile 0.0.1.0039 (${{ github.ref_name }})
+# Stable in-app update channel: publish a signed 0.0.1.0039 APK directly to GitHub Releases.
 
 on:
   push:
@@ -161,7 +161,7 @@ jobs:
           set -uo pipefail
           for attempt in 1 2 3 4; do
             echo "Signed release APK build attempt $attempt/4"
-            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0038" --dart-define=ESHOKFIX_VERSION="0.0.1.0038"; then
+            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0039" --dart-define=ESHOKFIX_VERSION="0.0.1.0039"; then
               exit 0
             fi
             if [ "$attempt" -lt 4 ]; then
@@ -211,8 +211,8 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
-          EXPECTED_VERSION_NAME: 0.0.1.0038
-          MINIMUM_INSTALLED_VERSION_CODE: 770
+          EXPECTED_VERSION_NAME: 0.0.1.0039
+          MINIMUM_INSTALLED_VERSION_CODE: 790
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
@@ -292,7 +292,7 @@ jobs:
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
           name: eShokFix Mobile ${{ github.run_number }}
           body: |
-            Version: 0.0.1.0038
+            Version: 0.0.1.0039
             - Comprueba la autorización de App Manager al iniciar, al volver a primer plano y cada 60 segundos mientras la app está abierta.
             - Una revocación recibida tanto por verificación de licencia como por Lectura eShok bloquea el taller y devuelve a Activación empresarial.
             - Si App Manager confirma revocación o fin real de la licencia, bloquea el acceso al taller, vuelve a Activación empresarial y solicita una nueva clave.
