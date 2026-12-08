@@ -2513,7 +2513,7 @@ class LecturaSyncService {
               final evidenceDirectory = Directory(p.join(appDataDirectory, 'evidence'));
               await evidenceDirectory.create(recursive: true);
               final target = File(
-                p.join(evidenceDirectory.path, 'lectura_${operationId}${extension}'),
+                p.join(evidenceDirectory.path, 'lectura_$operationId$extension'),
               );
               final temporary = File('${target.path}.download');
               await temporary.writeAsBytes(bytes, flush: true);
@@ -2551,7 +2551,7 @@ class LecturaSyncService {
                     orderId,
                     createdAt,
                     caption,
-                    '${caption} · Archivo pendiente de transferir:%',
+                    '$caption · Archivo pendiente de transferir:%',
                   ],
                   orderBy: 'id ASC',
                   limit: 1,
