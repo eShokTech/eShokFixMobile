@@ -1178,3 +1178,128 @@ void main() {
 
 
 }
+  test('uploads evidence binaries and reuses the same operation on retry', () async {
+    await store.removeDemoDataForEnterprise();
+    final clientId = await store.saveClient(
+      name: 'Cliente con evidencia',
+      phone: '8997776600',
+    );
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      brand: 'Samsung',
+      model: 'Galaxy A26 5G',
+      failure: 'Pantalla dañada',
+      condition: 'Equipo completo',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico principal',
+    );
+    final file = File(p.join(
+      Directory.systemTemp.path,
+      'lectura-evidence-${DateTime.now().microsecondsSinceEpoch}.jpg',
+    ));
+    final fileBytes = <int>[0xFF, 0xD8, 0xFF, 0xD9, 0x45, 0x53, 0x48, 0x4F, 0x4B];
+    await file.writeAsBytes(fileBytes, flush: true);
+    try {
+      await store.addEvidence(orderId, file.path, 'Estado al recibir');
+      final result = await service().syncNow(store);
+      expect(result.failed, 0);
+      final operations = pushedOperations
+          .map((row) => row['operation'] as Map)
+          .where((operation) => operation['entity_type'] == 'service.evidence')
+          .toList();
+      expect(operations, hasLength(1));
+      final operation = operations.single;
+      final payload = operation['payload'] as Map;
+      final operationId = operation['operation_id'] as String;
+      expect(payload['attachment_id'], operationId);
+      expect(payload['has_file'], isTrue);
+      expect(payload['file_size'], fileBytes.length);
+      expect(payload['mime_type'], 'image/jpeg');
+      expect(payload['sha256'], sha256.convert(fileBytes).toString());
+      expect(uploadedAttachments[operationId], fileBytes);
+      final outbox = await store.db.query(
+        'sync_outbox',
+        where: 'entity=? AND entity_id=?',
+        whereArgs: ['evidence', (await store.orderEvidence(orderId)).single['id']],
+      );
+      expect(outbox, hasLength(1));
+      expect(outbox.single['sync_state'], 'SYNCED');
+    } finally {
+      if (await file.exists()) await file.delete();
+    }
+  });
+
+  test('downloads remote evidence into the order and does not duplicate it', () async {
+    await store.removeDemoDataForEnterprise();
+    final clientId = await store.saveClient(
+      name: 'Cliente receptor',
+      phone: '8997776611',
+    );
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      brand: 'Motorola',
+      model: 'Moto G',
+      failure: 'No enciende',
+      condition: 'Con marcas de uso',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico de sucursal',
+    );
+    await store.db.insert('lectura_entity_map', {
+      'entity': 'service_order',
+      'local_id': orderId,
+      'remote_id': 'remote-order-for-evidence',
+      'last_sequence': 1,
+    });
+    const operationId = '00000000-0000-4000-8000-000000000301';
+    const remoteEvidenceId = 'remote-evidence-001';
+    final fileBytes = <int>[0xFF, 0xD8, 0xFF, 0xD9, 0x52, 0x45, 0x43, 0x49, 0x42, 0x4F];
+    final digest = sha256.convert(fileBytes).toString();
+    uploadedAttachments[operationId] = fileBytes;
+    remoteChange = {
+      'sequence': 2,
+      'branch_id': 'branch-primary',
+      'device_id': 'device-primary',
+      'operation_id': operationId,
+      'entity_type': 'service.evidence',
+      'entity_id': remoteEvidenceId,
+      'action': 'upsert',
+      'base_sequence': 1,
+      'payload': {
+        'attachment_id': operationId,
+        'order_remote_id': 'remote-order-for-evidence',
+        'caption': 'Fotografía de recepción',
+        'kind': 'photo',
+        'created_at': '2026-12-07T18:00:00.000Z',
+        'file_name': 'recepcion.jpg',
+        'mime_type': 'image/jpeg',
+        'file_size': fileBytes.length,
+        'sha256': digest,
+        'has_file': true,
+      },
+      'conflict': false,
+      'conflict_with_sequence': null,
+      'created_at': '2026-12-07T18:00:00.000Z',
+    };
+    final first = await service().syncNow(store);
+    expect(first.failed, 0);
+    expect(first.unresolved, 0);
+    var evidenceRows = await store.orderEvidence(orderId);
+    expect(evidenceRows, hasLength(1));
+    final localPath = evidenceRows.single['file_path']?.toString() ?? '';
+    expect(localPath, isNotEmpty);
+    final localFile = File(localPath);
+    expect(await localFile.exists(), isTrue);
+    expect(await localFile.readAsBytes(), fileBytes);
+    expect(await store.db.query(
+      'lectura_entity_map',
+      where: 'entity=? AND remote_id=?',
+      whereArgs: ['evidence', remoteEvidenceId],
+    ), hasLength(1));
+
+    final repeated = await service().syncNow(store);
+    expect(repeated.failed, 0);
+    evidenceRows = await store.orderEvidence(orderId);
+    expect(evidenceRows, hasLength(1));
+    expect(await File(evidenceRows.single['file_path'] as String).readAsBytes(), fileBytes);
+    if (await localFile.exists()) await localFile.delete();
+  });
