@@ -753,6 +753,7 @@ class LecturaSyncService {
           {
             'payload': jsonEncode({
               '_lectura_snapshot_version': 1,
+              '_lectura_evidence_transfer_version': 1,
               'payload': evidencePayload,
             }),
           },
@@ -1336,6 +1337,12 @@ class LecturaSyncService {
         }
 
         final legacyEntity = row['entity']?.toString() ?? '';
+        // New evidence rows have a dedicated binary transfer contract. Only
+        // older metadata-only evidence rows are folded into their parent order.
+        if (legacyEntity == 'evidence' &&
+            payload['_lectura_evidence_transfer_version'] == 1) {
+          continue;
+        }
         final parentEntity = switch (legacyEntity) {
           'sale_return' => 'sale',
           'purchase_return' => 'purchase',
@@ -1405,6 +1412,7 @@ class LecturaSyncService {
         String where,
         List<Object?> args, {
         bool refreshMapped = false,
+        Map<String, Object?> initialPayload = const {},
       }) async {
         final rows = await tx.query(table, columns: ['id'], where: where, whereArgs: args);
         for (final row in rows) {
@@ -1429,7 +1437,7 @@ class LecturaSyncService {
             'entity': entity,
             'entity_id': id,
             'operation': mapped.isNotEmpty ? 'UPDATE' : 'CREATE',
-            'payload': '{}',
+            'payload': jsonEncode(initialPayload),
             'created_at': DateTime.now().toUtc().toIso8601String(),
             'sync_state': 'LOCAL_ONLY',
           });
@@ -1450,7 +1458,13 @@ class LecturaSyncService {
         [],
         refreshMapped: true,
       );
-      await enqueue('evidence', 'evidences', '1=1', []);
+      await enqueue(
+        'evidence',
+        'evidences',
+        '1=1',
+        [],
+        initialPayload: {'_lectura_evidence_transfer_version': 1},
+      );
       await enqueue('sale', 'sales', '1=1', []);
       await enqueue('purchase', 'purchases', '1=1', []);
       await enqueue('cash_cut', 'cash_cuts', '1=1', []);
@@ -1516,7 +1530,9 @@ class LecturaSyncService {
           'entity': 'evidence',
           'entity_id': id,
           'operation': 'CREATE',
-          'payload': '{}',
+          'payload': jsonEncode({
+            '_lectura_evidence_transfer_version': 1,
+          }),
           'created_at': DateTime.now().toUtc().toIso8601String(),
           'sync_state': 'LOCAL_ONLY',
         });
