@@ -109,6 +109,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Object? _error;
   bool _isForeground = true;
   Future<void>? _backgroundLogout;
+  bool _returningFromExternalActivity = false;
 
   @override
   void initState() {
@@ -240,16 +241,30 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _isForeground = state == AppLifecycleState.resumed;
 
     if (state == AppLifecycleState.paused) {
-      // Leaving eShokFix for Home or another app ends the authenticated
-      // session. A camera flow can explicitly opt out through the guard.
+      // An external activity launched by an eShokFix workflow is a temporary
+      // detour. Keep the current authenticated widget tree and route intact.
       unawaited(LecturaSyncService.shared.stopLiveSync());
-      if (!ExternalActivitySessionGuard.isActive && _user != null) {
+      if (ExternalActivitySessionGuard.isActive) {
+        _returningFromExternalActivity = true;
+      } else if (_user != null) {
+        // Home, app switching or leaving eShokFix directly ends the session.
         _backgroundLogout = _logout();
       }
       return;
     }
 
     if (_isForeground && _authReady) {
+      // Returning from our own camera/picker/print/export/installer flow must
+      // not restore auth over the current navigator and discard its route.
+      if (_returningFromExternalActivity) {
+        _returningFromExternalActivity = false;
+        if (_user != null) {
+          LecturaSyncService.shared.startLiveSync(widget.store);
+          unawaited(_syncLecturaBestEffort());
+        }
+        return;
+      }
+
       // Do not race a background logout with session restoration on resume.
       final pendingLogout = _backgroundLogout;
       if (pendingLogout != null) {
