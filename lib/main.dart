@@ -110,6 +110,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   bool _isForeground = true;
   Future<void>? _backgroundLogout;
   bool _returningFromExternalActivity = false;
+  int _lifecycleEpoch = 0;
 
   @override
   void initState() {
@@ -198,7 +199,14 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshIdentityAndSession() async {
-    if (!_authReady || !_isForeground || _identityRefreshInProgress) return;
+    if (!_authReady ||
+        !_isForeground ||
+        _identityRefreshInProgress ||
+        ExternalActivitySessionGuard.isActive ||
+        _returningFromExternalActivity) {
+      return;
+    }
+    final lifecycleEpoch = _lifecycleEpoch;
     _identityRefreshInProgress = true;
     try {
       // Local session validity is evaluated independently from remote identity.
@@ -212,7 +220,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         // Preserve local access while App Manager/tunnel is unavailable.
       }
       final setup = user == null ? await _auth.needsInitialSetup() : false;
-      if (!mounted) return;
+      if (!mounted ||
+          lifecycleEpoch != _lifecycleEpoch ||
+          ExternalActivitySessionGuard.isActive ||
+          _returningFromExternalActivity) {
+        return;
+      }
       widget.store.setAuthenticatedUser(user);
       setState(() {
         _user = user;
@@ -241,6 +254,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _isForeground = state == AppLifecycleState.resumed;
 
     if (state == AppLifecycleState.paused) {
+      // Invalidate any identity refresh that started before this transition;
+      // it must not replace the current route after we return from an intent.
+      _lifecycleEpoch++;
       // An external activity launched by an eShokFix workflow is a temporary
       // detour. Keep the current authenticated widget tree and route intact.
       unawaited(LecturaSyncService.shared.stopLiveSync());
@@ -284,7 +300,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 
   Future<void> _touchSession() async {
-    if (_user == null) return;
+    if (_user == null ||
+        ExternalActivitySessionGuard.isActive ||
+        _returningFromExternalActivity) {
+      return;
+    }
     final transferActive = MultibranchTransferService.shared.keepAliveRequired;
     if (!transferActive && !widget.store.registerActivity()) {
       await _auth.logout();
