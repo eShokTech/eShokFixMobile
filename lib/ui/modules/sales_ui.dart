@@ -1888,6 +1888,9 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
   @override
   void initState() {
     super.initState();
+    // The scanner is an intentional camera workflow. Keep the authenticated
+    // session while this route is active, including temporary backgrounding.
+    ExternalActivitySessionGuard.enter();
     _controller = MobileScannerController(
       detectionSpeed: DetectionSpeed.normal,
     );
@@ -1896,6 +1899,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
   @override
   void dispose() {
     _controller.dispose();
+    ExternalActivitySessionGuard.leave();
     super.dispose();
   }
 
