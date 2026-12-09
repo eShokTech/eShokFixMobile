@@ -26,19 +26,36 @@ import java.security.spec.ECGenParameterSpec
 
 class MainActivity : FlutterFragmentActivity() {
 
+    private var hasResumedOnce = false
+
     /**
-     * A paused/stopped activity is not necessarily an app exit: Android may have
-     * opened the camera, file picker, WhatsApp or the package installer.
-     * Only a finishing Activity records that the next cold start must log out.
+     * Persist a pending logout whenever this Activity leaves the foreground.
+     * Returning to this same Activity (camera, picker, WhatsApp, Home) cancels
+     * the marker in onResume. If Android destroys the task/process while it is
+     * away, the marker survives and the next cold start logs out.
      */
     override fun onStop() {
-        if (isFinishing && !isChangingConfigurations) {
+        if (!isChangingConfigurations) {
             getSharedPreferences(SESSION_LIFECYCLE_PREFS, MODE_PRIVATE)
                 .edit()
                 .putBoolean(SESSION_EXIT_MARKER, true)
                 .commit()
         }
         super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (hasResumedOnce) {
+            getSharedPreferences(SESSION_LIFECYCLE_PREFS, MODE_PRIVATE)
+                .edit()
+                .remove(SESSION_EXIT_MARKER)
+                .commit()
+        } else {
+            // Do not erase a marker left by the previous app process before
+            // Flutter has had a chance to consume it during AuthGate startup.
+            hasResumedOnce = true
+        }
     }
 
     private fun consumeSessionExitMarker(): Boolean {
