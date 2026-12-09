@@ -108,6 +108,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Timer? _identitySyncTimer;
   Object? _error;
   bool _isForeground = true;
+  Future<void>? _backgroundLogout;
 
   @override
   void initState() {
@@ -237,13 +238,28 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
+
     if (state == AppLifecycleState.paused) {
-      // Backgrounding, opening the camera, scanner or Android file picker is
-      // not an explicit logout. Keep the current screen and employee session.
-      // AuthService still enforces inactivity and absolute session expiration.
+      // Leaving eShokFix for Home or another app ends the authenticated
+      // session. A camera flow can explicitly opt out through the guard.
       unawaited(LecturaSyncService.shared.stopLiveSync());
+      if (!ExternalActivitySessionGuard.isActive && _user != null) {
+        _backgroundLogout = _logout();
+      }
+      return;
     }
+
     if (_isForeground && _authReady) {
+      // Do not race a background logout with session restoration on resume.
+      final pendingLogout = _backgroundLogout;
+      if (pendingLogout != null) {
+        unawaited(pendingLogout.whenComplete(() {
+          if (identical(_backgroundLogout, pendingLogout)) {
+            _backgroundLogout = null;
+          }
+        }));
+        return;
+      }
       unawaited(_refreshIdentityAndSession());
       if (_user != null) {
         LecturaSyncService.shared.startLiveSync(widget.store);
