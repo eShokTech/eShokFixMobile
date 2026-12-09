@@ -25,6 +25,31 @@ import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 
 class MainActivity : FlutterFragmentActivity() {
+
+    /**
+     * A paused/stopped activity is not necessarily an app exit: Android may have
+     * opened the camera, file picker, WhatsApp or the package installer.
+     * Only a finishing Activity records that the next cold start must log out.
+     */
+    override fun onStop() {
+        if (isFinishing && !isChangingConfigurations) {
+            getSharedPreferences(SESSION_LIFECYCLE_PREFS, MODE_PRIVATE)
+                .edit()
+                .putBoolean(SESSION_EXIT_MARKER, true)
+                .commit()
+        }
+        super.onStop()
+    }
+
+    private fun consumeSessionExitMarker(): Boolean {
+        val preferences = getSharedPreferences(SESSION_LIFECYCLE_PREFS, MODE_PRIVATE)
+        val shouldExpire = preferences.getBoolean(SESSION_EXIT_MARKER, false)
+        if (shouldExpire) {
+            preferences.edit().remove(SESSION_EXIT_MARKER).commit()
+        }
+        return shouldExpire
+    }
+
     private var backupResult: MethodChannel.Result? = null
     private var backupAction: String? = null
     private var backupSourcePath: String? = null
@@ -217,6 +242,15 @@ class MainActivity : FlutterFragmentActivity() {
                     error.message ?: "No se pudo acceder a Android Keystore.",
                     null
                 )
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SESSION_LIFECYCLE_CHANNEL_NAME
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "consumeExitMarker" -> result.success(consumeSessionExitMarker())
+                else -> result.notImplemented()
             }
         }
         MethodChannel(
@@ -438,6 +472,9 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val SOUND_CHANNEL_NAME = "com.eshokfix.mobile/app_sounds"
         private const val CHANNEL_NAME = "com.eshokfix.mobile/database_backup"
+        private const val SESSION_LIFECYCLE_CHANNEL_NAME = "com.eshokfix.mobile/session_lifecycle"
+        private const val SESSION_LIFECYCLE_PREFS = "eshokfix.session.lifecycle"
+        private const val SESSION_EXIT_MARKER = "logout_on_next_start"
         private const val UPDATE_CHANNEL_NAME = "com.eshokfix.mobile/app_updates"
         private const val MULTIBRANCH_CHANNEL_NAME = "com.eshokfix.mobile/multibranch_keep_alive"
         private const val DEVICE_IDENTITY_CHANNEL_NAME = "com.eshokfix.mobile/device_identity"

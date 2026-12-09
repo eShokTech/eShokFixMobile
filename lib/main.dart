@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'data/local_store.dart';
 import 'data/auth_service.dart';
 import 'data/multibranch_transfer_service.dart';
@@ -11,6 +12,9 @@ import 'ui/app.dart';
 import 'ui/auth_ui.dart';
 import 'ui/theme.dart';
 import 'ui/license_gate.dart';
+
+const MethodChannel _sessionLifecycleChannel =
+    MethodChannel('com.eshokfix.mobile/session_lifecycle');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -127,6 +131,24 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         enterpriseIdentity: identity,
       );
       _authReady = true;
+
+      // Android marks an actual Activity/task finish separately from pause/stop.
+      // Camera, document picker, WhatsApp and other external activities only
+      // pause this Activity and therefore do not set this marker.
+      try {
+        final explicitlyClosed =
+            await _sessionLifecycleChannel.invokeMethod<bool>(
+              'consumeExitMarker',
+            ) ??
+            false;
+        if (explicitlyClosed) {
+          await _auth.logout();
+        }
+      } on MissingPluginException {
+        // Widget tests or non-Android embedders may not register this channel.
+      } on PlatformException {
+        // A missing native marker must not block local workshop startup.
+      }
 
       // Restore the locally signed-in user before attempting any remote
       // directory handshake. A missing tunnel must never block local startup.
