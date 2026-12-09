@@ -202,21 +202,33 @@ void main() {
     );
 
     liveService.startLiveSync(store);
-    await Future.delayed(const Duration(milliseconds: 180));
-    await liveService.stopLiveSync();
 
-    final clientOperations = pushedOperations
-        .map((row) => row['operation'] as Map)
-        .where((operation) => operation['entity_type'] == 'crm.client')
-        .toList();
+    // Live sync is intentionally asynchronous: the initial WebSocket setup,
+    // HTTP push and outbox acknowledgement may take longer than a fixed
+    // 180 ms on a busy CI runner. Wait for the observable durable result,
+    // while keeping a finite timeout so a real regression still fails.
+    var clientOperations = <Map>[];
+    var syncedClients = <Map<String, Object?>>[];
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    try {
+      while (DateTime.now().isBefore(deadline)) {
+        clientOperations = pushedOperations
+            .map((row) => row['operation'] as Map)
+            .where((operation) => operation['entity_type'] == 'crm.client')
+            .toList();
+        syncedClients = await store.db.query(
+          'sync_outbox',
+          where: "entity='client' AND sync_state='SYNCED'",
+        );
+        if (clientOperations.isNotEmpty && syncedClients.isNotEmpty) break;
+        await Future.delayed(const Duration(milliseconds: 25));
+      }
+    } finally {
+      await liveService.stopLiveSync();
+    }
+
     expect(clientOperations, isNotEmpty);
-    expect(
-      await store.db.query(
-        'sync_outbox',
-        where: "entity='client' AND sync_state='SYNCED'",
-      ),
-      isNotEmpty,
-    );
+    expect(syncedClients, isNotEmpty);
   });
 
   test('pushes local clients with stable IDs and applies remote clients', () async {
