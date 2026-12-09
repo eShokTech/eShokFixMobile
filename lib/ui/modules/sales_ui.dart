@@ -1888,9 +1888,8 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
   @override
   void initState() {
     super.initState();
-    // The scanner is an intentional camera workflow. Keep the authenticated
-    // session while this route is active, including temporary backgrounding.
-    ExternalActivitySessionGuard.enter();
+    // This scanner is embedded in eShokFix, not an external Android activity.
+    // Normal app backgrounding from this route must therefore expire the session.
     _controller = MobileScannerController(
       detectionSpeed: DetectionSpeed.normal,
     );
@@ -1899,7 +1898,6 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
   @override
   void dispose() {
     _controller.dispose();
-    ExternalActivitySessionGuard.leave();
     super.dispose();
   }
 
@@ -2275,9 +2273,11 @@ Future<void> _printPosTicket(
       ],
     ),
   ));
-  await Printing.layoutPdf(
-    onLayout: (_) async => doc.save(),
-    name: 'eShokFix-${sale['folio']}.pdf',
+  await ExternalActivitySessionGuard.run(
+    () => Printing.layoutPdf(
+      onLayout: (_) async => doc.save(),
+      name: 'eShokFix-${sale['folio']}.pdf',
+    ),
   );
 }
 
@@ -2432,9 +2432,11 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
         ],
       ),
     ));
-    await Printing.layoutPdf(
-      onLayout: (_) async => doc.save(),
-      name: 'eShokFix-${sale['folio']}.pdf',
+    await ExternalActivitySessionGuard.run(
+      () => Printing.layoutPdf(
+        onLayout: (_) async => doc.save(),
+        name: 'eShokFix-${sale['folio']}.pdf',
+      ),
     );
   }
 
