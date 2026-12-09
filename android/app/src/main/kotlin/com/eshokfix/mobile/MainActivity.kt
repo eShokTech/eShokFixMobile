@@ -36,10 +36,16 @@ class MainActivity : FlutterFragmentActivity() {
      */
     override fun onStop() {
         if (!isChangingConfigurations) {
-            getSharedPreferences(SESSION_LIFECYCLE_PREFS, MODE_PRIVATE)
-                .edit()
-                .putBoolean(SESSION_EXIT_MARKER, true)
-                .commit()
+            val preferences = getSharedPreferences(SESSION_LIFECYCLE_PREFS, MODE_PRIVATE)
+            val editor = preferences.edit()
+            if (preferences.getBoolean(EXTERNAL_ACTIVITY_ACTIVE, false)) {
+                // eShokFix deliberately launched a camera, picker, print sheet
+                // or installer. Returning from that flow must keep the session.
+                editor.remove(SESSION_EXIT_MARKER)
+            } else {
+                editor.putBoolean(SESSION_EXIT_MARKER, true)
+            }
+            editor.commit()
         }
         super.onStop()
     }
@@ -61,9 +67,13 @@ class MainActivity : FlutterFragmentActivity() {
     private fun consumeSessionExitMarker(): Boolean {
         val preferences = getSharedPreferences(SESSION_LIFECYCLE_PREFS, MODE_PRIVATE)
         val shouldExpire = preferences.getBoolean(SESSION_EXIT_MARKER, false)
-        if (shouldExpire) {
-            preferences.edit().remove(SESSION_EXIT_MARKER).commit()
-        }
+        // Clear stale operation state after process recreation. If Android
+        // killed the task while an external workflow was open, the session is
+        // retained, but the next ordinary background must again expire it.
+        preferences.edit()
+            .remove(SESSION_EXIT_MARKER)
+            .putBoolean(EXTERNAL_ACTIVITY_ACTIVE, false)
+            .commit()
         return shouldExpire
     }
 
@@ -267,6 +277,14 @@ class MainActivity : FlutterFragmentActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "consumeExitMarker" -> result.success(consumeSessionExitMarker())
+                "setExternalActivityActive" -> {
+                    val active = call.argument<Boolean>("active") ?: false
+                    getSharedPreferences(SESSION_LIFECYCLE_PREFS, MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(EXTERNAL_ACTIVITY_ACTIVE, active)
+                        .commit()
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -492,6 +510,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val SESSION_LIFECYCLE_CHANNEL_NAME = "com.eshokfix.mobile/session_lifecycle"
         private const val SESSION_LIFECYCLE_PREFS = "eshokfix.session.lifecycle"
         private const val SESSION_EXIT_MARKER = "logout_on_next_start"
+        private const val EXTERNAL_ACTIVITY_ACTIVE = "external_activity_active"
         private const val UPDATE_CHANNEL_NAME = "com.eshokfix.mobile/app_updates"
         private const val MULTIBRANCH_CHANNEL_NAME = "com.eshokfix.mobile/multibranch_keep_alive"
         private const val DEVICE_IDENTITY_CHANNEL_NAME = "com.eshokfix.mobile/device_identity"
