@@ -634,17 +634,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     var persisted = false;
     final caption = TextEditingController();
     try {
-      XFile? image;
-      ExternalActivitySessionGuard.enter();
-      try {
-        image = await ImagePicker().pickImage(
+      final image = await ExternalActivitySessionGuard.run(
+        () => ImagePicker().pickImage(
           source: ImageSource.camera,
           imageQuality: 82,
           maxWidth: 1600,
-        );
-      } finally {
-        ExternalActivitySessionGuard.leave();
-      }
+        ),
+      );
       if (image == null || !mounted) return;
 
       final sourceFile = File(image.path);
@@ -826,10 +822,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
     setState(() => _exportingEvidence = true);
     try {
-      final uri = await DatabaseBackupService().exportEvidence(
-        sourcePath: file.path,
-        suggestedName: 'eShokFix_Orden_${widget.orderId}_${p.basename(path)}',
-        mimeType: mimeType,
+      final uri = await ExternalActivitySessionGuard.run(
+        () => DatabaseBackupService().exportEvidence(
+          sourcePath: file.path,
+          suggestedName: 'eShokFix_Orden_${widget.orderId}_${p.basename(path)}',
+          mimeType: mimeType,
+        ),
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -867,7 +865,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       pw.Divider(), pw.Text('Garantía: ${o['warranty_days']} días a partir de la entrega.'),
       pw.SizedBox(height: 10), pw.Center(child: pw.Text('Gracias por confiar en nosotros', style: const pw.TextStyle(fontSize: 8))),
     ])));
-    await Printing.layoutPdf(onLayout: (_) async => doc.save(), name: 'eShokFix-${o['folio']}.pdf');
+    await ExternalActivitySessionGuard.run(
+      () => Printing.layoutPdf(
+        onLayout: (_) async => doc.save(),
+        name: 'eShokFix-${o['folio']}.pdf',
+      ),
+    );
   }
   @override
   Widget build(BuildContext context) => Scaffold(
