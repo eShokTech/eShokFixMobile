@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:eshokfix_mobile/ui/app.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   setUp(() {
     while (ExternalActivitySessionGuard.isActive) {
       ExternalActivitySessionGuard.leave();
