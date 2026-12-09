@@ -321,7 +321,9 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       if (!mounted) return;
       final allowed = await _service.canInstallPackages();
       if (!allowed) {
-        await _service.requestInstallPermission();
+        await ExternalActivitySessionGuard.run(
+          () => _service.requestInstallPermission(),
+        );
         if (!mounted) return;
         setState(() {
           _status = 'Autoriza a eShokFix en “Instalar apps desconocidas” y vuelve a tocar Instalar actualización.';
@@ -329,7 +331,9 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
         return;
       }
       setState(() => _status = 'Descarga completa. Abriendo el instalador de Android…');
-      await _service.install(apk);
+      await ExternalActivitySessionGuard.run(
+        () => _service.install(apk),
+      );
     } on PlatformException catch (error) {
       if (!mounted) return;
       setState(() => _status = 'Android no pudo iniciar la instalación: ${error.message ?? error.code}');
@@ -443,7 +447,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _createBackup() async {
     try {
-      final uri = await widget.store.exportBackup();
+      final uri = await ExternalActivitySessionGuard.run(
+        () => widget.store.exportBackup(),
+      );
       if (uri == null) return;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -460,7 +466,9 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _restoreBackup() async {
-    final path = await DatabaseBackupService().pickDatabaseBackup();
+    final path = await ExternalActivitySessionGuard.run(
+      () => DatabaseBackupService().pickDatabaseBackup(),
+    );
     if (path == null || !mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
