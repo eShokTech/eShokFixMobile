@@ -78,6 +78,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private var backupResult: MethodChannel.Result? = null
+    private var externalIntentResult: MethodChannel.Result? = null
     private var backupAction: String? = null
     private var backupSourcePath: String? = null
     private var soundPlayer: MediaPlayer? = null
@@ -309,12 +310,26 @@ class MainActivity : FlutterFragmentActivity() {
                 "requestInstallPermission" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                         !packageManager.canRequestPackageInstalls()) {
-                        startActivity(Intent(
-                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:$packageName")
-                        ))
+                        if (externalIntentResult != null) {
+                            result.error("EXTERNAL_ACTIVITY_BUSY", "Ya hay una actividad externa abierta.", null)
+                            return@setMethodCallHandler
+                        }
+                        externalIntentResult = result
+                        try {
+                            startActivityForResult(
+                                Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")
+                                ),
+                                REQUEST_INSTALL_PERMISSION
+                            )
+                        } catch (error: Exception) {
+                            externalIntentResult = null
+                            result.error("INSTALL_PERMISSION_SETTINGS", error.message, null)
+                        }
+                    } else {
+                        result.success(true)
                     }
-                    result.success(true)
                 }
                 "installApk" -> {
                     try {
@@ -369,13 +384,21 @@ class MainActivity : FlutterFragmentActivity() {
                             return@setMethodCallHandler
                         }
                         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+                        if (externalIntentResult != null) {
+                            result.error("EXTERNAL_ACTIVITY_BUSY", "Ya hay una actividad externa abierta.", null)
+                            return@setMethodCallHandler
+                        }
                         val intent = Intent(Intent.ACTION_VIEW).apply {
                             setDataAndType(uri, "application/vnd.android.package-archive")
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
-                        startActivity(intent)
-                        result.success(true)
+                        externalIntentResult = result
+                        try {
+                            startActivityForResult(intent, REQUEST_INSTALL_APK)
+                        } catch (error: Exception) {
+                            externalIntentResult = null
+                            throw error
+                        }
                     } catch (error: Exception) {
                         result.error("APK_INSTALL_FAILED", error.message, null)
                     }
@@ -459,6 +482,13 @@ class MainActivity : FlutterFragmentActivity() {
     @Deprecated("Deprecated by Android, retained for FlutterActivity compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_INSTALL_PERMISSION ||
+            requestCode == REQUEST_INSTALL_APK) {
+            val callback = externalIntentResult ?: return
+            externalIntentResult = null
+            callback.success(true)
+            return
+        }
         if (requestCode != REQUEST_EXPORT &&
             requestCode != REQUEST_IMPORT &&
             requestCode != REQUEST_EXPORT_EVIDENCE) return
@@ -519,6 +549,8 @@ class MainActivity : FlutterFragmentActivity() {
         private const val REQUEST_EXPORT = 7411
         private const val REQUEST_EXPORT_EVIDENCE = 7413
         private const val REQUEST_IMPORT = 7412
+        private const val REQUEST_INSTALL_PERMISSION = 7414
+        private const val REQUEST_INSTALL_APK = 7415
         private const val ACTION_EXPORT = "EXPORT"
         private const val ACTION_EXPORT_EVIDENCE = "EXPORT_EVIDENCE"
         private const val ACTION_IMPORT = "IMPORT"
