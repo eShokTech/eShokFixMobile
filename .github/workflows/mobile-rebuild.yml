@@ -1,5 +1,5 @@
 name: eShokFix Mobile
-run-name: eShokFix Mobile 0.0.1.0041 (${{ github.ref_name }})
+run-name: eShokFix Mobile 0.0.1.0042 (${{ github.ref_name }})
 # Stable in-app update channel: publish a signed 0.0.1.0041 APK directly to GitHub Releases.
 
 on:
