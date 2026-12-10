@@ -11,7 +11,7 @@ import 'brand_logo.dart';
 
 const String _appVersion = String.fromEnvironment(
   'ESHOKFIX_VERSION',
-  defaultValue: '0.0.1.007',
+  defaultValue: '0.0.1.0043',
 );
 
 class InitialAdminPage extends StatefulWidget {
@@ -171,15 +171,10 @@ class _LoginPageState extends State<LoginPage> {
             _biometricUsername = username;
           });
         }
-      } else {
-        await _secure.delete(key: 'eshokfix.biometric.username');
-        await _secure.delete(key: 'eshokfix.biometric.pin');
-        if (mounted) {
-          setState(() {
-            _biometricUsername = null;
-          });
-        }
       }
+      // Logging in as a secondary user must not erase the primary
+      // administrator's biometric enrollment and protected PIN.
+
       if (mounted) widget.onAuthenticated(user);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
