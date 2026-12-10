@@ -811,12 +811,23 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       return;
     }
 
+    final suggestedName = 'eShokFix_Orden_${widget.orderId}_${p.basename(path)}';
+    final selectedName = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => EvidenceExportPage(
+          file: file,
+          suggestedName: suggestedName,
+        ),
+      ),
+    );
+    if (!mounted || selectedName == null || selectedName.trim().isEmpty) return;
+
     setState(() => _exportingEvidence = true);
     try {
       final uri = await ExternalActivitySessionGuard.run(
         () => DatabaseBackupService().exportEvidence(
           sourcePath: file.path,
-          suggestedName: 'eShokFix_Orden_${widget.orderId}_${p.basename(path)}',
+          suggestedName: selectedName.trim(),
           mimeType: mimeType,
         ),
       );
@@ -1650,4 +1661,85 @@ class _EvidenceBatchReviewDialogState extends State<EvidenceBatchReviewDialog> {
       ),
     );
   }
+}
+
+ 
+class EvidenceExportPage extends StatefulWidget {
+  const EvidenceExportPage({
+    super.key,
+    required this.file,
+    required this.suggestedName,
+  });
+
+  final File file;
+  final String suggestedName;
+
+  @override
+  State<EvidenceExportPage> createState() => _EvidenceExportPageState();
+}
+
+class _EvidenceExportPageState extends State<EvidenceExportPage> {
+  late final TextEditingController _fileName;
+
+  @override
+  void initState() {
+    super.initState();
+    _fileName = TextEditingController(text: widget.suggestedName);
+  }
+
+  @override
+  void dispose() {
+    _fileName.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: eShokCanvas,
+    appBar: AppBar(title: const Text('Exportar evidencia')),
+    body: ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        Container(
+          height: 320,
+          decoration: BoxDecoration(
+            color: Colors.black,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Image.file(widget.file, fit: BoxFit.contain),
+        ),
+        const SizedBox(height: 18),
+        const SectionHeading('Guardar una copia'),
+        const SizedBox(height: 8),
+        const Text(
+          'La fotografía original seguirá vinculada al expediente. Esta acción crea una copia en la ubicación que selecciones.',
+          style: TextStyle(fontSize: 12, color: Color(0xFF81778D)),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _fileName,
+          decoration: const InputDecoration(
+            labelText: 'Nombre del archivo',
+            prefixIcon: Icon(Icons.drive_file_rename_outline),
+          ),
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: () {
+            final name = _fileName.text.trim();
+            if (name.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Escribe un nombre para el archivo.')),
+              );
+              return;
+            }
+            Navigator.of(context).pop(name);
+          },
+          icon: const Icon(Icons.save_alt),
+          label: const Text('Elegir ubicación y guardar'),
+        ),
+      ],
+    ),
+  );
 }
