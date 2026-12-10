@@ -876,8 +876,8 @@ Widget _statusLine(IconData icon, String title, String state) => Padding(
 
 
 /// Protects the current route while eShokFix awaits an external Android
-/// activity started by one of its own workflows (camera, document picker,
-/// print sheet or installer). It does not protect ordinary app backgrounding.
+/// activity started by one of its own workflows (document picker, print
+/// sheet or installer). It does not protect ordinary app backgrounding.
 class ExternalActivitySessionGuard {
   static const MethodChannel _channel = MethodChannel(
     'com.eshokfix.mobile/session_lifecycle',
