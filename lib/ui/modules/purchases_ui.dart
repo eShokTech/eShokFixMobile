@@ -117,7 +117,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
                         child: Text(
                           name.trim().isEmpty
                               ? 'P'
-                              : name.trim().characters.first.toUpperCase(),
+                              : name.trim().substring(0, 1).toUpperCase(),
                           style: const TextStyle(
                             color: eShokPurple,
                             fontWeight: FontWeight.w900,
