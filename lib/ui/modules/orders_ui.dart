@@ -664,10 +664,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           'order_${widget.orderId}_${DateTime.now().microsecondsSinceEpoch}_${index + 1}$safeExtension',
         ));
         final staged = await source.copy(destination.path);
+        stagedFiles.add(staged);
         if (await staged.length() != size) {
           throw StateError('No se pudo copiar completa la fotografía ${index + 1}.');
         }
-        stagedFiles.add(staged);
       }
       if (!mounted) return;
 
@@ -1241,6 +1241,7 @@ class _OrderEvidenceCameraPageState extends State<OrderEvidenceCameraPage>
   bool _initializing = false;
   bool _takingPicture = false;
   bool _foreground = true;
+  bool _resumeRequested = false;
   String? _error;
   int _cameraIndex = 0;
   FlashMode _flashMode = FlashMode.off;
@@ -1288,6 +1289,10 @@ class _OrderEvidenceCameraPageState extends State<OrderEvidenceCameraPage>
     } finally {
       _initializing = false;
       if (mounted) setState(() {});
+      if (_resumeRequested && _foreground && mounted) {
+        _resumeRequested = false;
+        unawaited(_initializeCamera());
+      }
     }
   }
 
@@ -1306,7 +1311,11 @@ class _OrderEvidenceCameraPageState extends State<OrderEvidenceCameraPage>
         state == AppLifecycleState.hidden) {
       unawaited(_releaseCamera());
     } else if (state == AppLifecycleState.resumed) {
-      unawaited(_initializeCamera());
+      if (_initializing) {
+        _resumeRequested = true;
+      } else {
+        unawaited(_initializeCamera());
+      }
     }
   }
 
