@@ -1243,7 +1243,7 @@ class _OrderEvidenceCameraPageState extends State<OrderEvidenceCameraPage>
   bool _foreground = true;
   bool _resumeRequested = false;
   String? _error;
-  int _cameraIndex = 0;
+  int _cameraIndex = -1;
   FlashMode _flashMode = FlashMode.off;
 
   @override
@@ -1261,7 +1261,7 @@ class _OrderEvidenceCameraPageState extends State<OrderEvidenceCameraPage>
       if (_cameras.isEmpty) {
         throw CameraException('NO_CAMERA', 'Este dispositivo no tiene una cámara disponible.');
       }
-      if (_cameraIndex >= _cameras.length) {
+      if (_cameraIndex < 0 || _cameraIndex >= _cameras.length) {
         _cameraIndex = _cameras.indexWhere(
           (camera) => camera.lensDirection == CameraLensDirection.back,
         );
@@ -1273,7 +1273,12 @@ class _OrderEvidenceCameraPageState extends State<OrderEvidenceCameraPage>
         enableAudio: false,
       );
       await controller.initialize();
-      await controller.setFlashMode(_flashMode);
+      try {
+        await controller.setFlashMode(_flashMode);
+      } on CameraException {
+        // Some front cameras and budget devices do not expose a flash unit.
+        _flashMode = FlashMode.off;
+      }
       if (!mounted || !_foreground) {
         await controller.dispose();
         return;
