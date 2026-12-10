@@ -39,7 +39,7 @@ class MainActivity : FlutterFragmentActivity() {
             val preferences = getSharedPreferences(SESSION_LIFECYCLE_PREFS, MODE_PRIVATE)
             val editor = preferences.edit()
             if (preferences.getBoolean(EXTERNAL_ACTIVITY_ACTIVE, false)) {
-                // eShokFix deliberately launched a camera, picker, print sheet
+                // eShokFix deliberately launched a system picker, print sheet
                 // or installer. Returning from that flow must keep the session.
                 editor.remove(SESSION_EXIT_MARKER)
             } else {
