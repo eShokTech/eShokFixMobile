@@ -112,6 +112,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Object? _error;
   bool _isForeground = true;
   Future<void>? _backgroundLogout;
+  bool _logoutInProgress = false;
   bool _returningFromExternalActivity = false;
   int _lifecycleEpoch = 0;
 
@@ -357,17 +358,29 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 
   Future<void> _logout() async {
-    // Remove the authenticated shell immediately. Waiting for the sync socket
-    // to close before updating the UI left protected routes visible on resume.
+    if (_logoutInProgress) return;
+    _logoutInProgress = true;
+    // Remove protected routes immediately, but keep the login form blocked
+    // until the old token is revoked. This prevents a fast new login racing
+    // with the previous logout and having its fresh token deleted afterward.
     widget.store.setAuthenticatedUser(null);
-    if (mounted) setState(() => _user = null);
-    // Pop every nested screen/dialog so an old expediente or camera route
-    // cannot remain visible above the login screen after authentication ends.
+    if (mounted) {
+      setState(() {
+        _user = null;
+        _loading = true;
+      });
+    }
     _appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
     try {
-      await LecturaSyncService.shared.stopLiveSync();
-    } finally {
+      try {
+        await LecturaSyncService.shared.stopLiveSync();
+      } catch (_) {
+        // A socket shutdown failure must not prevent local session revocation.
+      }
       await _auth.logout();
+    } finally {
+      _logoutInProgress = false;
+      if (mounted) setState(() => _loading = false);
     }
   }
 
