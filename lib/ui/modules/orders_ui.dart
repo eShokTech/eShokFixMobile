@@ -784,6 +784,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   Future<void> _exportEvidence(Map<String, Object?> evidence) async {
     if (_exportingEvidence) return;
+    // Resolve the Navigator before the first await. The analyzer correctly
+    // rejects looking it up from context after File.exists() has completed.
+    final navigator = Navigator.of(context);
     final path = _str(evidence['file_path']);
     final file = File(path);
     if (path.isEmpty || !await file.exists()) {
@@ -812,7 +815,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
 
     final suggestedName = 'eShokFix_Orden_${widget.orderId}_${p.basename(path)}';
-    final selectedName = await Navigator.of(context).push<String>(
+    final selectedName = await navigator.push<String>(
       MaterialPageRoute(
         builder: (_) => EvidenceExportPage(
           file: file,
