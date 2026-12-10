@@ -16,6 +16,8 @@ import 'ui/license_gate.dart';
 const MethodChannel _sessionLifecycleChannel =
     MethodChannel('com.eshokfix.mobile/session_lifecycle');
 
+final GlobalKey<NavigatorState> _appNavigatorKey = GlobalKey<NavigatorState>();
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const EShokFixMobileApp());
@@ -27,6 +29,7 @@ class EShokFixMobileApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _appNavigatorKey,
       title: 'eShokFix',
       debugShowCheckedModeBanner: false,
       theme: buildEShokFixTheme(),
@@ -358,6 +361,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // to close before updating the UI left protected routes visible on resume.
     widget.store.setAuthenticatedUser(null);
     if (mounted) setState(() => _user = null);
+    // Pop every nested screen/dialog so an old expediente or camera route
+    // cannot remain visible above the login screen after authentication ends.
+    _appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
     try {
       await LecturaSyncService.shared.stopLiveSync();
     } finally {
