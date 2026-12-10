@@ -243,7 +243,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'inventario' => 'inventory.view',
       'pos' || 'caja' => 'sales.view',
       'cortes' => 'cash.view',
-      'compras' => 'purchases.view',
+      'proveedores' => 'purchases.view',
       'garantias' => 'warranties.view',
       'reportes' => 'reports.view',
       'usuarios' => 'users.manage',
@@ -312,7 +312,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'licencias' => const LicensePage(),
       'politica' => const CommunicationPolicyPage(),
       'multisucursal' => MultibranchPage(store: widget.store, currentUser: widget.authUser, onLogout: widget.onLogout),
-      'compras' => PurchasesPage(store: widget.store),
+      'proveedores' => SuppliersPage(store: widget.store),
       'busqueda' => GlobalSearchPage(key: ValueKey(_globalSearchQuery), store: widget.store, open: _open, query: _globalSearchQuery),
       'notificaciones' => NotificationsPage(
         store: widget.store,
@@ -826,7 +826,7 @@ class MorePage extends StatelessWidget {
         if (AuthService.can(role, 'inventory.view'))
           _moduleTile(context, 'Inventario', 'Productos y existencias', Icons.inventory_2_outlined, 'inventario', open),
         if (AuthService.can(role, 'purchases.view'))
-          _moduleTile(context, 'Compras y proveedores', 'Entradas y cuentas por pagar', Icons.local_shipping_outlined, 'compras', open),
+          _moduleTile(context, 'Proveedores', 'Directorio y datos de contacto', Icons.local_shipping_outlined, 'proveedores', open),
         if (AuthService.can(role, 'warranties.view'))
           _moduleTile(context, 'Garantías', 'Vigencia y expedientes', Icons.verified_user_outlined, 'garantias', open),
         if (AuthService.can(role, 'reports.view'))
@@ -846,7 +846,7 @@ class MorePage extends StatelessWidget {
       _statusLine(Icons.check_circle, 'POS, caja, garantías y reportes', 'Operación local'),
       _statusLine(Icons.verified_user_outlined, 'Licencias empresariales', 'Administradas por App Manager'),
       _statusLine(Icons.sync_rounded, 'Lectura eShok', 'Clientes, proveedores e inventario'),
-      _statusLine(Icons.pending_outlined, 'Órdenes, ventas, compras y caja', 'Adaptadores pendientes'),
+      _statusLine(Icons.check_circle, 'Órdenes, ventas y caja', 'Operación local'),
       _statusLine(Icons.pending_outlined, 'WhatsApp Cloud API', 'Pendiente de configuración'),
     ])),
   ]));
