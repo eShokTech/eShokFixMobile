@@ -630,99 +630,90 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     if (_evidenceInProgress) return;
     setState(() => _evidenceInProgress = true);
 
-    File? stagedFile;
-    var persisted = false;
-    final caption = TextEditingController();
+    final stagedFiles = <File>[];
+    final savedPaths = <String>{};
     try {
-      final image = await ExternalActivitySessionGuard.run(
-        () => ImagePicker().pickImage(
-          source: ImageSource.camera,
-          imageQuality: 82,
-          maxWidth: 1600,
+      // The camera is an in-app route. Leaving eShokFix from this route follows
+      // the same logout rule as every other screen; no external-activity bypass.
+      final captured = await Navigator.of(context).push<List<XFile>>(
+        MaterialPageRoute(
+          builder: (_) => const OrderEvidenceCameraPage(),
         ),
       );
-      if (image == null || !mounted) return;
-
-      final sourceFile = File(image.path);
-      if (!await sourceFile.exists()) {
-        throw StateError('La cámara no entregó un archivo válido.');
-      }
-      final sourceSize = await sourceFile.length();
-      if (sourceSize < 1 || sourceSize > 20 * 1024 * 1024) {
-        throw StateError('La fotografía debe pesar entre 1 byte y 20 MB.');
-      }
+      if (!mounted || captured == null || captured.isEmpty) return;
 
       final docs = await getApplicationDocumentsDirectory();
       final evidenceDir = Directory(p.join(docs.path, 'evidence'));
       await evidenceDir.create(recursive: true);
-      final extension = p.extension(image.path).toLowerCase();
-      final safeExtension = const {'.jpg', '.jpeg', '.png', '.webp'}
-              .contains(extension)
-          ? extension
-          : '.jpg';
-      stagedFile = await sourceFile.copy(
-        p.join(
+      for (var index = 0; index < captured.length; index++) {
+        final source = File(captured[index].path);
+        if (!await source.exists()) {
+          throw StateError('La cámara no entregó una fotografía válida.');
+        }
+        final size = await source.length();
+        if (size < 1 || size > 20 * 1024 * 1024) {
+          throw StateError('Cada fotografía debe pesar entre 1 byte y 20 MB.');
+        }
+        final extension = p.extension(source.path).toLowerCase();
+        final safeExtension = const {'.jpg', '.jpeg', '.png', '.webp'}
+                .contains(extension)
+            ? extension
+            : '.jpg';
+        final destination = File(p.join(
           evidenceDir.path,
-          'order_${widget.orderId}_${DateTime.now().microsecondsSinceEpoch}$safeExtension',
-        ),
-      );
-      if (await stagedFile.length() != sourceSize) {
-        throw StateError('No se pudo copiar completa la fotografía.');
+          'order_${widget.orderId}_${DateTime.now().microsecondsSinceEpoch}_${index + 1}$safeExtension',
+        ));
+        final staged = await source.copy(destination.path);
+        if (await staged.length() != size) {
+          throw StateError('No se pudo copiar completa la fotografía ${index + 1}.');
+        }
+        stagedFiles.add(staged);
       }
       if (!mounted) return;
 
-      final result = await showDialog<bool>(
+      final captions = await showDialog<List<String>>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Descripción de evidencia'),
-          content: TextField(
-            controller: caption,
-            decoration: const InputDecoration(
-              labelText: 'Ej. Estado al recibir, daño, reparación',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Guardar foto'),
-            ),
-          ],
-        ),
+        barrierDismissible: false,
+        builder: (_) => EvidenceBatchReviewDialog(files: stagedFiles),
       );
-      if (result != true) return;
+      if (!mounted || captions == null) return;
 
-      await widget.store.addEvidence(
-        widget.orderId,
-        stagedFile.path,
-        caption.text.trim(),
-      );
-      persisted = true;
+      for (var index = 0; index < stagedFiles.length; index++) {
+        await widget.store.addEvidence(
+          widget.orderId,
+          stagedFiles[index].path,
+          captions[index].trim(),
+        );
+        savedPaths.add(stagedFiles[index].path);
+      }
       if (!mounted) return;
       setState(_refresh);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Evidencia guardada en este dispositivo. Se sincronizará cuando haya conexión.',
+            stagedFiles.length == 1
+                ? 'Evidencia guardada. Se sincronizará cuando haya conexión.'
+                : '${stagedFiles.length} evidencias guardadas. Se sincronizarán cuando haya conexión.',
           ),
         ),
       );
     } catch (error) {
       if (mounted) {
+        final partial = savedPaths.isEmpty
+            ? ''
+            : ' Se guardaron ${savedPaths.length} de las fotografías.';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo guardar la evidencia: $error')),
+          SnackBar(content: Text('No se pudieron guardar todas las evidencias: $error.$partial')),
         );
+        if (savedPaths.isNotEmpty) setState(_refresh);
       }
     } finally {
-      caption.dispose();
-      if (!persisted && stagedFile != null) {
+      for (final file in stagedFiles) {
+        if (savedPaths.contains(file.path)) continue;
         try {
-          if (await stagedFile.exists()) await stagedFile.delete();
+          if (await file.exists()) await file.delete();
         } catch (_) {
-          // A failed cleanup must not hide the original save error.
+          // Keep the original capture/save error visible.
         }
       }
       if (mounted) setState(() => _evidenceInProgress = false);
@@ -1221,4 +1212,442 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }),
   );
   Widget _detail(String label, String value) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 112, child: Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF8B8296)))), Expanded(child: Text(value.isEmpty ? 'No registrado' : value, style: const TextStyle(fontSize: 11, color: eShokInk, fontWeight: FontWeight.w700)))]));
+}
+
+ 
+class OrderEvidenceCameraPage extends StatefulWidget {
+  const OrderEvidenceCameraPage({super.key});
+
+  @override
+  State<OrderEvidenceCameraPage> createState() => _OrderEvidenceCameraPageState();
+}
+
+class _OrderEvidenceCameraPageState extends State<OrderEvidenceCameraPage>
+    with WidgetsBindingObserver {
+  CameraController? _controller;
+  List<CameraDescription> _cameras = const [];
+  final List<XFile> _captured = [];
+  bool _initializing = false;
+  bool _takingPicture = false;
+  bool _foreground = true;
+  String? _error;
+  int _cameraIndex = 0;
+  FlashMode _flashMode = FlashMode.off;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_initializeCamera());
+  }
+
+  Future<void> _initializeCamera() async {
+    if (_initializing || !mounted || !_foreground) return;
+    _initializing = true;
+    try {
+      _cameras = await availableCameras();
+      if (_cameras.isEmpty) {
+        throw CameraException('NO_CAMERA', 'Este dispositivo no tiene una cámara disponible.');
+      }
+      if (_cameraIndex >= _cameras.length) {
+        _cameraIndex = _cameras.indexWhere(
+          (camera) => camera.lensDirection == CameraLensDirection.back,
+        );
+        if (_cameraIndex < 0) _cameraIndex = 0;
+      }
+      final controller = CameraController(
+        _cameras[_cameraIndex],
+        ResolutionPreset.high,
+        enableAudio: false,
+      );
+      await controller.initialize();
+      await controller.setFlashMode(_flashMode);
+      if (!mounted || !_foreground) {
+        await controller.dispose();
+        return;
+      }
+      final previous = _controller;
+      _controller = controller;
+      if (mounted) setState(() => _error = null);
+      await previous?.dispose();
+    } on CameraException catch (error) {
+      if (mounted) setState(() => _error = error.description ?? error.code);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      _initializing = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _releaseCamera() async {
+    final controller = _controller;
+    _controller = null;
+    if (mounted) setState(() {});
+    await controller?.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      unawaited(_releaseCamera());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_initializeCamera());
+    }
+  }
+
+  Future<void> _takePicture() async {
+    final controller = _controller;
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        controller.value.isTakingPicture ||
+        _takingPicture) {
+      return;
+    }
+    setState(() => _takingPicture = true);
+    try {
+      final image = await controller.takePicture();
+      if (mounted) setState(() => _captured.add(image));
+    } on CameraException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo tomar la fotografía: ${error.description ?? error.code}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _takingPicture = false);
+    }
+  }
+
+  Future<void> _switchCamera() async {
+    if (_cameras.length < 2 || _initializing || _takingPicture) return;
+    _cameraIndex = (_cameraIndex + 1) % _cameras.length;
+    await _releaseCamera();
+    await _initializeCamera();
+  }
+
+  Future<void> _toggleFlash() async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    final next = switch (_flashMode) {
+      FlashMode.off => FlashMode.auto,
+      FlashMode.auto => FlashMode.always,
+      FlashMode.always => FlashMode.torch,
+      FlashMode.torch => FlashMode.off,
+    };
+    try {
+      await controller.setFlashMode(next);
+      if (mounted) setState(() => _flashMode = next);
+    } on CameraException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('El flash no está disponible en esta cámara.')),
+        );
+      }
+    }
+  }
+
+  void _finish() {
+    if (_captured.isEmpty) return;
+    Navigator.of(context).pop(List<XFile>.from(_captured));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) unawaited(controller.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: const Text('Evidencias'),
+        leading: IconButton(
+          tooltip: 'Cancelar captura',
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.close),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Flash',
+            onPressed: _toggleFlash,
+            icon: Icon(switch (_flashMode) {
+              FlashMode.off => Icons.flash_off,
+              FlashMode.auto => Icons.flash_auto,
+              FlashMode.always => Icons.flash_on,
+              FlashMode.torch => Icons.flashlight_on,
+            }),
+          ),
+          if (_cameras.length > 1)
+            IconButton(
+              tooltip: 'Cambiar cámara',
+              onPressed: _switchCamera,
+              icon: const Icon(Icons.cameraswitch_outlined),
+            ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (controller != null && controller.value.isInitialized)
+                  CameraPreview(controller)
+                else
+                  Center(
+                    child: _error == null
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : Padding(
+                            padding: const EdgeInsets.all(28),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.camera_alt_outlined, color: Colors.white70, size: 48),
+                                const SizedBox(height: 12),
+                                Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+                                const SizedBox(height: 12),
+                                FilledButton.tonal(
+                                  onPressed: _initializeCamera,
+                                  child: const Text('Reintentar'),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  top: 16,
+                  child: Row(
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                          child: Text(
+                            '${_captured.length} ${_captured.length == 1 ? 'foto' : 'fotos'} capturadas',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            color: const Color(0xFF17131D),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            child: Column(
+              children: [
+                if (_captured.isNotEmpty)
+                  SizedBox(
+                    height: 66,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _captured.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) => Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(9),
+                            child: Image.file(
+                              File(_captured[index].path),
+                              width: 62,
+                              height: 62,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          Positioned(
+                            right: 0,
+                            top: 0,
+                            child: InkWell(
+                              onTap: () => setState(() => _captured.removeAt(index)),
+                              child: const CircleAvatar(
+                                radius: 11,
+                                backgroundColor: Colors.black87,
+                                child: Icon(Icons.close, size: 13, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _captured.isEmpty ? null : _finish,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white54),
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                        ),
+                        child: Text('Usar ${_captured.length} fotos'),
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    GestureDetector(
+                      onTap: _takingPicture ? null : _takePicture,
+                      child: Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 4),
+                          color: _takingPicture ? Colors.white38 : const Color(0xFF6C4AB6),
+                        ),
+                        child: _takingPicture
+                            ? const Padding(
+                                padding: EdgeInsets.all(20),
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.camera_alt, color: Colors.white, size: 30),
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white70,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                        ),
+                        child: const Text('Cancelar'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class EvidenceBatchReviewDialog extends StatefulWidget {
+  const EvidenceBatchReviewDialog({super.key, required this.files});
+  final List<File> files;
+
+  @override
+  State<EvidenceBatchReviewDialog> createState() => _EvidenceBatchReviewDialogState();
+}
+
+class _EvidenceBatchReviewDialogState extends State<EvidenceBatchReviewDialog> {
+  late final List<TextEditingController> _captions;
+
+  @override
+  void initState() {
+    super.initState();
+    _captions = List.generate(widget.files.length, (_) => TextEditingController());
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _captions) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final multiple = widget.files.length > 1;
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                multiple ? 'Describir evidencias (${widget.files.length})' : 'Descripción de evidencia',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                multiple
+                    ? 'Agrega una descripción a cada fotografía antes de guardarlas.'
+                    : 'Describe lo que muestra esta fotografía.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: widget.files.length,
+                  separatorBuilder: (_, _) => const Divider(height: 22),
+                  itemBuilder: (context, index) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.file(
+                          widget.files[index],
+                          width: 76,
+                          height: 76,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: _captions[index],
+                          maxLines: 2,
+                          decoration: InputDecoration(
+                            labelText: multiple ? 'Descripción ${index + 1}' : 'Descripción',
+                            hintText: 'Ej. Estado al recibir, daño, reparación',
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Cancelar'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(
+                      _captions.map((controller) => controller.text.trim()).toList(),
+                    ),
+                    child: Text(multiple ? 'Guardar todas' : 'Guardar foto'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
