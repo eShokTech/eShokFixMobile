@@ -306,7 +306,12 @@ jobs:
             - Acceso biométrico exclusivo del administrador principal en el teléfono principal; las sucursales usan las mismas cuentas y PIN.
             - Icono Android con fondo blanco y logotipo original centrado.
             - Aviso interno de nuevas versiones después de iniciar sesión, una vez por versión.
-            - La sesión permanece al abrir cámara, selector de archivos, WhatsApp u otras apps externas; al cerrar la app desde Android se solicita PIN en el siguiente arranque.
+            - El cierre de sesión retira inmediatamente las pantallas protegidas y limpia las rutas abiertas; no deja expedientes o diálogos visibles después de salir.
+            - Cámara de evidencias integrada en eShokFix con vista previa propia, captura múltiple, miniaturas, cambio de cámara y control de flash.
+            - Antes de guardar, cada fotografía capturada permite escribir su propia descripción; las evidencias se asocian al mismo expediente en lote.
+            - El visor de evidencias permanece dentro de la aplicación, con zoom y regreso al expediente.
+            - Centro interno de exportación con vista previa y nombre editable; solo la selección final de ubicación usa el selector seguro de Android.
+            - La huella sigue reservada al administrador principal y los accesos de otros usuarios ya no borran sus credenciales biométricas.
             - Navegación con regreso y botón/gesto Atrás de Android en Usuarios, WhatsApp, Licenciamiento y Política de comunicación.
             - Garantía predeterminada separada en su propia sección de Configuración.
             - Licenciamiento empresarial administrado únicamente por eShok App Manager; se elimina la dependencia del antiguo eShok Licensing Server.
@@ -338,6 +343,6 @@ jobs:
             - Atribución explícita a ChatGPT para el texto de bienvenida generado cuando el catálogo no esté disponible.
             - Al tocar una evidencia del expediente, se abre a pantalla completa con zoom para mostrarla en el teléfono principal y en las sucursales.
             - Cada evidencia incluye Exportar: abre el selector de Android para guardar la imagen en la ubicación elegida.
-            - Dejar eShokFix en segundo plano, abrir la cámara o usar el selector de archivos ya no revoca la sesión; el PIN se solicita por cierre de sesión, inactividad o vencimiento real.
+            - Salir de eShokFix mediante Home, gesto de inicio o cierre de la app revoca la sesión inmediatamente, sin importar el módulo abierto. Las operaciones internas no requieren excepciones de ciclo de vida.
           files: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
           make_latest: true
