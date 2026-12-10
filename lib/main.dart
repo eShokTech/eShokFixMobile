@@ -354,10 +354,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 
   Future<void> _logout() async {
-    await LecturaSyncService.shared.stopLiveSync();
-    await _auth.logout();
+    // Remove the authenticated shell immediately. Waiting for the sync socket
+    // to close before updating the UI left protected routes visible on resume.
     widget.store.setAuthenticatedUser(null);
     if (mounted) setState(() => _user = null);
+    try {
+      await LecturaSyncService.shared.stopLiveSync();
+    } finally {
+      await _auth.logout();
+    }
   }
 
   @override
