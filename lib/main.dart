@@ -140,8 +140,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       _authReady = true;
 
       // Android marks an actual Activity/task finish separately from pause/stop.
-      // Camera, document picker, WhatsApp and other external activities only
-      // pause this Activity and therefore do not set this marker.
+      // System document pickers, print sheets and installers can temporarily
+      // pause this Activity without representing an intentional app exit.
       try {
         final explicitlyClosed =
             await _sessionLifecycleChannel.invokeMethod<bool>(
