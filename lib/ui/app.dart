@@ -840,7 +840,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
                   pw.Text(
                     business['name'] ?? 'Nombre del taller',
                     textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(
+                    style: const pw.TextStyle(
                       color: PdfColors.white,
                       fontSize: 20,
                       fontWeight: pw.FontWeight.bold,
@@ -852,7 +852,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
                   pw.Text(
                     'COTIZACIÓN',
                     textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(
+                    style: const pw.TextStyle(
                       color: PdfColors.white,
                       fontSize: 23,
                       fontWeight: pw.FontWeight.bold,
@@ -901,7 +901,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
                   pw.Text(
                     _model.text.trim(),
                     textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
+                    style: const pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
                   ),
                   pw.SizedBox(height: 16),
                   _quotePdfDetail('SERVICIO', _service.text.trim()),
