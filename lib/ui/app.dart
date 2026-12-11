@@ -634,6 +634,367 @@ class _DashboardPageState extends State<DashboardPage> {
   ));
 }
 
+
+class _SpecialShortcutCard extends StatelessWidget {
+  const _SpecialShortcutCard({
+    required this.title,
+    required this.description,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String title;
+  final String description;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: .94, end: 1),
+    duration: const Duration(milliseconds: 420),
+    curve: Curves.easeOutBack,
+    builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+    child: Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Ink(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF6C4AB6), Color(0xFF9273D0)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [
+              BoxShadow(
+                color: eShokPurple.withValues(alpha: .18),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Row(children: [
+            Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .18),
+                borderRadius: BorderRadius.circular(17),
+              ),
+              child: Icon(icon, color: Colors.white, size: 30),
+            ),
+            const SizedBox(width: 14),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                )),
+                const SizedBox(height: 4),
+                Text(description, style: TextStyle(
+                  color: Colors.white.withValues(alpha: .88),
+                  fontSize: 11,
+                  height: 1.35,
+                )),
+              ],
+            )),
+            const SizedBox(width: 8),
+            const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 25),
+          ]),
+        ),
+      ),
+    ),
+  );
+}
+
+class CotizacionPage extends StatefulWidget {
+  const CotizacionPage({super.key, required this.store});
+  final LocalStore store;
+
+  @override
+  State<CotizacionPage> createState() => _CotizacionPageState();
+}
+
+class _CotizacionPageState extends State<CotizacionPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _model = TextEditingController();
+  final _service = TextEditingController();
+  final _part = TextEditingController();
+  final _total = TextEditingController();
+  final _whatsapp = TextEditingController();
+  DateTime _validUntil = DateTime.now().add(const Duration(days: 7));
+  bool _working = false;
+
+  @override
+  void dispose() {
+    _model.dispose();
+    _service.dispose();
+    _part.dispose();
+    _total.dispose();
+    _whatsapp.dispose();
+    super.dispose();
+  }
+
+  String get _formattedValidity => DateFormat('dd/MM/yyyy').format(_validUntil);
+
+  String get _quoteMessage {
+    final amount = double.tryParse(_total.text.trim()) ?? 0;
+    return [
+      'COTIZACIÓN eShokFix',
+      '',
+      'Equipo: ' + _model.text.trim(),
+      'Servicio: ' + _service.text.trim(),
+      'Pieza: ' + (_part.text.trim().isEmpty ? 'No especificada' : _part.text.trim()),
+      'Total: ' + _money(amount) + ' MXN (incluye mano de obra)',
+      'Válida hasta: ' + _formattedValidity,
+      '',
+      'Esta cotización está sujeta a la vigencia indicada.',
+    ].join('\n');
+  }
+
+  Future<void> _chooseValidity() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _validUntil.isBefore(today) ? today : _validUntil,
+      firstDate: today,
+      lastDate: DateTime(now.year + 5),
+      helpText: '¿Hasta qué fecha respetamos el precio?',
+      cancelText: 'Cancelar',
+      confirmText: 'Aceptar',
+    );
+    if (selected != null && mounted) setState(() => _validUntil = selected);
+  }
+
+  bool _validateQuote({bool requireWhatsApp = false}) {
+    if (!_formKey.currentState!.validate()) return false;
+    if (requireWhatsApp && _whatsapp.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Escribe el WhatsApp del cliente para enviar la cotización.')),
+      );
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _printQuote() async {
+    if (_working || !_validateQuote()) return;
+    setState(() => _working = true);
+    try {
+      final business = await _ticketBusinessInfo(widget.store);
+      final document = pw.Document();
+      final amount = double.tryParse(_total.text.trim()) ?? 0;
+      document.addPage(pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(38),
+        build: (context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            ..._ticketBusinessHeader(business),
+            pw.SizedBox(height: 28),
+            pw.Center(child: pw.Text(
+              'COTIZACIÓN',
+              style: pw.TextStyle(fontSize: 21, fontWeight: pw.FontWeight.bold),
+            )),
+            pw.SizedBox(height: 24),
+            pw.Text('Fecha: ' + DateFormat('dd/MM/yyyy').format(DateTime.now())),
+            pw.Text('Equipo: ' + _model.text.trim()),
+            pw.SizedBox(height: 12),
+            pw.Text('Servicio', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(_service.text.trim()),
+            pw.SizedBox(height: 12),
+            pw.Text('Pieza', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(_part.text.trim().isEmpty ? 'No especificada' : _part.text.trim()),
+            pw.Divider(),
+            pw.SizedBox(height: 8),
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                'TOTAL: ' + _money(amount) + ' MXN',
+                style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            pw.Text('El total incluye mano de obra.'),
+            pw.SizedBox(height: 18),
+            pw.Text(
+              'Cotización válida hasta el ' + _formattedValidity + '.',
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+            ),
+            pw.Spacer(),
+            pw.Center(child: pw.Text(
+              'Gracias por considerar nuestros servicios.',
+              style: const pw.TextStyle(fontSize: 10),
+            )),
+          ],
+        ),
+      ));
+      await Printing.layoutPdf(onLayout: (_) async => document.save());
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo preparar la impresión: ' + error.toString())),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _sendWhatsApp() async {
+    if (_working || !_validateQuote(requireWhatsApp: true)) return;
+    var phone = _whatsapp.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (phone.length == 10) phone = '52' + phone;
+    if (phone.length < 10) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Revisa el número de WhatsApp del cliente.')),
+      );
+      return;
+    }
+    setState(() => _working = true);
+    try {
+      final uri = Uri.https('wa.me', '/' + phone, {'text': _quoteMessage});
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo abrir WhatsApp en este dispositivo.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo abrir WhatsApp: ' + error.toString())),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    String? hint,
+    TextInputType? keyboardType,
+    String? Function(String?)? validator,
+    int maxLines = 1,
+  }) => TextFormField(
+    controller: controller,
+    keyboardType: keyboardType,
+    maxLines: maxLines,
+    textCapitalization: TextCapitalization.sentences,
+    decoration: InputDecoration(labelText: label, hintText: hint),
+    validator: validator,
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: eShokCanvas,
+    appBar: AppBar(title: const Text('Nueva cotización')),
+    body: SafeArea(child: Form(
+      key: _formKey,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        children: [
+          const SectionHeading(
+            'Datos del equipo',
+            subtitle: 'Prepara un precio claro para tu cliente',
+          ),
+          const SizedBox(height: 12),
+          _field(
+            _model,
+            'Modelo de teléfono',
+            hint: 'Ej. Samsung Galaxy A54',
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Indica el modelo del teléfono.'
+                : null,
+          ),
+          const SizedBox(height: 12),
+          _field(
+            _service,
+            'Servicio',
+            hint: 'Ej. Cambio de pantalla',
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Describe el servicio.'
+                : null,
+          ),
+          const SizedBox(height: 12),
+          _field(_part, 'Pieza', hint: 'Ej. Pantalla OLED / No especificada'),
+          const SizedBox(height: 12),
+          _field(
+            _total,
+            'Costo total (incluye mano de obra)',
+            hint: '0.00',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            validator: (value) {
+              final amount = double.tryParse((value ?? '').trim());
+              if (amount == null || amount <= 0) return 'Ingresa un costo total válido.';
+              return null;
+            },
+          ),
+          const SizedBox(height: 18),
+          const SectionHeading('Vigencia de la cotización'),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _chooseValidity,
+            icon: const Icon(Icons.calendar_month_outlined),
+            label: Text('Válida hasta: ' + _formattedValidity),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+              alignment: Alignment.centerLeft,
+            ),
+          ),
+          const SizedBox(height: 18),
+          const SectionHeading(
+            'Contacto del cliente',
+            subtitle: 'Se utilizará para abrir el chat de WhatsApp con la cotización.',
+          ),
+          const SizedBox(height: 8),
+          _field(
+            _whatsapp,
+            'WhatsApp del cliente',
+            hint: '10 dígitos',
+            keyboardType: TextInputType.phone,
+          ),
+          const SizedBox(height: 20),
+          if (_working) const LinearProgressIndicator(),
+          Row(children: [
+            Expanded(child: OutlinedButton.icon(
+              onPressed: _working ? null : _printQuote,
+              icon: const Icon(Icons.print_outlined),
+              label: const Text('Imprimir'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            )),
+            const SizedBox(width: 10),
+            Expanded(child: FilledButton.icon(
+              onPressed: _working ? null : _sendWhatsApp,
+              icon: const Icon(Icons.chat_outlined),
+              label: const Text('WhatsApp'),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            )),
+          ]),
+          const SizedBox(height: 10),
+          const Text(
+            'El importe mostrado es el precio final para el cliente e incluye la mano de obra.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+          ),
+        ],
+      ),
+    )),
+  );
+}
+
 const Map<String, Object?>? _activeDashboardAnnouncement = null;
 
 class _DashboardAnnouncementCard extends StatelessWidget {
