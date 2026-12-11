@@ -12,6 +12,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../data/local_store.dart';
 import '../data/auth_service.dart';
 import '../data/database_backup_service.dart';
@@ -237,7 +238,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
   }
   bool _canOpen(String view) {
     final permission = switch (view) {
-      'inicio' => 'dashboard.view',
+      'inicio' || 'cotizacion' => 'dashboard.view',
       'ordenes' || 'nueva_orden' => 'orders.view',
       'clientes' => 'clients.view',
       'inventario' => 'inventory.view',
@@ -298,6 +299,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
   Widget build(BuildContext context) {
     Widget page = switch (_view) {
       'inicio' => DashboardPage(store: widget.store, open: _open),
+      'cotizacion' => CotizacionPage(store: widget.store),
       'ordenes' => OrdersPage(store: widget.store, open: _open),
       'nueva_orden' => NewOrderPage(store: widget.store, onBack: _goBack, onCreated: _goBack),
       'clientes' => ClientsPage(store: widget.store),
@@ -528,47 +530,33 @@ class DashboardPage extends StatefulWidget {
 class _DashboardPageState extends State<DashboardPage> {
   late Future<Map<String, Object?>> _data;
   late Future<List<Map<String, Object?>>> _dailyQuotes;
-  Timer? _quoteClock;
-  DateTime _quoteClockNow = DateTime.now();
   @override
   void initState() {
     super.initState();
     _refresh();
     _dailyQuotes = _loadDailyQuotes();
     widget.store.dataRevision.addListener(_onStoreDataChanged);
-    _quoteClock = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (!mounted) return;
-      final now = DateTime.now();
-      if (_quoteDayKey(now) != _quoteDayKey(_quoteClockNow)) {
-        setState(() => _quoteClockNow = now);
-      } else {
-        _quoteClockNow = now;
-      }
-    });
-  }
-  String _quoteDayKey(DateTime value) {
-    final effective = value.hour < 14 ? value.subtract(const Duration(days: 1)) : value;
-    return '${effective.year}-${effective.month}-${effective.day}';
   }
   Future<List<Map<String, Object?>>> _loadDailyQuotes() async {
     try {
       final raw = await rootBundle.loadString('assets/data/daily_quotes.json');
-      return (jsonDecode(raw) as List<dynamic>).cast<Map<String, Object?>>();
+      final catalog = (jsonDecode(raw) as List<dynamic>)
+          .cast<Map<String, Object?>>();
+      if (catalog.isEmpty) return const [];
+      const storage = FlutterSecureStorage();
+      final selectedId = await storage.read(
+        key: 'eshokfix.dashboard.quote.id',
+      );
+      final selected = catalog.where(
+        (quote) => '${quote['id']}' == selectedId,
+      ).toList();
+      return [selected.isEmpty ? catalog.first : selected.first];
     } catch (error) { throw StateError('No se pudo cargar el catálogo de frases: $error'); }
-  }
-  List<Map<String, Object?>> _todayQuotes(List<Map<String, Object?>> catalog) {
-    if (catalog.isEmpty) return const [];
-    final effective = _quoteClockNow.hour < 14 ? _quoteClockNow.subtract(const Duration(days: 1)) : _quoteClockNow;
-    final day = DateTime(effective.year, effective.month, effective.day);
-    final dayIndex = day.difference(DateTime(2020, 1, 1)).inDays;
-    final selected = ((dayIndex % catalog.length) + catalog.length) % catalog.length;
-    return [catalog[selected]];
   }
   void _onStoreDataChanged() { if (mounted) setState(_refresh); }
   void _refresh() => _data = widget.store.dashboard();
   @override
   void dispose() {
-    _quoteClock?.cancel();
     widget.store.dataRevision.removeListener(_onStoreDataChanged);
     super.dispose();
   }
@@ -584,7 +572,7 @@ class _DashboardPageState extends State<DashboardPage> {
         FutureBuilder<List<Map<String, Object?>>>(
           future: _dailyQuotes,
           builder: (context, quoteSnap) {
-            final quotes = _todayQuotes(quoteSnap.data ?? const []);
+            final quotes = quoteSnap.data ?? const [];
             return GlassCard(
               gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Color(0xFFFFFFFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -616,9 +604,6 @@ class _DashboardPageState extends State<DashboardPage> {
                         style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                     ])),
                   ]),
-                  const SizedBox(height: 5),
-                  Align(alignment: Alignment.centerRight, child: Text('Nueva frase a las 2:00 p. m.',
-                    style: TextStyle(fontSize: 9, color: Colors.grey.shade600, fontWeight: FontWeight.w600))),
                 ],
                 if (_activeDashboardAnnouncement != null) ...[
                   const SizedBox(height: 12),
@@ -629,28 +614,17 @@ class _DashboardPageState extends State<DashboardPage> {
           },
         ),
         const SizedBox(height: 16),
-        const SectionHeading('Resumen operativo', subtitle: 'Indicadores de la base local'),
+        const SectionHeading(
+          'Accesos especiales',
+          subtitle: 'Herramientas rápidas para atender a tus clientes',
+        ),
         const SizedBox(height: 10),
-        GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.18, children: [
-          MetricCard(title: 'Órdenes activas', value: '${d['active']}', icon: Icons.assignment_outlined),
-          MetricCard(title: 'Listas para entregar', value: '${d['ready']}', icon: Icons.task_alt, tint: const Color(0xFF279B70)),
-          MetricCard(title: 'Clientes registrados', value: '${d['clients']}', icon: Icons.people_outline, tint: const Color(0xFF5288CB)),
-          MetricCard(title: 'Stock bajo', value: '${d['low_stock']}', icon: Icons.inventory_2_outlined, tint: const Color(0xFFD58B34)),
-        ]),
-        const SizedBox(height: 16),
-        GlassCard(child: Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Ingresos registrados hoy', style: TextStyle(fontSize: 11, color: Color(0xFF847A90), fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(_money(d['income_today']), style: const TextStyle(fontSize: 22, color: eShokPurple, fontWeight: FontWeight.w800)),
-          ])),
-          Container(width: 1, height: 42, color: eShokBorder),
-          Expanded(child: Padding(padding: const EdgeInsets.only(left: 15), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Ventas de hoy', style: TextStyle(fontSize: 11, color: Color(0xFF847A90), fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text('${d['sales_today']}', style: const TextStyle(fontSize: 22, color: eShokInk, fontWeight: FontWeight.w800)),
-          ]))),
-        ])),
+        _SpecialShortcutCard(
+          title: 'Cotización',
+          description: 'Prepara un precio y compártelo antes de perder al cliente.',
+          icon: Icons.request_quote_outlined,
+          onTap: () => widget.open('cotizacion'),
+        ),
         const SizedBox(height: 16),
         if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'reports.view'))
           DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes')),
