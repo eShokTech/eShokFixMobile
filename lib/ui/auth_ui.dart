@@ -200,23 +200,38 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
     setState(() { _busy = true; _error = null; });
+    const lifecycle = MethodChannel('com.eshokfix.mobile/session_lifecycle');
+    var lifecycleGuardActive = false;
     try {
+      // The Android biometric prompt temporarily backgrounds the app.
+      // Protect this intentional system flow from the exit-session detector.
+      await lifecycle.invokeMethod<void>('setExternalActivityActive', {'active': true});
+      lifecycleGuardActive = true;
       final authenticated = await _biometric.authenticate(
         localizedReason: 'Confirma tu identidad para iniciar sesión en eShokFix',
-        options: const AuthenticationOptions(biometricOnly: true, stickyAuth: true),
+        options: const AuthenticationOptions(biometricOnly: true, stickyAuth: false),
       );
       if (!authenticated) return;
       final username = await _secure.read(key: 'eshokfix.biometric.username');
       final pin = await _secure.read(key: 'eshokfix.biometric.pin');
       if (username == null || pin == null || username != selectedUsername) {
-        throw StateError('Inicia sesión con tu PIN una vez para activar el acceso biométrico.');
+        throw StateError('La vinculación biométrica no está completa. Inicia sesión con tu PIN para reactivarla.');
       }
       final user = await widget.auth.login(username, pin);
       if (user == null) throw StateError('No se pudo validar la cuenta guardada.');
       if (mounted) widget.onAuthenticated(user);
+    } on PlatformException catch (error) {
+      if (mounted) setState(() => _error = 'No se pudo completar la autenticación biométrica (' + error.code + '). Intenta nuevamente o utiliza tu PIN.');
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
+      if (lifecycleGuardActive) {
+        try {
+          await lifecycle.invokeMethod<void>('setExternalActivityActive', {'active': false});
+        } catch (_) {
+          // A cold start resets stale native external-operation state.
+        }
+      }
       if (mounted) setState(() => _busy = false);
     }
   }
