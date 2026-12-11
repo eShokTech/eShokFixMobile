@@ -785,9 +785,9 @@ class _CotizacionPageState extends State<CotizacionPage> {
 
   Future<void> _printQuote() async {
     if (_working || !_validateQuote()) return;
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _working = true);
     try {
-      final messenger = ScaffoldMessenger.of(context);
       final business = await _ticketBusinessInfo(widget.store);
       final document = pw.Document();
       final amount = double.tryParse(_total.text.trim()) ?? 0;
