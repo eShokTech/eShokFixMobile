@@ -947,7 +947,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
                   pw.Text(
                     'Mano de obra incluida',
                     textAlign: pw.TextAlign.center,
-                    style: const pw.TextStyle(color: PdfColor.fromHex('#766A86'), fontSize: 9),
+                    style: pw.TextStyle(color: PdfColor.fromHex('#766A86'), fontSize: 9),
                   ),
                 ],
               ),
