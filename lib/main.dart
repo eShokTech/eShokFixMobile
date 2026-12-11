@@ -234,6 +234,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
           _returningFromExternalActivity) {
         return;
       }
+      if (_user != null && user == null) {
+        await _rotateDashboardQuote();
+      }
       widget.store.setAuthenticatedUser(user);
       setState(() {
         _user = user;
@@ -329,6 +332,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       }
     } catch (_) {
       if (!mounted) return;
+      await _rotateDashboardQuote();
       widget.store.setAuthenticatedUser(null);
       setState(() => _user = null);
     }
