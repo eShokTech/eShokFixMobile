@@ -747,11 +747,11 @@ class _CotizacionPageState extends State<CotizacionPage> {
     return [
       'COTIZACIÓN eShokFix',
       '',
-      'Equipo: ' + _model.text.trim(),
-      'Servicio: ' + _service.text.trim(),
-      'Pieza: ' + (_part.text.trim().isEmpty ? 'No especificada' : _part.text.trim()),
-      'Total: ' + _money(amount) + ' MXN (incluye mano de obra)',
-      'Válida hasta: ' + _formattedValidity,
+      'Equipo: ${_model.text.trim()}',
+      'Servicio: ${_service.text.trim()}',
+      'Pieza: ${_part.text.trim().isEmpty ? 'No especificada' : _part.text.trim()}',
+      'Total: ${_money(amount)} MXN (incluye mano de obra)',
+      'Válida hasta: $_formattedValidity',
       '',
       'Esta cotización está sujeta a la vigencia indicada.',
     ].join('\n');
@@ -798,36 +798,37 @@ class _CotizacionPageState extends State<CotizacionPage> {
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             ..._ticketBusinessHeader(business),
-            pw.SizedBox(height: 28),
+            const pw.SizedBox(height: 28),
             pw.Center(child: pw.Text(
               'COTIZACIÓN',
               style: pw.TextStyle(fontSize: 21, fontWeight: pw.FontWeight.bold),
             )),
-            pw.SizedBox(height: 24),
-            pw.Text('Fecha: ' + DateFormat('dd/MM/yyyy').format(DateTime.now())),
-            pw.Text('Equipo: ' + _model.text.trim()),
-            pw.SizedBox(height: 12),
+            const pw.SizedBox(height: 24),
+            pw.Text('Fecha: ${DateFormat('dd/MM/yyyy').format(DateTime.now())}'),
+            pw.Text('Equipo: ${_model.text.trim()}'),
+            const const pw.SizedBox(height: 12),
             pw.Text('Servicio', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+
             pw.Text(_service.text.trim()),
             pw.SizedBox(height: 12),
             pw.Text('Pieza', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
             pw.Text(_part.text.trim().isEmpty ? 'No especificada' : _part.text.trim()),
             pw.Divider(),
-            pw.SizedBox(height: 8),
+            const pw.SizedBox(height: 8),
             pw.Align(
               alignment: pw.Alignment.centerRight,
               child: pw.Text(
-                'TOTAL: ' + _money(amount) + ' MXN',
+                'TOTAL: ${_money(amount)} MXN',
                 style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
               ),
             ),
             pw.Text('El total incluye mano de obra.'),
-            pw.SizedBox(height: 18),
+            const pw.SizedBox(height: 18),
             pw.Text(
-              'Cotización válida hasta el ' + _formattedValidity + '.',
+              'Cotización válida hasta el $_formattedValidity.',
               style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
             ),
-            pw.Spacer(),
+            const pw.Spacer(),
             pw.Center(child: pw.Text(
               'Gracias por considerar nuestros servicios.',
               style: const pw.TextStyle(fontSize: 10),
@@ -841,7 +842,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
     } catch (error) {
       if (mounted) {
         messenger.showSnackBar(
-          SnackBar(content: Text('No se pudo preparar la impresión: ' + error.toString())),
+          SnackBar(content: Text('No se pudo preparar la impresión: $error')),
         );
       }
     } finally {
@@ -852,7 +853,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
   Future<void> _sendWhatsApp() async {
     if (_working || !_validateQuote(requireWhatsApp: true)) return;
     var phone = _whatsapp.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (phone.length == 10) phone = '52' + phone;
+    if (phone.length == 10) phone = '52$phone';
     if (phone.length < 10) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Revisa el número de WhatsApp del cliente.')),
@@ -862,7 +863,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _working = true);
     try {
-      final uri = Uri.https('wa.me', '/' + phone, {'text': _quoteMessage});
+      final uri = Uri.https('wa.me', '/$phone', {'text': _quoteMessage});
       final opened = await ExternalActivitySessionGuard.launchAndWaitForResume(
         () => launchUrl(uri, mode: LaunchMode.externalApplication),
       );
@@ -874,7 +875,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
     } catch (error) {
       if (mounted) {
         messenger.showSnackBar(
-          SnackBar(content: Text('No se pudo abrir WhatsApp: ' + error.toString())),
+          SnackBar(content: Text('No se pudo abrir WhatsApp: $error')),
         );
       }
     } finally {
@@ -949,7 +950,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
           OutlinedButton.icon(
             onPressed: _chooseValidity,
             icon: const Icon(Icons.calendar_month_outlined),
-            label: Text('Válida hasta: ' + _formattedValidity),
+            label: Text('Válida hasta: $_formattedValidity'),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
               alignment: Alignment.centerLeft,
