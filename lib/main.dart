@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/services.dart';
 import 'data/local_store.dart';
 import 'data/auth_service.dart';
@@ -149,6 +152,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
             ) ??
             false;
         if (explicitlyClosed) {
+          await _rotateDashboardQuote();
           await _auth.logout();
         }
       } on MissingPluginException {
@@ -311,6 +315,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
     final transferActive = MultibranchTransferService.shared.keepAliveRequired;
     if (!transferActive && !widget.store.registerActivity()) {
+      await _rotateDashboardQuote();
       await _auth.logout();
       if (mounted) setState(() => _user = null);
       return;
@@ -357,6 +362,26 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _rotateDashboardQuote() async {
+    try {
+      const key = 'eshokfix.dashboard.quote.id';
+      const storage = FlutterSecureStorage();
+      final raw = await rootBundle.loadString('assets/data/daily_quotes.json');
+      final catalog = (jsonDecode(raw) as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      if (catalog.isEmpty) return;
+      final previousId = await storage.read(key: key);
+      final alternatives = catalog
+          .where((quote) => '${quote['id']}' != previousId)
+          .toList();
+      final pool = alternatives.isEmpty ? catalog : alternatives;
+      final selected = pool[math.Random.secure().nextInt(pool.length)];
+      await storage.write(key: key, value: '${selected['id']}');
+    } catch (_) {
+      // Quote rotation must never block logout or local authentication.
+    }
+  }
+
   Future<void> _logout() async {
     if (_logoutInProgress) return;
     _logoutInProgress = true;
@@ -372,6 +397,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
     _appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
     try {
+      await _rotateDashboardQuote();
       try {
         await LecturaSyncService.shared.stopLiveSync();
       } catch (_) {
