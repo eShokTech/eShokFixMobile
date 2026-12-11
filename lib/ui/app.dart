@@ -806,11 +806,11 @@ class _CotizacionPageState extends State<CotizacionPage> {
             const pw.SizedBox(height: 24),
             pw.Text('Fecha: ${DateFormat('dd/MM/yyyy').format(DateTime.now())}'),
             pw.Text('Equipo: ${_model.text.trim()}'),
-            const const pw.SizedBox(height: 12),
+            const pw.SizedBox(height: 12),
             pw.Text('Servicio', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
 
             pw.Text(_service.text.trim()),
-            pw.SizedBox(height: 12),
+            const pw.SizedBox(height: 12),
             pw.Text('Pieza', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
             pw.Text(_part.text.trim().isEmpty ? 'No especificada' : _part.text.trim()),
             pw.Divider(),
