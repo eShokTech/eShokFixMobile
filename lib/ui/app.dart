@@ -565,7 +565,6 @@ class _DashboardPageState extends State<DashboardPage> {
     future: _data,
     builder: (context, snap) {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-      final d = snap.data!;
       return RefreshIndicator(onRefresh: () async {
         setState(() { _refresh(); _dailyQuotes = _loadDailyQuotes(); });
       }, child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
@@ -788,6 +787,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
     if (_working || !_validateQuote()) return;
     setState(() => _working = true);
     try {
+      final messenger = ScaffoldMessenger.of(context);
       final business = await _ticketBusinessInfo(widget.store);
       final document = pw.Document();
       final amount = double.tryParse(_total.text.trim()) ?? 0;
@@ -835,10 +835,12 @@ class _CotizacionPageState extends State<CotizacionPage> {
           ],
         ),
       ));
-      await Printing.layoutPdf(onLayout: (_) async => document.save());
+      await ExternalActivitySessionGuard.run(
+        () => Printing.layoutPdf(onLayout: (_) async => document.save()),
+      );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           SnackBar(content: Text('No se pudo preparar la impresión: ' + error.toString())),
         );
       }
@@ -857,18 +859,21 @@ class _CotizacionPageState extends State<CotizacionPage> {
       );
       return;
     }
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _working = true);
     try {
       final uri = Uri.https('wa.me', '/' + phone, {'text': _quoteMessage});
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final opened = await ExternalActivitySessionGuard.run(
+        () => launchUrl(uri, mode: LaunchMode.externalApplication),
+      );
       if (!opened && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           const SnackBar(content: Text('No se pudo abrir WhatsApp en este dispositivo.')),
         );
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           SnackBar(content: Text('No se pudo abrir WhatsApp: ' + error.toString())),
         );
       }
