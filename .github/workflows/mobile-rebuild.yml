@@ -1,6 +1,6 @@
 name: eShokFix Mobile
-run-name: eShokFix Mobile 0.0.1.0043 (${{ github.ref_name }})
-# Stable in-app update channel: publish a signed 0.0.1.0043 APK directly to GitHub Releases.
+run-name: eShokFix Mobile 0.0.1.0044 (${{ github.ref_name }})
+# Stable in-app update channel: publish a signed 0.0.1.0044 APK directly to GitHub Releases.
 
 on:
   push:
@@ -161,7 +161,7 @@ jobs:
           set -uo pipefail
           for attempt in 1 2 3 4; do
             echo "Signed release APK build attempt $attempt/4"
-            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0043" --dart-define=ESHOKFIX_VERSION="0.0.1.0043"; then
+            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0044" --dart-define=ESHOKFIX_VERSION="0.0.1.0043"; then
               exit 0
             fi
             if [ "$attempt" -lt 4 ]; then
