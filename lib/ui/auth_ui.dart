@@ -221,7 +221,7 @@ class _LoginPageState extends State<LoginPage> {
       if (user == null) throw StateError('No se pudo validar la cuenta guardada.');
       if (mounted) widget.onAuthenticated(user);
     } on PlatformException catch (error) {
-      if (mounted) setState(() => _error = 'No se pudo completar la autenticación biométrica (' + error.code + '). Intenta nuevamente o utiliza tu PIN.');
+      if (mounted) setState(() => _error = 'No se pudo completar la autenticación biométrica (${error.code}). Intenta nuevamente o utiliza tu PIN.');
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
