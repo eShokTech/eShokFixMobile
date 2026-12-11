@@ -976,7 +976,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
                   pw.Text(
                     '¡Gracias por tu preferencia!',
                     textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+                    style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
                   ),
                 ],
               ),
