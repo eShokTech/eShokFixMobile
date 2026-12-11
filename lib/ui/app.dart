@@ -712,6 +712,36 @@ class _SpecialShortcutCard extends StatelessWidget {
   );
 }
 
+pw.Widget _quotePdfInfoCard(String label, String value) => pw.Container(
+  padding: const pw.EdgeInsets.symmetric(vertical: 13, horizontal: 8),
+  decoration: pw.BoxDecoration(
+    color: PdfColor.fromHex('#F7F3FC'),
+    border: pw.Border.all(color: PdfColor.fromHex('#E5DCF2')),
+    borderRadius: const pw.BorderRadius.all(pw.Radius.circular(10)),
+  ),
+  child: pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.center,
+    children: [
+      pw.Text(label, textAlign: pw.TextAlign.center,
+        style: pw.TextStyle(color: PdfColor.fromHex('#766A86'), fontSize: 8, fontWeight: pw.FontWeight.bold)),
+      pw.SizedBox(height: 6),
+      pw.Text(value, textAlign: pw.TextAlign.center,
+        style: pw.TextStyle(color: PdfColor.fromHex('#282234'), fontSize: 11, fontWeight: pw.FontWeight.bold)),
+    ],
+  ),
+);
+
+pw.Widget _quotePdfDetail(String label, String value) => pw.Column(
+  crossAxisAlignment: pw.CrossAxisAlignment.center,
+  children: [
+    pw.Text(label, textAlign: pw.TextAlign.center,
+      style: pw.TextStyle(color: PdfColor.fromHex('#766A86'), fontSize: 8, fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
+    pw.SizedBox(height: 5),
+    pw.Text(value, textAlign: pw.TextAlign.center,
+      style: pw.TextStyle(color: PdfColor.fromHex('#282234'), fontSize: 12, fontWeight: pw.FontWeight.bold)),
+  ],
+);
+
 class CotizacionPage extends StatefulWidget {
   const CotizacionPage({super.key, required this.store});
   final LocalStore store;
@@ -795,44 +825,162 @@ class _CotizacionPageState extends State<CotizacionPage> {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(38),
         build: (context) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          crossAxisAlignment: pw.CrossAxisAlignment.center,
           children: [
-            ..._ticketBusinessHeader(business),
-            pw.SizedBox(height: 28),
-            pw.Center(child: pw.Text(
-              'COTIZACIÓN',
-              style: const pw.TextStyle(fontSize: 21, fontWeight: pw.FontWeight.bold),
-            )),
-            pw.SizedBox(height: 24),
-            pw.Text('Fecha: ${DateFormat('dd/MM/yyyy').format(DateTime.now())}'),
-            pw.Text('Equipo: ${_model.text.trim()}'),
-            pw.SizedBox(height: 12),
-            pw.Text('Servicio', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-
-            pw.Text(_service.text.trim()),
-            pw.SizedBox(height: 12),
-            pw.Text('Pieza', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-            pw.Text(_part.text.trim().isEmpty ? 'No especificada' : _part.text.trim()),
-            pw.Divider(),
-            pw.SizedBox(height: 8),
-            pw.Align(
-              alignment: pw.Alignment.centerRight,
-              child: pw.Text(
-                'TOTAL: ${_money(amount)} MXN',
-                style: const pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(vertical: 22, horizontal: 18),
+              decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#6C4AB6'),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(16)),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                children: [
+                  pw.Text(
+                    business['name'] ?? 'Nombre del taller',
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(
+                      color: PdfColors.white,
+                      fontSize: 20,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.SizedBox(height: 8),
+                  ..._ticketBusinessHeader(business).skip(1),
+                  pw.SizedBox(height: 14),
+                  pw.Text(
+                    'COTIZACIÓN',
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(
+                      color: PdfColors.white,
+                      fontSize: 23,
+                      fontWeight: pw.FontWeight.bold,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                  pw.Text(
+                    'PROPUESTA DE SERVICIO TÉCNICO',
+                    textAlign: pw.TextAlign.center,
+                    style: const pw.TextStyle(color: PdfColors.white, fontSize: 8),
+                  ),
+                ],
               ),
             ),
-            pw.Text('El total incluye mano de obra.'),
             pw.SizedBox(height: 18),
+            pw.Row(
+              children: [
+                pw.Expanded(child: _quotePdfInfoCard('EMISIÓN', DateFormat('dd/MM/yyyy').format(DateTime.now()))),
+                pw.SizedBox(width: 12),
+                pw.Expanded(child: _quotePdfInfoCard('VÁLIDA HASTA', _formattedValidity)),
+              ],
+            ),
+            pw.SizedBox(height: 20),
             pw.Text(
-              'Cotización válida hasta el $_formattedValidity.',
-              style: const pw.TextStyle(fontWeight: pw.FontWeight.bold),
+              'DETALLES DEL SERVICIO',
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(
+                color: PdfColor.fromHex('#6C4AB6'),
+                fontSize: 11,
+                fontWeight: pw.FontWeight.bold,
+                letterSpacing: 1,
+              ),
+            ),
+            pw.SizedBox(height: 12),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+              decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#F7F3FC'),
+                border: pw.Border.all(color: PdfColor.fromHex('#E5DCF2')),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(14)),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                children: [
+                  pw.Text(
+                    _model.text.trim(),
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
+                  ),
+                  pw.SizedBox(height: 16),
+                  _quotePdfDetail('SERVICIO', _service.text.trim()),
+                  pw.SizedBox(height: 12),
+                  pw.Container(width: 110, height: 1, color: PdfColor.fromHex('#DED4EC')),
+                  pw.SizedBox(height: 12),
+                  _quotePdfDetail('PIEZA', _part.text.trim().isEmpty ? 'No especificada' : _part.text.trim()),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 18),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#F0EAF9'),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(14)),
+                border: pw.Border.all(color: PdfColor.fromHex('#D8C9ED')),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                children: [
+                  pw.Text(
+                    'INVERSIÓN TOTAL',
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(
+                      color: PdfColor.fromHex('#6C4AB6'),
+                      fontSize: 10,
+                      fontWeight: pw.FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Text(
+                    '${_money(amount)} MXN',
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(
+                      color: PdfColor.fromHex('#6C4AB6'),
+                      fontSize: 27,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.Text(
+                    'Mano de obra incluida',
+                    textAlign: pw.TextAlign.center,
+                    style: const pw.TextStyle(color: PdfColor.fromHex('#766A86'), fontSize: 9),
+                  ),
+                ],
+              ),
             ),
             pw.Spacer(),
-            pw.Center(child: pw.Text(
-              'Gracias por considerar nuestros servicios.',
-              style: const pw.TextStyle(fontSize: 10),
-            )),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+              decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#FBF9FD'),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(12)),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                children: [
+                  pw.Text(
+                    'PRECIO RESPETADO HASTA EL $_formattedValidity',
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(
+                      color: PdfColor.fromHex('#6C4AB6'),
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.SizedBox(height: 8),
+                  pw.Text(
+                    '¡Gracias por tu preferencia!',
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ));
