@@ -863,7 +863,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
     setState(() => _working = true);
     try {
       final uri = Uri.https('wa.me', '/' + phone, {'text': _quoteMessage});
-      final opened = await ExternalActivitySessionGuard.run(
+      final opened = await ExternalActivitySessionGuard.launchAndWaitForResume(
         () => launchUrl(uri, mode: LaunchMode.externalApplication),
       );
       if (!opened && mounted) {
@@ -1260,6 +1260,26 @@ class ExternalActivitySessionGuard {
     }
   }
 
+  static Future<bool> launchAndWaitForResume(
+    Future<bool> Function() action,
+  ) async {
+    enter();
+    final resumed = Completer<void>();
+    final observer = _ExternalActivityResumeObserver(() {
+      if (!resumed.isCompleted) resumed.complete();
+    });
+    WidgetsBinding.instance.addObserver(observer);
+    try {
+      await _nativeStart;
+      final launched = await action();
+      if (launched) await resumed.future;
+      return launched;
+    } finally {
+      WidgetsBinding.instance.removeObserver(observer);
+      leave();
+    }
+  }
+
   static Future<T> run<T>(Future<T> Function() action) async {
     enter();
     try {
@@ -1268,5 +1288,15 @@ class ExternalActivitySessionGuard {
     } finally {
       leave();
     }
+  }
+}
+
+class _ExternalActivityResumeObserver extends WidgetsBindingObserver {
+  _ExternalActivityResumeObserver(this.onResume);
+  final VoidCallback onResume;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) onResume();
   }
 }
