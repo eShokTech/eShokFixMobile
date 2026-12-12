@@ -12,7 +12,6 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../data/local_store.dart';
 import '../data/auth_service.dart';
 import '../data/database_backup_service.dart';
@@ -780,20 +779,6 @@ class _CotizacionPageState extends State<CotizacionPage> {
 
   String get _formattedValidity => DateFormat('dd/MM/yyyy').format(_validUntil);
 
-  String get _quoteMessage {
-    final amount = double.tryParse(_total.text.trim()) ?? 0;
-    return [
-      'COTIZACIÓN eShokFix',
-      '',
-      'Equipo: ${_model.text.trim()}',
-      'Servicio: ${_service.text.trim()}',
-      'Pieza: ${_part.text.trim().isEmpty ? 'No especificada' : _part.text.trim()}',
-      'Total: ${_money(amount)} MXN (incluye mano de obra)',
-      'Válida hasta: $_formattedValidity',
-      '',
-      'Esta cotización está sujeta a la vigencia indicada.',
-    ].join('\n');
-  }
 
   Future<void> _chooseValidity() async {
     final now = DateTime.now();
@@ -1160,13 +1145,17 @@ class _CotizacionPageState extends State<CotizacionPage> {
     try {
       final quote = await _saveQuotation();
       await _shareQuotationImage(quote);
-      if (mounted) messenger.showSnackBar(
-        SnackBar(content: Text('Cotización ${quote['folio']} guardada. Elige WhatsApp para compartir la imagen.')),
-      );
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Cotización ${quote['folio']} guardada. Elige WhatsApp para compartir la imagen.')),
+        );
+      }
     } catch (error) {
-      if (mounted) messenger.showSnackBar(
-        SnackBar(content: Text('La cotización quedó guardada, pero no se pudo compartir la imagen: $error')),
-      );
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('La cotización quedó guardada, pero no se pudo compartir la imagen: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -1199,7 +1188,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
           pw.Text('VÁLIDA HASTA', style: const pw.TextStyle(fontSize: 7)),
           pw.Text(_day(quote['valid_until']), style: const pw.TextStyle(fontSize: 9)),
           pw.Divider(),
-          pw.Text('${quote['model']}', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+          pw.Text(quote['model'].toString(), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 5),
           pw.Text('SERVICIO', style: pw.TextStyle(color: purple, fontSize: 7, fontWeight: pw.FontWeight.bold)),
           pw.Text('${quote['service']}', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
@@ -1208,7 +1197,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
           pw.Text('${quote['part']}', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
           pw.Divider(),
           pw.Text('TOTAL', style: pw.TextStyle(color: purple, fontSize: 9, fontWeight: pw.FontWeight.bold)),
-          pw.Text('${_money(quote['amount'])}', style: pw.TextStyle(color: purple, fontSize: widthMm == 58 ? 17 : 20, fontWeight: pw.FontWeight.bold)),
+          pw.Text(_money(quote['amount']), style: pw.TextStyle(color: purple, fontSize: widthMm == 58 ? 17 : 20, fontWeight: pw.FontWeight.bold)),
           pw.Text('Mano de obra incluida', style: const pw.TextStyle(fontSize: 7)),
           pw.SizedBox(height: 12),
           pw.Text('¡Gracias por tu preferencia!', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8)),
