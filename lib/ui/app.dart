@@ -1136,12 +1136,13 @@ class _CotizacionPageState extends State<CotizacionPage> {
     final directory = await getTemporaryDirectory();
     final imageFile = File(p.join(directory.path, '${quote['folio']}.png'));
     await imageFile.writeAsBytes(png, flush: true);
-    await ExternalActivitySessionGuard.run(() async {
-      await const MethodChannel('com.eshokfix.mobile/share')
+    await ExternalActivitySessionGuard.launchAndWaitForResume(() async {
+      final opened = await const MethodChannel('com.eshokfix.mobile/share')
           .invokeMethod<bool>('shareQuotationImage', {
         'path': imageFile.path,
         'text': 'Cotización ${quote['folio']} · ${business['name'] ?? 'Taller'}',
       });
+      return opened == true;
     });
   }
 
