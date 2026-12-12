@@ -760,6 +760,13 @@ class _CotizacionPageState extends State<CotizacionPage> {
   final _whatsapp = TextEditingController();
   DateTime _validUntil = DateTime.now().add(const Duration(days: 7));
   bool _working = false;
+  late Future<List<Map<String, Object?>>> _quotationHistoryFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _quotationHistoryFuture = _loadQuotationHistory();
+  }
 
   @override
   void dispose() {
@@ -1038,6 +1045,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
       'INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)',
       [_quotationHistoryKey, jsonEncode(history)],
     );
+    if (mounted) setState(() => _quotationHistoryFuture = _loadQuotationHistory());
     return quote;
   }
 
@@ -1344,6 +1352,36 @@ class _CotizacionPageState extends State<CotizacionPage> {
             )),
           ]),
           const SizedBox(height: 10),
+          const SizedBox(height: 24),
+          const SectionHeading('Cotizaciones guardadas', subtitle: 'Historial de cotizaciones de este dispositivo'),
+          const SizedBox(height: 8),
+          FutureBuilder<List<Map<String, Object?>>>(
+            future: _quotationHistoryFuture,
+            builder: (context, snapshot) {
+              final rows = snapshot.data ?? const <Map<String, Object?>>[];
+              if (rows.isEmpty) {
+                return const Text('Todavía no hay cotizaciones guardadas.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, color: Color(0xFF81778D)));
+              }
+              return Column(children: rows.take(20).map((quote) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: GlassCard(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Row(children: [
+                    const Icon(Icons.receipt_long_outlined, color: eShokPurple),
+                    const SizedBox(width: 10),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${quote['folio']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                      Text('${quote['model']} · ${_day(quote['created_at'])}',
+                        style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                    ])),
+                    Text(_money(quote['amount']), style: const TextStyle(fontWeight: FontWeight.w800, color: eShokPurple)),
+                  ]),
+                ),
+              )).toList());
+            },
+          ),
+          const SizedBox(height: 14),
           const Text(
             'El importe mostrado es el precio final para el cliente e incluye la mano de obra.',
             textAlign: TextAlign.center,
