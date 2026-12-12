@@ -999,36 +999,241 @@ class _CotizacionPageState extends State<CotizacionPage> {
     }
   }
 
+  static const _quotationHistoryKey = 'quotation_history_v1';
+
+  Future<List<Map<String, Object?>>> _loadQuotationHistory() async {
+    final rows = await widget.store.db.query(
+      'settings', columns: ['value'],
+      where: 'key=?', whereArgs: [_quotationHistoryKey], limit: 1,
+    );
+    if (rows.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(rows.first['value'] as String) as List<dynamic>;
+      return decoded.whereType<Map>().map((row) =>
+        Map<String, Object?>.from(row)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<Map<String, Object?>> _saveQuotation() async {
+    final history = await _loadQuotationHistory();
+    final now = DateTime.now();
+    final folio = 'COT-${DateFormat('yyyyMMdd').format(now)}-${now.microsecondsSinceEpoch.toString().substring(10)}';
+    final amount = double.parse(_total.text.trim());
+    final quote = <String, Object?>{
+      'folio': folio,
+      'created_at': now.toIso8601String(),
+      'valid_until': _validUntil.toIso8601String(),
+      'model': _model.text.trim(),
+      'service': _service.text.trim(),
+      'part': _part.text.trim().isEmpty ? 'No especificada' : _part.text.trim(),
+      'amount': amount,
+      'whatsapp': _whatsapp.text.trim(),
+      'status': 'GUARDADA',
+    };
+    history.insert(0, quote);
+    if (history.length > 500) history.removeRange(500, history.length);
+    await widget.store.db.insert('settings', {
+      'key': _quotationHistoryKey,
+      'value': jsonEncode(history),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    return quote;
+  }
+
+  pw.Document _buildQuotationImageDocument(
+    Map<String, Object?> quote,
+    Map<String, String> business,
+  ) {
+    final document = pw.Document();
+    final purple = PdfColor.fromHex('#6C4AB6');
+    final pale = PdfColor.fromHex('#F3EFF9');
+    document.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(34),
+      build: (_) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.symmetric(vertical: 24, horizontal: 18),
+            decoration: pw.BoxDecoration(
+              color: purple,
+              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(16)),
+            ),
+            child: pw.Column(children: [
+              pw.Text(business['name'] ?? 'Nombre del taller',
+                textAlign: pw.TextAlign.center,
+                style: const pw.TextStyle(color: PdfColors.white, fontSize: 21, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 8),
+              ..._ticketBusinessHeader(business).skip(1),
+              pw.SizedBox(height: 14),
+              pw.Text('COTIZACIÓN', textAlign: pw.TextAlign.center,
+                style: const pw.TextStyle(color: PdfColors.white, fontSize: 24, fontWeight: pw.FontWeight.bold)),
+              pw.Text('FOLIO ${quote['folio']}', textAlign: pw.TextAlign.center,
+                style: const pw.TextStyle(color: PdfColors.white, fontSize: 9)),
+            ]),
+          ),
+          pw.SizedBox(height: 22),
+          pw.Row(children: [
+            pw.Expanded(child: _quotePdfInfoCard('EMISIÓN', _day(quote['created_at']))),
+            pw.SizedBox(width: 12),
+            pw.Expanded(child: _quotePdfInfoCard('VÁLIDA HASTA', _day(quote['valid_until']))),
+          ]),
+          pw.SizedBox(height: 22),
+          pw.Text('DETALLES DEL SERVICIO', textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(color: purple, fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 12),
+          pw.Container(width: double.infinity, padding: const pw.EdgeInsets.all(20),
+            decoration: pw.BoxDecoration(color: pale, borderRadius: const pw.BorderRadius.all(pw.Radius.circular(14))),
+            child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
+              pw.Text('${quote['model']}', textAlign: pw.TextAlign.center,
+                style: const pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 16),
+              _quotePdfDetail('SERVICIO', '${quote['service']}'),
+              pw.SizedBox(height: 12),
+              pw.Container(width: 110, height: 1, color: PdfColor.fromHex('#DED4EC')),
+              pw.SizedBox(height: 12),
+              _quotePdfDetail('PIEZA', '${quote['part']}'),
+            ]),
+          ),
+          pw.SizedBox(height: 20),
+          pw.Container(width: double.infinity, padding: const pw.EdgeInsets.all(20),
+            decoration: pw.BoxDecoration(color: PdfColor.fromHex('#F0EAF9'),
+              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(14))),
+            child: pw.Column(children: [
+              pw.Text('INVERSIÓN TOTAL', style: pw.TextStyle(color: purple, fontSize: 11, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 7),
+              pw.Text('${_money(quote['amount'])} MXN', style: pw.TextStyle(color: purple, fontSize: 28, fontWeight: pw.FontWeight.bold)),
+              pw.Text('Mano de obra incluida', style: pw.TextStyle(color: PdfColor.fromHex('#766A86'), fontSize: 9)),
+            ]),
+          ),
+          pw.Spacer(),
+          pw.Text('PRECIO RESPETADO HASTA EL ${_day(quote['valid_until'])}',
+            textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(color: purple, fontSize: 9, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 10),
+          pw.Text('¡Gracias por tu preferencia!', style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+        ],
+      ),
+    ));
+    return document;
+  }
+
+  Future<void> _shareQuotationImage(Map<String, Object?> quote) async {
+    final business = await _ticketBusinessInfo(widget.store);
+    final bytes = await _buildQuotationImageDocument(quote, business).save();
+    final raster = await Printing.raster(bytes, pages: const [0], dpi: 180).first;
+    final png = await raster.toPng();
+    final directory = await getTemporaryDirectory();
+    final imageFile = File(p.join(directory.path, '${quote['folio']}.png'));
+    await imageFile.writeAsBytes(png, flush: true);
+    await ExternalActivitySessionGuard.run(() async {
+      await const MethodChannel('com.eshokfix.mobile/share')
+          .invokeMethod<bool>('shareQuotationImage', {
+        'path': imageFile.path,
+        'text': 'Cotización ${quote['folio']} · ${business['name'] ?? 'Taller'}',
+      });
+    });
+  }
+
   Future<void> _sendWhatsApp() async {
     if (_working || !_validateQuote(requireWhatsApp: true)) return;
-    var phone = _whatsapp.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (phone.length == 10) phone = '52$phone';
-    if (phone.length < 10) {
+    final digits = _whatsapp.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length != 10 && !(digits.length == 12 && digits.startsWith('52'))) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Revisa el número de WhatsApp del cliente.')),
+        const SnackBar(content: Text('Escribe un número mexicano válido de 10 dígitos.')),
       );
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _working = true);
     try {
-      final uri = Uri.https('wa.me', '/$phone', {'text': _quoteMessage});
-      final opened = await ExternalActivitySessionGuard.launchAndWaitForResume(
-        () => launchUrl(uri, mode: LaunchMode.externalApplication),
+      final quote = await _saveQuotation();
+      await _shareQuotationImage(quote);
+      if (mounted) messenger.showSnackBar(
+        SnackBar(content: Text('Cotización ${quote['folio']} guardada. Elige WhatsApp para compartir la imagen.')),
       );
-      if (!opened && mounted) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('No se pudo abrir WhatsApp en este dispositivo.')),
-        );
-      }
     } catch (error) {
-      if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('No se pudo abrir WhatsApp: $error')),
-        );
-      }
+      if (mounted) messenger.showSnackBar(
+        SnackBar(content: Text('La cotización quedó guardada, pero no se pudo compartir la imagen: $error')),
+      );
     } finally {
       if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _printThermalQuote(double widthMm) async {
+    if (_working || !_validateQuote()) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _working = true);
+    try {
+      final quote = await _saveQuotation();
+      final business = await _ticketBusinessInfo(widget.store);
+      final doc = pw.Document();
+      final width = widthMm * PdfPageFormat.mm;
+      final purple = PdfColor.fromHex('#6C4AB6');
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat(width, 240 * PdfPageFormat.mm, marginAll: 5 * PdfPageFormat.mm),
+        build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
+          pw.Text(business['name'] ?? 'Taller', textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(fontSize: widthMm == 58 ? 12 : 15, fontWeight: pw.FontWeight.bold)),
+          if ((business['address'] ?? '').isNotEmpty) pw.Text(business['address']!, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 7)),
+          if ((business['phone'] ?? '').isNotEmpty) pw.Text('Tel: ${business['phone']}', style: const pw.TextStyle(fontSize: 7)),
+          pw.SizedBox(height: 5),
+          pw.Text('COTIZACIÓN', style: pw.TextStyle(color: purple, fontSize: 13, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Folio: ${quote['folio']}', style: const pw.TextStyle(fontSize: 7)),
+          pw.Divider(),
+          pw.Text('EMISIÓN', style: const pw.TextStyle(fontSize: 7)),
+          pw.Text(_day(quote['created_at']), style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 4),
+          pw.Text('VÁLIDA HASTA', style: const pw.TextStyle(fontSize: 7)),
+          pw.Text(_day(quote['valid_until']), style: const pw.TextStyle(fontSize: 9)),
+          pw.Divider(),
+          pw.Text('${quote['model']}', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 5),
+          pw.Text('SERVICIO', style: pw.TextStyle(color: purple, fontSize: 7, fontWeight: pw.FontWeight.bold)),
+          pw.Text('${quote['service']}', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 4),
+          pw.Text('PIEZA', style: pw.TextStyle(color: purple, fontSize: 7, fontWeight: pw.FontWeight.bold)),
+          pw.Text('${quote['part']}', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
+          pw.Divider(),
+          pw.Text('TOTAL', style: pw.TextStyle(color: purple, fontSize: 9, fontWeight: pw.FontWeight.bold)),
+          pw.Text('${_money(quote['amount'])}', style: pw.TextStyle(color: purple, fontSize: widthMm == 58 ? 17 : 20, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Mano de obra incluida', style: const pw.TextStyle(fontSize: 7)),
+          pw.SizedBox(height: 12),
+          pw.Text('¡Gracias por tu preferencia!', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8)),
+        ]),
+      ));
+      await ExternalActivitySessionGuard.run(
+        () => Printing.layoutPdf(onLayout: (_) async => doc.save()),
+      );
+    } catch (error) {
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text('No se pudo imprimir la cotización: $error')));
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _choosePrintFormat() async {
+    final format = await showModalBottomSheet<double>(
+      context: context,
+      builder: (context) => SafeArea(child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Formato de impresión', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+          const SizedBox(height: 12),
+          ListTile(leading: const Icon(Icons.receipt_long_outlined), title: const Text('Ticket térmico 58 mm'), onTap: () => Navigator.pop(context, 58)),
+          ListTile(leading: const Icon(Icons.receipt_long), title: const Text('Ticket térmico 80 mm'), onTap: () => Navigator.pop(context, 80)),
+          ListTile(leading: const Icon(Icons.description_outlined), title: const Text('Hoja A4'), onTap: () => Navigator.pop(context, 0)),
+        ]),
+      )),
+    );
+    if (!mounted || format == null) return;
+    if (format == 0) {
+      await _printQuote();
+    } else {
+      await _printThermalQuote(format);
     }
   }
 
@@ -1108,7 +1313,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
           const SizedBox(height: 18),
           const SectionHeading(
             'Contacto del cliente',
-            subtitle: 'Se utilizará para abrir el chat de WhatsApp con la cotización.',
+            subtitle: 'Número de contacto para compartir la imagen de la cotización.',
           ),
           const SizedBox(height: 8),
           _field(
@@ -1121,7 +1326,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
           if (_working) const LinearProgressIndicator(),
           Row(children: [
             Expanded(child: OutlinedButton.icon(
-              onPressed: _working ? null : _printQuote,
+              onPressed: _working ? null : _choosePrintFormat,
               icon: const Icon(Icons.print_outlined),
               label: const Text('Imprimir'),
               style: OutlinedButton.styleFrom(
@@ -1132,7 +1337,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
             Expanded(child: FilledButton.icon(
               onPressed: _working ? null : _sendWhatsApp,
               icon: const Icon(Icons.chat_outlined),
-              label: const Text('WhatsApp'),
+              label: const Text('Guardar y enviar'),
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
