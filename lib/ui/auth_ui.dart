@@ -209,10 +209,18 @@ class _LoginPageState extends State<LoginPage> {
           localizedReason: 'Confirma tu identidad para iniciar sesión en eShokFix',
           options: const AuthenticationOptions(
             biometricOnly: true,
-            stickyAuth: false,
+            // Android may briefly background the Flutter activity while the
+            // system biometric prompt is active. Keep the request alive and
+            // resume it when Android returns focus to eShokFix.
+            stickyAuth: true,
           ),
         );
-        if (!authenticated) return;
+        if (!authenticated) {
+          if (mounted) {
+            setState(() => _error = 'La verificación con huella se interrumpió o fue cancelada. Intenta nuevamente o utiliza tu PIN.');
+          }
+          return;
+        }
 
         final username = await _secure.read(key: 'eshokfix.biometric.username');
         final pin = await _secure.read(key: 'eshokfix.biometric.pin');
