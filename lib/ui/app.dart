@@ -1034,10 +1034,10 @@ class _CotizacionPageState extends State<CotizacionPage> {
     };
     history.insert(0, quote);
     if (history.length > 500) history.removeRange(500, history.length);
-    await widget.store.db.insert('settings', {
-      'key': _quotationHistoryKey,
-      'value': jsonEncode(history),
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await widget.store.db.execute(
+      'INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)',
+      [_quotationHistoryKey, jsonEncode(history)],
+    );
     return quote;
   }
 
