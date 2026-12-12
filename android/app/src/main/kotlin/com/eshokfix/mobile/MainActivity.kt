@@ -274,6 +274,35 @@ class MainActivity : FlutterFragmentActivity() {
         }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
+            "com.eshokfix.mobile/share"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "shareQuotationImage" -> {
+                    try {
+                        val path = call.argument<String>("path")
+                            ?: throw IllegalArgumentException("No se indicó la imagen de la cotización.")
+                        val image = File(path)
+                        if (!image.exists() || !image.isFile || image.length() < 256) {
+                            throw IllegalArgumentException("La imagen de la cotización no existe o está incompleta.")
+                        }
+                        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", image)
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_TEXT, call.argument<String>("text").orEmpty())
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(sendIntent, "Enviar cotización"))
+                        result.success(true)
+                    } catch (error: Exception) {
+                        result.error("QUOTE_SHARE_FAILED", error.message, null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
             SESSION_LIFECYCLE_CHANNEL_NAME
         ).setMethodCallHandler { call, result ->
             when (call.method) {
