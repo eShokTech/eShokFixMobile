@@ -12,6 +12,7 @@ import 'data/lectura_sync_service.dart';
 import 'data/enterprise_identity_service.dart';
 import 'data/multibranch_license_service.dart';
 import 'ui/app.dart';
+import 'services/external_activity_session_guard.dart';
 import 'ui/auth_ui.dart';
 import 'ui/theme.dart';
 import 'ui/license_gate.dart';
