@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:eshokfix_mobile/ui/app.dart';
+import 'package:eshokfix_mobile/services/external_activity_session_guard.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
