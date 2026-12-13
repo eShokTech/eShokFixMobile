@@ -220,7 +220,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       final folio = _moneyFolio('EF', orderId);
       await tx.update('service_orders', {'folio': folio}, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
-        'order_id': orderId, 'from_status': null, 'to_status': initialStatus,
+        'order_id': orderId, 'from_status': null, 'to_status': OrderWorkflow.legacyStatus(initialStatus),
         'description': initialStatus == 'DIAGNOSTICO' ? 'Equipo recibido para diagnóstico' : 'Equipo recibido y registrado', 'created_at': now,
       });
       await tx.insert('whatsapp_events', {
@@ -301,7 +301,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'total': total, 'status': 'EN_REPARACION', 'paid': newPaid, 'deposit': paid,
       }, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
-        'order_id': orderId, 'from_status': OrderWorkflow.normalizeStatus(order['status']?.toString() ?? ''), 'to_status': 'EN_REPARACION',
+        'order_id': orderId, 'from_status': OrderWorkflow.legacyStatus(order['status']?.toString() ?? ''), 'to_status': 'REPARACION',
         'description': 'Diagnóstico autorizado. Servicio cambiado a $serviceName y reparación iniciada.',
         'created_at': now,
       });
@@ -470,8 +470,8 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }, where: 'id=?', whereArgs: [id]);
       await tx.insert('order_events', {
         'order_id': id,
-        'from_status': 'ESPERANDO_AUTORIZACION',
-        'to_status': 'ESPERANDO_AUTORIZACION',
+        'from_status': 'ESPERA_AUTORIZACION',
+        'to_status': 'ESPERA_AUTORIZACION',
         'description': 'Autorización del cliente registrada · ${authorizedBy.trim()} · $normalizedMethod',
         'created_at': now,
       });
@@ -558,7 +558,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         if (canonicalNext != 'EN_REPARACION') 'operational_stage': '',
       }, where: 'id=?', whereArgs: [id]);
       await tx.insert('order_events', {
-        'order_id': id, 'from_status': old, 'to_status': canonicalNext,
+        'order_id': id, 'from_status': OrderWorkflow.legacyStatus(old), 'to_status': OrderWorkflow.legacyStatus(canonicalNext),
         'description': note.trim().isEmpty ? OrderWorkflow.description(canonicalNext) : note.trim(),
         'created_at': now,
       });
@@ -602,7 +602,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'PRUEBAS' => 'Información operativa: equipo en pruebas',
         _ => 'Información operativa: sin espera de refacción ni pruebas pendientes',
       };
-      await tx.insert('order_events', {'order_id': id, 'from_status': status, 'to_status': status, 'description': note.trim().isEmpty ? description : '$description · ${note.trim()}', 'created_at': now});
+      await tx.insert('order_events', {'order_id': id, 'from_status': OrderWorkflow.legacyStatus(status), 'to_status': OrderWorkflow.legacyStatus(status), 'description': note.trim().isEmpty ? description : '$description · ${note.trim()}', 'created_at': now});
       await tx.insert('audit_log', {'entity': 'service_order', 'entity_id': id, 'action': 'OPERATIONAL_STAGE', 'detail': '$stage · ${note.trim()}', 'created_at': now});
       await tx.insert('sync_outbox', {
         'entity': 'service_order', 'entity_id': id, 'operation': 'OPERATIONAL_STAGE',
@@ -668,7 +668,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'refunded_total': previousRefunds + refund,
       }, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
-        'order_id': orderId, 'from_status': status, 'to_status': 'CANCELADO',
+        'order_id': orderId, 'from_status': OrderWorkflow.legacyStatus(status), 'to_status': 'CANCELADO',
         'description': 'Orden cancelada · ${reason.trim()} · Reembolso ${refund.toStringAsFixed(2)}',
         'created_at': now,
       });
