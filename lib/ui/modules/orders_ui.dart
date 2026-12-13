@@ -106,14 +106,12 @@ class _NewOrderPageState extends State<NewOrderPage> {
 
   void _applyServiceDefaults() {
     final fixed = _num(_selectedService?['fixed']);
-    if (_isDiagnosis) {
-      _labor.text = '0'; _parts.text = '0'; _discount.text = '0'; _deposit.text = '0';
-    } else if (_chargeMode == 'FIXED') {
-      _labor.text = fixed.toStringAsFixed(2); _parts.text = '0';
-      _discount.text = '0'; _deposit.text = fixed.toStringAsFixed(2);
-    } else {
-      _deposit.text = '0';
-    }
+    _labor.text = !_isDiagnosis && _chargeMode == 'FIXED'
+        ? fixed.toStringAsFixed(2)
+        : '0';
+    _parts.text = '0';
+    _discount.text = '0';
+    _deposit.text = '0';
   }
 
   @override
@@ -205,13 +203,13 @@ class _NewOrderPageState extends State<NewOrderPage> {
     try {
       await widget.store.createOrder(
         clientId: _clientId!, serviceName: _serviceName,
-        initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : _str(_selectedService?['initial'], 'RECIBIDO'),
+        initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : 'REGISTRADO',
         brand: _brand.text, model: _model.text,
         failure: _failure.text, condition: _condition.text, accessories: _accessories.text,
         technician: _technician.text,
-        labor: _isDiagnosis ? 0 : _v(_labor), parts: _isDiagnosis ? 0 : _v(_parts),
-        discount: _isDiagnosis ? 0 : _v(_discount),
-        deposit: _isDiagnosis || !_can('orders.pay') || _chargeMode == 'NONE' || _chargeMode == 'PENDING' ? 0 : (_chargeMode == 'FIXED' ? _v(_labor) + _v(_parts) - _v(_discount) : _v(_deposit)),
+        labor: _isDiagnosis ? 0 : _v(_labor), parts: 0,
+        discount: 0,
+        deposit: _isDiagnosis || !_can('orders.pay') ? 0 : _v(_deposit),
         depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text,
         serial: _serial.text, warrantyDays: int.tryParse(_warranty.text) ?? 30,
       );
@@ -312,32 +310,35 @@ class _NewOrderPageState extends State<NewOrderPage> {
           ),
           if (!_isDiagnosis) ...[
             _gap(),
-            _twoFields(_field(_labor, 'Mano de obra', number: true),
-              _field(_parts, 'Refacciones / materiales', number: true)),
-            _gap(),
-            _field(_discount, 'Descuento', number: true),
-            if (_chargeMode == 'FIXED')
-              Padding(padding: const EdgeInsets.only(top: 7), child: Text(
-                'Tarifa fija configurada: ${_money(_selectedService?['fixed'])}. Se registra como cobro completo.',
-                style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
-            if (_chargeMode == 'PENDING' || _chargeMode == 'NONE')
-              Padding(padding: const EdgeInsets.only(top: 7), child: Text(
-                _chargeMode == 'PENDING' ? 'El cobro quedará pendiente, sin anticipo.' : 'Este servicio no solicita cobro inicial.',
-                style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
-            if (_chargeMode == 'DEPOSIT' && _can('orders.pay')) ...[
-              _gap(), _field(_deposit, 'Anticipo', number: true), _gap(),
-              DropdownButtonFormField<String>(
-                initialValue: _depositMethod,
-                decoration: const InputDecoration(labelText: 'Medio del anticipo'),
-                items: const ['EFECTIVO','TRANSFERENCIA','TARJETA','OTRO']
-                  .map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-                onChanged: (value) => setState(() => _depositMethod = value ?? _depositMethod),
+            _field(_labor, 'Total', number: true, onChanged: (_) => setState(() {})),
+            if (_can('orders.pay')) ...[
+              _gap(),
+              _field(_deposit, 'Anticipo', number: true, onChanged: (_) => setState(() {})),
+              _gap(6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'Restante: ${_money((_v(_labor) - _v(_deposit)).clamp(0, double.infinity))}',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: eShokPurple),
+                ),
               ),
             ],
+            if (_chargeMode == 'FIXED')
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Tarifa configurada: ${_money(_selectedService?['fixed'])}. Puedes ajustar el total.',
+                  style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+                ),
+              ),
           ] else
-            const Padding(padding: EdgeInsets.only(top: 8), child: Text(
-              'Diagnóstico se registra directamente. No aparece el paso de anticipo; podrás convertirlo en otro servicio cuando el cliente lo autorice.',
-              style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Diagnóstico se registra directamente, sin anticipo. Si el cliente autoriza una reparación, podrás convertir el expediente.',
+                style: TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+              ),
+            ),
           _gap(),
           _twoFields(_field(_technician, 'Técnico asignado'), _field(_warranty, 'Garantía (días)', number: true)),
           _gap(), _field(_notes, 'Notas internas', lines: 2),
