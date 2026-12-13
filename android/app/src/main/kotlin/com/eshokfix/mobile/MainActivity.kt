@@ -286,13 +286,34 @@ class MainActivity : FlutterFragmentActivity() {
                             throw IllegalArgumentException("La imagen de la cotización no existe o está incompleta.")
                         }
                         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", image)
+                        val recipient = call.argument<String>("recipient").orEmpty()
+                            .filter { it.isDigit() }
+                        val jid = if (recipient.isNotBlank()) {
+                            val international = if (recipient.length == 10) "52$recipient" else recipient
+                            "$international@s.whatsapp.net"
+                        } else ""
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "image/png"
                             putExtra(Intent.EXTRA_STREAM, uri)
                             putExtra(Intent.EXTRA_TEXT, call.argument<String>("text").orEmpty())
+                            if (jid.isNotEmpty()) putExtra("jid", jid)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        startActivity(Intent.createChooser(sendIntent, "Enviar cotización"))
+                        val whatsappTargets = listOf("com.whatsapp", "com.whatsapp.w4b")
+                        val whatsappPackage = whatsappTargets.firstOrNull { target ->
+                            try {
+                                packageManager.getPackageInfo(target, 0)
+                                true
+                            } catch (_: PackageManager.NameNotFoundException) {
+                                false
+                            }
+                        }
+                        if (whatsappPackage != null) {
+                            sendIntent.setPackage(whatsappPackage)
+                            startActivity(sendIntent)
+                        } else {
+                            startActivity(Intent.createChooser(sendIntent, "Instala WhatsApp para enviar la cotización"))
+                        }
                         result.success(true)
                     } catch (error: Exception) {
                         result.error("QUOTE_SHARE_FAILED", error.message, null)
