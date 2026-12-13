@@ -316,6 +316,52 @@ class LocalStore {
     await _outbox('service_order', id, 'DIAGNOSIS_UPDATE', {'diagnosis': diagnosis, 'notes': notes});
   }
 
+  Future<void> changeOrderService({
+    required int orderId,
+    required String serviceType,
+    required String serviceName,
+    required String authorization,
+    required double labor,
+    required double parts,
+    required double discount,
+  }) async {
+    if (authorization.trim().isEmpty) {
+      throw ArgumentError('Registra quién autorizó el cambio y su autorización.');
+    }
+    if (labor < 0 || parts < 0 || discount < 0) {
+      throw ArgumentError('La cotización no puede contener importes negativos.');
+    }
+    final current = await order(orderId);
+    if (current == null) throw StateError('No se encontró el expediente.');
+    if (current['service_type'] != 'DIAGNOSTICO') {
+      throw StateError('Solo los expedientes iniciados como Diagnóstico pueden usar este cambio de servicio.');
+    }
+    final total = (labor + parts - discount).clamp(0, double.infinity).toDouble();
+    final now = _now();
+    await db.transaction((tx) async {
+      await tx.update('service_orders', {
+        'service_type': serviceType, 'labor': labor, 'parts_total': parts,
+        'discount': discount, 'total': total,
+      }, where: 'id=?', whereArgs: [orderId]);
+      await tx.insert('order_events', {
+        'order_id': orderId, 'from_status': current['status'], 'to_status': current['status'],
+        'description': 'Cambio autorizado de servicio: Diagnóstico → $serviceName. Autorizó: ${authorization.trim()}. Cotización: $total',
+        'created_at': now, 'actor': authorization.trim(),
+      });
+      await tx.insert('audit_log', {
+        'entity': 'service_order', 'entity_id': orderId, 'action': 'AUTHORIZED_SERVICE_CHANGE',
+        'detail': 'DIAGNOSTICO → $serviceType; autorizado por ${authorization.trim()}; total $total',
+        'created_at': now, 'actor': authorization.trim(),
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order', 'entity_id': orderId, 'operation': 'SERVICE_CHANGE',
+        'payload': jsonEncode({'service_type': serviceType, 'service_name': serviceName,
+          'labor': labor, 'parts_total': parts, 'discount': discount, 'total': total,
+          'authorization': authorization.trim()}), 'created_at': now,
+      });
+    });
+  }
+
   Future<void> setOrderStatus(int id, String next, {String note = ''}) async {
     final current = await order(id);
     if (current == null) throw StateError('No se encontró el expediente.');
