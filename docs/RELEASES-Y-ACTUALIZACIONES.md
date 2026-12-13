@@ -4,12 +4,12 @@
 
 La última publicación estable confirmada es:
 
-- Versión: `0.0.1.0040`
-- Release: `mobile-817`
-- `versionCode`: `817`
+- Versión: `0.0.1.0047`
+- Release: `mobile-930`
+- `versionCode`: `930`
 - APK: `eShokFix-Mobile-release.apk`
 
-La siguiente compilación correctiva conserva **`0.0.1.0040`** y genera un `versionCode` superior a 817.
+La siguiente compilación de funciones será **`0.0.1.0048`** y debe generar un `versionCode` superior a 930.
 
 ## Reglas obligatorias de continuidad
 
@@ -32,13 +32,13 @@ El workflow compara la firma del APK nuevo con esta huella. Si faltan los secret
 
 ## Workflow y ramas autorizadas
 
-`0.0.1.0040` se compila desde:
+`0.0.1.0048` se compila desde:
 
 `feature/mobile-total-sync-0024`
 
 Las ramas que actualmente tienen reglas de publicación firmada también incluyen `main`, `feature/mobile-navigation-pos-ux`, `feature/lectura-eshok-mobile-sync` y `feature/appmanager-secure-activation-sync`. La rama activa de integración multisucursal debe conservarse en esa allowlist.
 
-Cada publicación crea un GitHub Release `mobile-<run_number>` y adjunta `eShokFix-Mobile-release.apk`. Antes de publicar, el workflow comprueba package ID, versionName, versionCode, tamaño y certificado de firma, y exige que el versionCode supere 817.
+Cada publicación crea un GitHub Release `mobile-<run_number>` y adjunta `eShokFix-Mobile-release.apk`. Antes de publicar, el workflow comprueba package ID, versionName, versionCode, tamaño y certificado de firma, y exige que el versionCode supere 930.
 
 ## Distribución desde App Manager
 
@@ -94,3 +94,14 @@ La publicación automatizada no sustituye la última comprobación física entre
 - Los estados de espera, reparación y pruebas se presentan como En proceso. Se mantienen los estados internos y las transiciones que protegen autorizaciones, pagos e historial.
 - La migración aprovecha el esquema existente y conserva expedientes, pagos y datos de Lectura eShok.
 - La actualización se distribuye por el mismo canal de App Manager / GitHub Releases, con `com.eshokfix.mobile`, certificado estable y APK release firmado `eShokFix-Mobile-release.apk`. No se distribuye un APK debug como actualización.
+
+
+## Flujo de órdenes y compatibilidad de estados (.0048)
+
+- Estados principales: REGISTRADO, DIAGNOSTICO, ESPERANDO_AUTORIZACION, EN_REPARACION, LISTO y ENTREGADO. CANCELADO es terminal.
+- REGISTRADO avanza a DIAGNOSTICO; DIAGNOSTICO pasa a ESPERANDO_AUTORIZACION; la reparación no puede comenzar hasta registrar la autorización del cliente; después avanza a EN_REPARACION, LISTO y ENTREGADO.
+- Espera de refacciones y pruebas quedan como información operativa del expediente y eventos de historial. No sustituyen el estado principal ni agregan pantallas obligatorias.
+- La migración SQLite 16 a 17 normaliza los códigos antiguos: RECIBIDO → REGISTRADO; ESPERA_AUTORIZACION → ESPERANDO_AUTORIZACION; ESPERA_REFACCION, REPARACION y PRUEBAS → EN_REPARACION. Los eventos históricos no se reescriben y las marcas de refacción/pruebas se conservan en operational_stage.
+- En Lectura eShok, status mantiene los códigos conocidos por clientes PC existentes y workflow_status comunica el estado canónico móvil. El móvil acepta workflow_status o, en su ausencia, normaliza status heredado.
+- Para una reparación, la recepción presenta Total y Anticipo. Restante se calcula como Total menos Anticipo. El importe del anticipo permanece en payments, cash_movements y sync_outbox; no se reemplaza ni se pierde el historial de cobros.
+- El APK .0048 debe conservar applicationId com.eshokfix.mobile y el certificado SHA-256 estable ya validado en .0047. La publicación solo se considera terminada después de validar el APK release firmado y el GitHub Release.
