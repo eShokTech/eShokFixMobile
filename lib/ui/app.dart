@@ -1289,6 +1289,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
           .invokeMethod<bool>('shareQuotationImage', {
         'path': imageFile.path,
         'text': 'Cotización ${quote['folio']} · ${business['name'] ?? 'Taller'}',
+        'recipient': quote['whatsapp']?.toString() ?? '',
       });
       return opened == true;
     });
