@@ -88,10 +88,33 @@ class _NewOrderPageState extends State<NewOrderPage> {
   final _notes = TextEditingController();
   final _warranty = TextEditingController(text: '30');
   List<Map<String, Object?>> _clients = [];
+  List<Map<String, Object?>> _services = [];
   int? _clientId;
+  String _serviceName = 'Diagnóstico';
   String _depositMethod = 'EFECTIVO';
   bool _saving = false;
   bool _loading = true;
+
+  Map<String, Object?>? get _selectedService {
+    for (final service in _services) {
+      if (service['name'] == _serviceName) return service;
+    }
+    return null;
+  }
+  String get _chargeMode => _str(_selectedService?['charge'], 'NONE');
+  bool get _isDiagnosis => _serviceName == 'Diagnóstico';
+
+  void _applyServiceDefaults() {
+    final fixed = _num(_selectedService?['fixed']);
+    if (_isDiagnosis) {
+      _labor.text = '0'; _parts.text = '0'; _discount.text = '0'; _deposit.text = '0';
+    } else if (_chargeMode == 'FIXED') {
+      _labor.text = fixed.toStringAsFixed(2); _parts.text = '0';
+      _discount.text = '0'; _deposit.text = fixed.toStringAsFixed(2);
+    } else {
+      _deposit.text = '0';
+    }
+  }
 
   @override
   void initState() {
@@ -103,9 +126,32 @@ class _NewOrderPageState extends State<NewOrderPage> {
     try {
       final rows = await widget.store.clients();
       final warrantyDays = await widget.store.setting('default_warranty_days', fallback: '30');
+      final rawServices = await widget.store.setting('orders.services', fallback: '');
+      List<Map<String, Object?>> services = [];
+      try {
+        if (rawServices.isNotEmpty) {
+          services = (jsonDecode(rawServices) as List)
+              .map((entry) => Map<String, Object?>.from(entry as Map)).toList();
+        }
+      } catch (_) {}
+      if (services.isEmpty) {
+        services = [
+          {'name':'Diagnóstico','charge':'NONE','initial':'DIAGNOSTICO','fixed':0.0},
+          {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
+          {'name':'Cambio de batería','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
+          {'name':'Centro de carga','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
+          {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
+          {'name':'Mantenimiento','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
+          {'name':'Otro servicio','charge':'PENDING','initial':'RECIBIDO','fixed':0.0},
+        ];
+      }
       if (!mounted) return;
       setState(() {
         _clients = rows;
+        _services = services;
+        _serviceName = services.any((s) => s['name'] == _serviceName)
+            ? _serviceName : 'Diagnóstico';
+        _applyServiceDefaults();
         _clientId ??= rows.isNotEmpty ? rows.first['id'] as int : null;
         _warranty.text = warrantyDays;
         _loading = false;
@@ -158,10 +204,14 @@ class _NewOrderPageState extends State<NewOrderPage> {
     setState(() => _saving = true);
     try {
       await widget.store.createOrder(
-        clientId: _clientId!, brand: _brand.text, model: _model.text,
+        clientId: _clientId!, serviceName: _serviceName,
+        initialStatus: _str(_selectedService?['initial'], _isDiagnosis ? 'DIAGNOSTICO' : 'RECIBIDO'),
+        brand: _brand.text, model: _model.text,
         failure: _failure.text, condition: _condition.text, accessories: _accessories.text,
-        technician: _technician.text, labor: _v(_labor), parts: _v(_parts),
-        discount: _v(_discount), deposit: _can('orders.pay') ? _v(_deposit) : 0,
+        technician: _technician.text,
+        labor: _isDiagnosis ? 0 : _v(_labor), parts: _isDiagnosis ? 0 : _v(_parts),
+        discount: _isDiagnosis ? 0 : _v(_discount),
+        deposit: _isDiagnosis || !_can('orders.pay') || _chargeMode == 'NONE' || _chargeMode == 'PENDING' ? 0 : (_chargeMode == 'FIXED' ? _v(_labor) + _v(_parts) - _v(_discount) : _v(_deposit)),
         depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text,
         serial: _serial.text, warrantyDays: int.tryParse(_warranty.text) ?? 30,
       );
@@ -254,30 +304,51 @@ class _NewOrderPageState extends State<NewOrderPage> {
           _field(_accessories, 'Accesorios recibidos'),
         ]),
         _gap(),
-        _section('Servicio y asignación', 'Costos iniciales y responsable', Icons.build_outlined, [
-          _twoFields(_field(_labor, 'Mano de obra', number: true), _field(_parts, 'Refacciones manuales (sin inventario)', number: true)),
+        _section('Servicio y asignación', 'Selecciona el trabajo solicitado', Icons.build_outlined, [
+          DropdownButtonFormField<String>(
+            initialValue: _serviceName,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Servicio solicitado'),
+            items: _services.map((service) => DropdownMenuItem(
+              value: _str(service['name']), child: Text(_str(service['name']),
+                overflow: TextOverflow.ellipsis),
+            )).toList(),
+            onChanged: (value) => setState(() {
+              _serviceName = value ?? _serviceName;
+              _applyServiceDefaults();
+            }),
+          ),
+          if (!_isDiagnosis) ...[
+            _gap(),
+            _twoFields(_field(_labor, 'Mano de obra', number: true),
+              _field(_parts, 'Refacciones / materiales', number: true)),
+            _gap(),
+            _field(_discount, 'Descuento', number: true),
+            if (_chargeMode == 'FIXED')
+              Padding(padding: const EdgeInsets.only(top: 7), child: Text(
+                'Tarifa fija configurada: ${_money(_selectedService?['fixed'])}. Se registra como cobro completo.',
+                style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
+            if (_chargeMode == 'PENDING' || _chargeMode == 'NONE')
+              Padding(padding: const EdgeInsets.only(top: 7), child: Text(
+                _chargeMode == 'PENDING' ? 'El cobro quedará pendiente, sin anticipo.' : 'Este servicio no solicita cobro inicial.',
+                style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
+            if (_chargeMode == 'DEPOSIT' && _can('orders.pay')) ...[
+              _gap(), _field(_deposit, 'Anticipo', number: true), _gap(),
+              DropdownButtonFormField<String>(
+                initialValue: _depositMethod,
+                decoration: const InputDecoration(labelText: 'Medio del anticipo'),
+                items: const ['EFECTIVO','TRANSFERENCIA','TARJETA','OTRO']
+                  .map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+                onChanged: (value) => setState(() => _depositMethod = value ?? _depositMethod),
+              ),
+            ],
+          ] else
+            const Padding(padding: EdgeInsets.only(top: 8), child: Text(
+              'Diagnóstico se registra directamente. No aparece el paso de anticipo; podrás convertirlo en otro servicio cuando el cliente lo autorice.',
+              style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
           _gap(),
           _twoFields(_field(_technician, 'Técnico asignado'), _field(_warranty, 'Garantía (días)', number: true)),
-          _gap(),
-          _field(_notes, 'Notas internas', lines: 3),
-        ]),
-        _gap(),
-        _section('Cobro inicial', 'Descuento y anticipo, según permisos', Icons.payments_outlined, [
-          if (_can('orders.pay'))
-            _twoFields(_field(_discount, 'Descuento', number: true),
-              _field(_deposit, 'Anticipo', number: true))
-          else
-            _field(_discount, 'Descuento', number: true),
-          if (_can('orders.pay')) ...[
-            _gap(),
-            DropdownButtonFormField<String>(
-              initialValue: _depositMethod,
-              decoration: const InputDecoration(labelText: 'Medio del anticipo'),
-              items: const ['EFECTIVO','TRANSFERENCIA','TARJETA','OTRO']
-                .map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-              onChanged: (value) => setState(() => _depositMethod = value ?? _depositMethod),
-            ),
-          ],
+          _gap(), _field(_notes, 'Notas internas', lines: 2),
         ]),
         _gap(),
         const Padding(padding: EdgeInsets.symmetric(vertical: 4),
