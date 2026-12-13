@@ -1718,9 +1718,18 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
     )));
     name.dispose();fixed.dispose();
     if(result==null||result['name']==''||!mounted)return;
+    if (_str(result['name']).toLowerCase() == 'diagnóstico') {
+      result['charge'] = 'NONE';
+      result['initial'] = 'DIAGNOSTICO';
+      result['fixed'] = 0.0;
+    }
     setState((){
       final i=_services.indexWhere((s)=>s['name']==item?['name']);
-      if(i>=0)_services[i]=result;else _services.add(result);
+      if (i >= 0) {
+        _services[i] = result;
+      } else {
+        _services.add(result);
+      }
     });
   }
   Future<void> _remove(Map<String,Object?> item) async {
