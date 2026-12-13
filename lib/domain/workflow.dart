@@ -2,10 +2,7 @@ class OrderWorkflow {
   static const statuses = <String>[
     'RECIBIDO',
     'DIAGNOSTICO',
-    'ESPERA_AUTORIZACION',
-    'ESPERA_REFACCION',
     'REPARACION',
-    'PRUEBAS',
     'LISTO',
     'ENTREGADO',
     'CANCELADO',
@@ -14,10 +11,10 @@ class OrderWorkflow {
   static const labels = <String, String>{
     'RECIBIDO': 'Recibido',
     'DIAGNOSTICO': 'Diagnóstico',
-    'ESPERA_AUTORIZACION': 'Esperando autorización',
-    'ESPERA_REFACCION': 'Esperando refacción',
-    'REPARACION': 'En reparación',
-    'PRUEBAS': 'Pruebas',
+    'ESPERA_AUTORIZACION': 'En proceso',
+    'ESPERA_REFACCION': 'En proceso',
+    'REPARACION': 'En proceso',
+    'PRUEBAS': 'En proceso',
     'LISTO': 'Listo para entregar',
     'ENTREGADO': 'Entregado',
     'CANCELADO': 'Cancelado',
@@ -39,4 +36,6 @@ class OrderWorkflow {
       from == to || (transitions[from]?.contains(to) ?? false);
 
   static String label(String status) => labels[status] ?? status;
+
+  static bool isInProgress(String status) => const {'ESPERA_AUTORIZACION', 'ESPERA_REFACCION', 'REPARACION', 'PRUEBAS'}.contains(status);
 }
