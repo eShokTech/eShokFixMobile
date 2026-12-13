@@ -1113,6 +1113,169 @@ class _CotizacionPageState extends State<CotizacionPage> {
     return document;
   }
 
+  Future<void> _openSavedQuotation(Map<String, Object?> quote) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Cotización ${quote['folio']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          Text('${quote['model']} · ${_money(quote['amount'])}',
+            style: const TextStyle(color: Color(0xFF81778D), fontSize: 12)),
+          const SizedBox(height: 14),
+          ListTile(leading: const Icon(Icons.visibility_outlined), title: const Text('Ver cotización'),
+            onTap: () => Navigator.pop(context, 'view')),
+          ListTile(leading: const Icon(Icons.print_outlined), title: const Text('Reimprimir'),
+            onTap: () => Navigator.pop(context, 'print')),
+          ListTile(leading: const Icon(Icons.chat_outlined), title: const Text('Reenviar imagen por WhatsApp'),
+            onTap: () => Navigator.pop(context, 'share')),
+        ]),
+      )),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'view') {
+      await _showSavedQuotationPreview(quote);
+    } else if (action == 'print') {
+      await _chooseSavedPrintFormat(quote);
+    } else if (action == 'share') {
+      await _resendSavedQuotation(quote);
+    }
+  }
+
+  Future<void> _showSavedQuotationPreview(Map<String, Object?> quote) async {
+    final business = await _ticketBusinessInfo(widget.store);
+    final bytes = await _buildQuotationImageDocument(quote, business).save();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.all(14), child: Text('Cotización ${quote['folio']}',
+            style: const TextStyle(fontWeight: FontWeight.w800))),
+          Flexible(child: PdfPreview(
+            build: (_) async => bytes,
+            canChangeOrientation: false,
+            canChangePageFormat: false,
+            allowPrinting: false,
+            allowSharing: false,
+            pdfFileName: '${quote['folio']}.pdf',
+          )),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar')),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _chooseSavedPrintFormat(Map<String, Object?> quote) async {
+    final format = await showModalBottomSheet<double>(
+      context: context,
+      builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Padding(padding: EdgeInsets.all(16), child: Text('Reimprimir cotización',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+        ListTile(title: const Text('Ticket térmico 58 mm'), onTap: () => Navigator.pop(context, 58)),
+        ListTile(title: const Text('Ticket térmico 80 mm'), onTap: () => Navigator.pop(context, 80)),
+        ListTile(title: const Text('Hoja A4'), onTap: () => Navigator.pop(context, 0)),
+      ])),
+    );
+    if (!mounted || format == null) return;
+    if (format == 0) {
+      await _printSavedQuotationA4(quote);
+    } else {
+      await _printSavedQuotationThermal(quote, format);
+    }
+  }
+
+  Future<void> _printSavedQuotationA4(Map<String, Object?> quote) async {
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      final business = await _ticketBusinessInfo(widget.store);
+      final bytes = await _buildQuotationImageDocument(quote, business).save();
+      await ExternalActivitySessionGuard.run(
+        () => Printing.layoutPdf(onLayout: (_) async => bytes),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo reimprimir: $error')));
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _printSavedQuotationThermal(
+    Map<String, Object?> quote, double widthMm,
+  ) async {
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      final business = await _ticketBusinessInfo(widget.store);
+      final doc = pw.Document();
+      final width = widthMm * PdfPageFormat.mm;
+      final purple = PdfColor.fromHex('#6C4AB6');
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat(width, 240 * PdfPageFormat.mm,
+          marginAll: 5 * PdfPageFormat.mm),
+        build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
+          pw.Text(business['name'] ?? 'Taller', textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(fontSize: widthMm == 58 ? 12 : 15, fontWeight: pw.FontWeight.bold)),
+          if ((business['address'] ?? '').isNotEmpty)
+            pw.Text(business['address']!, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 7)),
+          if ((business['phone'] ?? '').isNotEmpty)
+            pw.Text('Tel: ${business['phone']}', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 7)),
+          pw.SizedBox(height: 5),
+          pw.Text('COTIZACIÓN', style: pw.TextStyle(color: purple, fontSize: 13, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Folio: ${quote['folio']}', style: const pw.TextStyle(fontSize: 7)),
+          pw.Divider(),
+          pw.Text('EMISIÓN', style: const pw.TextStyle(fontSize: 7)),
+          pw.Text(_day(quote['created_at']), style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 4),
+          pw.Text('VÁLIDA HASTA', style: const pw.TextStyle(fontSize: 7)),
+          pw.Text(_day(quote['valid_until']), style: const pw.TextStyle(fontSize: 9)),
+          pw.Divider(),
+          pw.Text(quote['model'].toString(), textAlign: pw.TextAlign.center,
+            style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 5),
+          pw.Text('SERVICIO', style: pw.TextStyle(color: purple, fontSize: 7, fontWeight: pw.FontWeight.bold)),
+          pw.Text(quote['service'].toString(), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 4),
+          pw.Text('PIEZA', style: pw.TextStyle(color: purple, fontSize: 7, fontWeight: pw.FontWeight.bold)),
+          pw.Text(quote['part'].toString(), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
+          pw.Divider(),
+          pw.Text('TOTAL', style: pw.TextStyle(color: purple, fontSize: 9, fontWeight: pw.FontWeight.bold)),
+          pw.Text(_money(quote['amount']), style: pw.TextStyle(color: purple,
+            fontSize: widthMm == 58 ? 17 : 20, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Mano de obra incluida', style: const pw.TextStyle(fontSize: 7)),
+          pw.SizedBox(height: 12),
+          pw.Text('¡Gracias por tu preferencia!', textAlign: pw.TextAlign.center,
+            style: const pw.TextStyle(fontSize: 8)),
+        ]),
+      ));
+      await ExternalActivitySessionGuard.run(
+        () => Printing.layoutPdf(onLayout: (_) async => doc.save()),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo reimprimir: $error')));
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _resendSavedQuotation(Map<String, Object?> quote) async {
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      await _shareQuotationImage(quote);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo reenviar la cotización: $error')));
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _shareQuotationImage(Map<String, Object?> quote) async {
     final business = await _ticketBusinessInfo(widget.store);
     final bytes = await _buildQuotationImageDocument(quote, business).save();
@@ -1357,7 +1520,10 @@ class _CotizacionPageState extends State<CotizacionPage> {
               return Column(children: rows.take(20).map((quote) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: GlassCard(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  child: Row(children: [
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: _working ? null : () => _openSavedQuotation(quote),
+                    child: Row(children: [
                     const Icon(Icons.receipt_long_outlined, color: eShokPurple),
                     const SizedBox(width: 10),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1366,7 +1532,10 @@ class _CotizacionPageState extends State<CotizacionPage> {
                         style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                     ])),
                     Text(_money(quote['amount']), style: const TextStyle(fontWeight: FontWeight.w800, color: eShokPurple)),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.chevron_right, color: Color(0xFF81778D)),
                   ]),
+                  ),
                 ),
               )).toList());
             },
