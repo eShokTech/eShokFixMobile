@@ -91,7 +91,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
   List<Map<String, Object?>> _services = [];
   int? _clientId;
   String _serviceName = 'Diagnóstico';
-  String _depositMethod = 'EFECTIVO';
+  final String _depositMethod = 'EFECTIVO';
   bool _saving = false;
   bool _loading = true;
 
