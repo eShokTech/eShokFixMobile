@@ -1163,8 +1163,64 @@ class _UsersPageState extends State<UsersPage> { late Future<List<Map<String, Ob
 class UserDialog extends StatefulWidget { const UserDialog({super.key, required this.store}); final LocalStore store; @override State<UserDialog> createState() => _UserDialogState(); }
 class _UserDialogState extends State<UserDialog> { final username = TextEditingController(); final name = TextEditingController(); String role = 'TECNICO'; @override void dispose() { username.dispose(); name.dispose(); super.dispose(); } @override Widget build(BuildContext context) => AlertDialog(title: const Text('Nuevo usuario'), content: Column(mainAxisSize: MainAxisSize.min, children: [_field(username, 'Usuario', required: true), const SizedBox(height: 8), _field(name, 'Nombre visible', required: true), const SizedBox(height: 8), DropdownButtonFormField<String>(value: role, decoration: const InputDecoration(labelText: 'Rol'), items: const ['ADMIN','ENCARGADO','TECNICO','CAJA'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setState(() => role = v ?? role))]), actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')), FilledButton(onPressed: () async { if (username.text.trim().isEmpty || name.text.trim().isEmpty) return; try { await widget.store.saveUser(username: username.text, name: name.text, role: role); if (context.mounted) Navigator.pop(context, true); } catch (e) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); } }, child: const Text('Guardar'))]); }
 
+class ServiceCatalogDialog extends StatefulWidget {
+  const ServiceCatalogDialog({super.key, required this.store});
+  final LocalStore store;
+  @override State<ServiceCatalogDialog> createState() => _ServiceCatalogDialogState();
+}
+class _ServiceCatalogDialogState extends State<ServiceCatalogDialog> {
+  late Future<List<Map<String, Object?>>> _future = widget.store.serviceCatalog(activeOnly: false);
+  void _refresh() => setState(() => _future = widget.store.serviceCatalog(activeOnly: false));
+  Future<void> _edit([Map<String, Object?>? service]) async {
+    final name = TextEditingController(text: _str(service?['name']));
+    final amount = TextEditingController(text: _str(service?['amount'], '0'));
+    String mode = _str(service?['mode'], 'DEPOSIT');
+    final result = await showDialog<Map<String, Object?>>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
+      title: Text(service == null ? 'Agregar servicio' : 'Editar servicio'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'Nombre del servicio')),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(value: mode, decoration: const InputDecoration(labelText: 'Modalidad de cobro'), items: const [
+          DropdownMenuItem(value: 'DEPOSIT', child: Text('Anticipo y saldo')),
+          DropdownMenuItem(value: 'FIXED', child: Text('Cobro fijo al registrar')),
+          DropdownMenuItem(value: 'PENDING', child: Text('Cobro pendiente')),
+          DropdownMenuItem(value: 'NONE', child: Text('Sin cobro inicial')),
+        ], onChanged: (v) => setD(() => mode = v ?? mode)),
+        if (mode == 'FIXED') ...[const SizedBox(height: 8), TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Importe fijo'))],
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')), FilledButton(onPressed: () {
+        if (name.text.trim().isEmpty) return;
+        Navigator.pop(ctx, {'name': name.text.trim(), 'mode': mode, 'amount': double.tryParse(amount.text.replaceAll(',', '.')) ?? 0});
+      }, child: const Text('Guardar servicio'))],
+    )));
+    name.dispose(); amount.dispose();
+    if (result == null) return;
+    final id = _str(service?['id'], 'CUSTOM_${DateTime.now().microsecondsSinceEpoch}');
+    await widget.store.saveServiceDefinition({'id': id, ...result, 'active': service?['active'] ?? true});
+    _refresh();
+  }
+  Future<void> _toggle(Map<String, Object?> service) async {
+    await widget.store.saveServiceDefinition({...service, 'active': service['active'] != true});
+    _refresh();
+  }
+  @override Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Servicios del taller'),
+    content: SizedBox(width: 460, height: 380, child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (ctx, snap) {
+      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      return ListView(children: snap.data!.map((service) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(_str(service['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text('${_str(service['mode'])} · ${service['active'] == true ? 'Activo' : 'Inactivo'}${service['mode'] == 'FIXED' ? ' · ${_money(service['amount'])}' : ''}', style: const TextStyle(fontSize: 10)),
+        trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'edit') _edit(service); if (v == 'toggle') _toggle(service); }, itemBuilder: (_) => const [PopupMenuItem(value: 'edit', child: Text('Editar')), PopupMenuItem(value: 'toggle', child: Text('Activar / desactivar'))]),
+      )).toList());
+    })),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar')), FilledButton.icon(onPressed: () => _edit(), icon: const Icon(Icons.add), label: const Text('Agregar'))],
+  );
+}
+
 class SettingsPage extends StatefulWidget { const SettingsPage({super.key, required this.store, required this.open}); final LocalStore store; final ValueChanged<String> open; @override State<SettingsPage> createState() => _SettingsPageState(); }
-class _SettingsPageState extends State<SettingsPage> { final shop = TextEditingController(); final warranty = TextEditingController(); bool loaded = false; @override void didChangeDependencies() { super.didChangeDependencies(); if (!loaded) _load(); } Future<void> _load() async { shop.text = await widget.store.setting('shop_name', fallback: 'eShokFix'); warranty.text = await widget.store.setting('default_warranty_days', fallback: '30'); if (mounted) setState(() => loaded = true); } @override void dispose() { shop.dispose(); warranty.dispose(); super.dispose(); } @override Widget build(BuildContext context) => PageFrame(child: ListView(children: [const SectionHeading('Configuración', subtitle: 'Identidad y reglas generales'), const SizedBox(height: 13), GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Datos del taller', style: TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 9), TextField(controller: shop, decoration: const InputDecoration(labelText: 'Nombre comercial')), const SizedBox(height: 8), TextField(controller: warranty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Garantía predeterminada (días)')), const SizedBox(height: 10), FilledButton.icon(onPressed: loaded ? () async { await widget.store.saveSetting('shop_name', shop.text); await widget.store.saveSetting('default_warranty_days', warranty.text); if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Configuración guardada localmente.'))); } : null, icon: const Icon(Icons.save_outlined), label: const Text('Guardar cambios'))])), const SizedBox(height: 10), _settingsRow(context, Icons.people_outline, 'Usuarios y roles', 'Catálogo local de perfiles', () => widget.open('usuarios')), _settingsRow(context, Icons.notifications_active_outlined, 'Eventos de WhatsApp', 'Solo recepción, listo y entrega', () => widget.open('whatsapp')), _settingsRow(context, Icons.vpn_key_outlined, 'Licenciamiento', 'Conexión con servidor pendiente', () => widget.open('licencias')), const SizedBox(height: 12), GlassCard(child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Política de comunicación', style: TextStyle(fontWeight: FontWeight.w800)), SizedBox(height: 6), Text('El flujo previsto genera únicamente tres eventos automáticos: recepción del equipo, equipo listo para recoger y comprobante con garantía al registrar la entrega. Los estados internos no disparan mensajes.', style: TextStyle(fontSize: 10, color: Color(0xFF7E7489), height: 1.45))]))])); }
+class _SettingsPageState extends State<SettingsPage> { final shop = TextEditingController(); final warranty = TextEditingController(); bool loaded = false; @override void didChangeDependencies() { super.didChangeDependencies(); if (!loaded) _load(); } Future<void> _load() async { shop.text = await widget.store.setting('shop_name', fallback: 'eShokFix'); warranty.text = await widget.store.setting('default_warranty_days', fallback: '30'); if (mounted) setState(() => loaded = true); } @override void dispose() { shop.dispose(); warranty.dispose(); super.dispose(); } @override Widget build(BuildContext context) => PageFrame(child: ListView(children: [const SectionHeading('Configuración', subtitle: 'Identidad y reglas generales'), const SizedBox(height: 13), GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Datos del taller', style: TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 9), TextField(controller: shop, decoration: const InputDecoration(labelText: 'Nombre comercial')), const SizedBox(height: 8), TextField(controller: warranty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Garantía predeterminada (días)')), const SizedBox(height: 10), FilledButton.icon(onPressed: loaded ? () async { await widget.store.saveSetting('shop_name', shop.text); await widget.store.saveSetting('default_warranty_days', warranty.text); if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Configuración guardada localmente.'))); } : null, icon: const Icon(Icons.save_outlined), label: const Text('Guardar cambios'))])), const SizedBox(height: 10), _settingsRow(context, Icons.people_outline, 'Usuarios y roles', 'Catálogo local de perfiles', () => widget.open('usuarios')),
+    _settingsRow(context, Icons.handyman_outlined, 'Servicios', 'Configura servicios y modalidades de cobro', () => showDialog<void>(context: context, builder: (_) => ServiceCatalogDialog(store: widget.store))), _settingsRow(context, Icons.notifications_active_outlined, 'Eventos de WhatsApp', 'Solo recepción, listo y entrega', () => widget.open('whatsapp')), _settingsRow(context, Icons.vpn_key_outlined, 'Licenciamiento', 'Conexión con servidor pendiente', () => widget.open('licencias')), const SizedBox(height: 12), GlassCard(child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Política de comunicación', style: TextStyle(fontWeight: FontWeight.w800)), SizedBox(height: 6), Text('El flujo previsto genera únicamente tres eventos automáticos: recepción del equipo, equipo listo para recoger y comprobante con garantía al registrar la entrega. Los estados internos no disparan mensajes.', style: TextStyle(fontSize: 10, color: Color(0xFF7E7489), height: 1.45))]))])); }
 Widget _settingsRow(BuildContext context, IconData icon, String title, String detail, VoidCallback onTap) => Padding(padding: const EdgeInsets.only(top: 8), child: GlassCard(child: InkWell(onTap: onTap, child: Row(children: [Icon(icon, color: eShokPurple), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.w800)), Text(detail, style: const TextStyle(fontSize: 9, color: Color(0xFF8B8296)))])), const Icon(Icons.chevron_right, color: Color(0xFF9C91A8))]))));
 
 class WhatsAppEventsPage extends StatefulWidget { const WhatsAppEventsPage({super.key, required this.store}); final LocalStore store; @override State<WhatsAppEventsPage> createState() => _WhatsAppEventsPageState(); }
