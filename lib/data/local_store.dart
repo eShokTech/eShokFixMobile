@@ -303,7 +303,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 16,
+      version: 17,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -495,6 +495,32 @@ class LocalStore {
         if (oldVersion < 16) {
           await db.execute("ALTER TABLE service_orders ADD COLUMN service_name TEXT NOT NULL DEFAULT 'Diagnóstico'");
         }
+        if (oldVersion < 17) {
+          await db.execute("ALTER TABLE service_orders ADD COLUMN operational_stage TEXT NOT NULL DEFAULT ''");
+          await db.execute("""
+            UPDATE service_orders
+            SET operational_stage = CASE status
+              WHEN 'ESPERA_REFACCION' THEN 'ESPERA_REFACCION'
+              WHEN 'PRUEBAS' THEN 'PRUEBAS'
+              ELSE COALESCE(operational_stage, '')
+            END,
+            status = CASE status
+              WHEN 'RECIBIDO' THEN 'REGISTRADO'
+              WHEN 'ESPERA_AUTORIZACION' THEN 'ESPERANDO_AUTORIZACION'
+              WHEN 'ESPERA_REFACCION' THEN 'EN_REPARACION'
+              WHEN 'REPARACION' THEN 'EN_REPARACION'
+              WHEN 'PRUEBAS' THEN 'EN_REPARACION'
+              ELSE status
+            END
+            WHERE status IN ('RECIBIDO','ESPERA_AUTORIZACION','ESPERA_REFACCION','REPARACION','PRUEBAS')
+          """);
+          await db.execute("""
+            INSERT INTO sync_outbox(entity, entity_id, operation, payload, created_at)
+            SELECT 'service_order', id, 'UPDATE', '{}', datetime('now')
+            FROM service_orders
+            WHERE status IN ('REGISTRADO','ESPERANDO_AUTORIZACION','EN_REPARACION')
+          """);
+        }
         if (oldVersion < 15) {
           await db.execute('ALTER TABLE users ADD COLUMN enterprise_user_id TEXT');
           await db.execute('ALTER TABLE users ADD COLUMN enterprise_deleted INTEGER NOT NULL DEFAULT 0');
@@ -569,7 +595,7 @@ class LocalStore {
       if (check != 'ok') throw StateError('La copia no pasó la verificación de integridad de SQLite.');
       final versionRows = await verification.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
-      if (version < 1 || version > 14) {
+      if (version < 1 || version > 17) {
         throw StateError('La versión de la copia ($version) no es compatible con esta app.');
       }
       final requiredTables = await verification.rawQuery('''
@@ -626,7 +652,7 @@ class LocalStore {
     try {
       final versionRows = await incoming.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
-      if (version != 14) {
+      if (![14, 16, 17].contains(version)) {
         throw StateError('La versión de la base recibida no coincide con esta aplicación.');
       }
       final integrity = await incoming.rawQuery('PRAGMA quick_check');
