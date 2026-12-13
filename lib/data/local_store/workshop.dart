@@ -289,6 +289,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       if (order['authorization_status'] != 'APPROVED') throw StateError('Primero registra la autorización del cliente.');
       if (!const {'DIAGNOSTICO','ESPERA_AUTORIZACION'}.contains(order['status'])) throw StateError('Este cambio solo está disponible para órdenes de diagnóstico.');
       final newPaid = (order['paid'] as num).toDouble() + paid;
+      if (newPaid > total + 0.01) throw StateError('El total cotizado no puede quedar por debajo de los pagos ya registrados.');
       await tx.update('service_orders', {
         'service_name': serviceName, 'labor': FinancialRules.money(labor),
         'parts_total': FinancialRules.money(parts), 'discount': FinancialRules.money(discount),
