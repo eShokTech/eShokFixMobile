@@ -4,36 +4,56 @@ import 'package:eshokfix_mobile/domain/financial_rules.dart';
 
 void main() {
   group('OrderWorkflow', () {
-    test('allows the normal repair lifecycle', () {
-      expect(OrderWorkflow.canTransition('RECIBIDO', 'DIAGNOSTICO'), isTrue);
-      expect(OrderWorkflow.canTransition('DIAGNOSTICO', 'ESPERA_AUTORIZACION'), isTrue);
-      expect(OrderWorkflow.canTransition('ESPERA_AUTORIZACION', 'REPARACION'), isTrue);
-      expect(OrderWorkflow.canTransition('REPARACION', 'PRUEBAS'), isTrue);
-      expect(OrderWorkflow.canTransition('PRUEBAS', 'LISTO'), isTrue);
+    test('allows the compact canonical repair lifecycle', () {
+      expect(OrderWorkflow.canTransition('REGISTRADO', 'DIAGNOSTICO'), isTrue);
+      expect(OrderWorkflow.canTransition('DIAGNOSTICO', 'ESPERANDO_AUTORIZACION'), isTrue);
+      expect(OrderWorkflow.canTransition('ESPERANDO_AUTORIZACION', 'EN_REPARACION'), isTrue);
+      expect(OrderWorkflow.canTransition('EN_REPARACION', 'LISTO'), isTrue);
       expect(OrderWorkflow.canTransition('LISTO', 'ENTREGADO'), isTrue);
     });
 
-    test('blocks skipping required workflow steps', () {
-      expect(OrderWorkflow.canTransition('RECIBIDO', 'LISTO'), isFalse);
-      expect(OrderWorkflow.canTransition('DIAGNOSTICO', 'REPARACION'), isFalse);
-      expect(OrderWorkflow.canTransition('DIAGNOSTICO', 'ESPERA_REFACCION'), isFalse);
-      expect(OrderWorkflow.canTransition('DIAGNOSTICO', 'ENTREGADO'), isFalse);
-      expect(OrderWorkflow.canTransition('ENTREGADO', 'REPARACION'), isFalse);
+    test('keeps cancellation terminal and blocks skipped workflow states', () {
+      expect(OrderWorkflow.canTransition('REGISTRADO', 'LISTO'), isFalse);
+      expect(OrderWorkflow.canTransition('DIAGNOSTICO', 'EN_REPARACION'), isFalse);
+      expect(OrderWorkflow.canTransition('ENTREGADO', 'EN_REPARACION'), isFalse);
+      expect(OrderWorkflow.canTransition('CANCELADO', 'REGISTRADO'), isFalse);
+      expect(OrderWorkflow.canTransition('CANCELADO', 'CANCELADO'), isTrue);
     });
 
-    test('groups internal waiting and testing statuses into En proceso', () {
-      expect(OrderWorkflow.label('ESPERA_AUTORIZACION'), 'En proceso');
-      expect(OrderWorkflow.label('ESPERA_REFACCION'), 'En proceso');
-      expect(OrderWorkflow.label('PRUEBAS'), 'En proceso');
+    test('normalizes old mobile and PC statuses to canonical states', () {
+      expect(OrderWorkflow.normalizeStatus('RECIBIDO'), 'REGISTRADO');
+      expect(OrderWorkflow.normalizeStatus('ESPERA_AUTORIZACION'), 'ESPERANDO_AUTORIZACION');
+      expect(OrderWorkflow.normalizeStatus('ESPERA_REFACCION'), 'EN_REPARACION');
+      expect(OrderWorkflow.normalizeStatus('REPARACION'), 'EN_REPARACION');
+      expect(OrderWorkflow.normalizeStatus('PRUEBAS'), 'EN_REPARACION');
     });
 
-    test('allows a delivered order to remain in its current state', () {
-      expect(OrderWorkflow.canTransition('ENTREGADO', 'ENTREGADO'), isTrue);
+    test('keeps legacy PC status values on the synchronization boundary', () {
+      expect(OrderWorkflow.legacyStatus('REGISTRADO'), 'RECIBIDO');
+      expect(OrderWorkflow.legacyStatus('ESPERANDO_AUTORIZACION'), 'ESPERA_AUTORIZACION');
+      expect(OrderWorkflow.legacyStatus('EN_REPARACION'), 'REPARACION');
     });
 
-    test('provides readable labels for all known states', () {
-      expect(OrderWorkflow.label('ESPERA_AUTORIZACION'), 'En proceso');
-      expect(OrderWorkflow.label('LISTO'), 'Listo para entregar');
+    test('preserves waiting-for-parts and testing as operational metadata', () {
+      expect(OrderWorkflow.operationalStageForLegacyStatus('ESPERA_REFACCION'), 'ESPERA_REFACCION');
+      expect(OrderWorkflow.operationalStageForLegacyStatus('PRUEBAS'), 'PRUEBAS');
+      expect(OrderWorkflow.operationalStageForLegacyStatus('REPARACION'), '');
+    });
+
+    test('provides readable labels and descriptions for the six active states', () {
+      expect(OrderWorkflow.statuses, [
+        'REGISTRADO',
+        'DIAGNOSTICO',
+        'ESPERANDO_AUTORIZACION',
+        'EN_REPARACION',
+        'LISTO',
+        'ENTREGADO',
+        'CANCELADO',
+      ]);
+      expect(OrderWorkflow.label('ESPERA_AUTORIZACION'), 'Esperando autorización');
+      expect(OrderWorkflow.label('ESPERA_REFACCION'), 'En reparación');
+      expect(OrderWorkflow.description('REGISTRADO'), 'El equipo acaba de ingresar al taller.');
+      expect(OrderWorkflow.description('EN_REPARACION'), 'Trabajo técnico en curso.');
     });
   });
 
