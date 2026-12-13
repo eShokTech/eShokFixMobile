@@ -547,7 +547,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       throw StateError('Primero registra la autorización del cliente.');
     }
     if (canonicalNext == 'EN_REPARACION' &&
-        _str(current['service_name']) == 'Diagnóstico') {
+        current['service_name']?.toString() == 'Diagnóstico') {
       throw StateError('Primero convierte el diagnóstico al servicio autorizado y registra su cotización.');
     }
     final now = _now();
