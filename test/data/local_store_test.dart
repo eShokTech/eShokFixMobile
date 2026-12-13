@@ -335,6 +335,46 @@ void main() {
     expect(order!['status'], 'ENTREGADO');
   });
 
+  test('diagnostic order cannot start repair until authorized service and quote are recorded', () async {
+    final clientId = await store.saveClient(name: 'Cliente diagnóstico autorizado');
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      serviceName: 'Diagnóstico',
+      initialStatus: 'DIAGNOSTICO',
+      brand: 'Samsung',
+      model: 'A26',
+      failure: 'No enciende',
+      condition: 'Equipo íntegro',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico',
+    );
+    await store.setOrderStatus(orderId, 'ESPERANDO_AUTORIZACION');
+    await store.authorizeOrder(
+      orderId,
+      authorizedBy: 'Cliente diagnóstico autorizado',
+      method: 'WHATSAPP',
+    );
+    await expectLater(
+      store.setOrderStatus(orderId, 'EN_REPARACION'),
+      throwsA(isA<StateError>()),
+    );
+
+    await store.convertDiagnosticOrder(
+      orderId,
+      serviceName: 'Cambio de pantalla',
+      labor: 500,
+      parts: 0,
+      discount: 0,
+      deposit: 150,
+      paymentMethod: 'EFECTIVO',
+    );
+    final order = await store.order(orderId);
+    expect(order!['status'], 'EN_REPARACION');
+    expect(order['service_name'], 'Cambio de pantalla');
+    expect((order['total'] as num).toDouble(), 500);
+    expect((order['paid'] as num).toDouble(), 150);
+  });
+
   test('cancelled service order refunds collected money and rejects future payments', () async {
     final clientId = await store.saveClient(name: 'Cliente de prueba');
     final orderId = await store.createOrder(
