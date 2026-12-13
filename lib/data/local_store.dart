@@ -303,7 +303,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 15,
+      version: 16,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -319,7 +319,7 @@ class LocalStore {
         batch.execute('''CREATE TABLE service_orders(
           id INTEGER PRIMARY KEY AUTOINCREMENT, folio TEXT UNIQUE NOT NULL,
           client_id INTEGER NOT NULL, device_id INTEGER, status TEXT NOT NULL,
-          failure_description TEXT NOT NULL, diagnosis TEXT DEFAULT '', technician TEXT DEFAULT '',
+          failure_description TEXT NOT NULL, service_name TEXT NOT NULL DEFAULT 'Diagnóstico', diagnosis TEXT DEFAULT '', technician TEXT DEFAULT '',
           received_at TEXT NOT NULL, estimated_delivery_at TEXT, delivered_at TEXT,
           labor REAL NOT NULL DEFAULT 0, parts_total REAL NOT NULL DEFAULT 0,
           discount REAL NOT NULL DEFAULT 0, total REAL NOT NULL DEFAULT 0,
@@ -491,6 +491,9 @@ class LocalStore {
         }
         if (oldVersion < 14) {
           await _createLecturaTables(db);
+        }
+        if (oldVersion < 16) {
+          await db.execute("ALTER TABLE service_orders ADD COLUMN service_name TEXT NOT NULL DEFAULT 'Diagnóstico'");
         }
         if (oldVersion < 15) {
           await db.execute('ALTER TABLE users ADD COLUMN enterprise_user_id TEXT');
