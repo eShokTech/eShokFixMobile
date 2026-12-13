@@ -185,6 +185,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       throw ArgumentError('El descuento no puede superar el subtotal del servicio.');
     }
     final computedTotal = FinancialRules.money(subtotal - discountAmount);
+    final canonicalInitialStatus = OrderWorkflow.normalizeStatus(initialStatus);
     if (depositAmount > computedTotal) {
       throw ArgumentError('El anticipo no puede superar el total del servicio.');
     }
@@ -209,7 +210,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       final orderId = await tx.insert('service_orders', {
         'folio': 'PENDING-${DateTime.now().microsecondsSinceEpoch}',
-        'client_id': clientId, 'device_id': deviceId, 'status': initialStatus,
+        'client_id': clientId, 'device_id': deviceId, 'status': canonicalInitialStatus,
         'failure_description': failure.trim(), 'service_name': serviceName, 'diagnosis': '',
         'technician': technician.trim(), 'received_at': now,
         'estimated_delivery_at': null, 'delivered_at': null,
@@ -220,8 +221,8 @@ extension LocalStoreWorkshopOperations on LocalStore {
       final folio = _moneyFolio('EF', orderId);
       await tx.update('service_orders', {'folio': folio}, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
-        'order_id': orderId, 'from_status': null, 'to_status': OrderWorkflow.legacyStatus(initialStatus),
-        'description': initialStatus == 'DIAGNOSTICO' ? 'Equipo recibido para diagnóstico' : 'Equipo recibido y registrado', 'created_at': now,
+        'order_id': orderId, 'from_status': null, 'to_status': OrderWorkflow.legacyStatus(canonicalInitialStatus),
+        'description': canonicalInitialStatus == 'DIAGNOSTICO' ? 'Equipo recibido para diagnóstico' : 'Equipo recibido y registrado', 'created_at': now,
       });
       await tx.insert('whatsapp_events', {
         'order_id': orderId, 'event_type': 'RECEIVED',
@@ -233,7 +234,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       await tx.insert('sync_outbox', {
         'entity': 'service_order', 'entity_id': orderId, 'operation': 'CREATE',
-        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(initialStatus), 'workflow_status': OrderWorkflow.normalizeStatus(initialStatus), 'total': computedTotal}),
+        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'total': computedTotal}),
         'created_at': now,
       });
       if (depositAmount > 0) {
