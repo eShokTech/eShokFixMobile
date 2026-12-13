@@ -526,45 +526,86 @@ extension LocalStoreWorkshopOperations on LocalStore {
   }
   Future<void> setOrderStatus(int id, String next, {String note = ''}) async {
     requirePermission('orders.manage');
-    
-    
-
-    if (next == 'CANCELADO') {
+    final canonicalNext = OrderWorkflow.normalizeStatus(next);
+    if (canonicalNext == 'CANCELADO') {
       throw StateError('Usa la acción Cancelar orden para registrar motivo y reembolso.');
     }
     final current = await order(id);
     if (current == null) throw StateError('No se encontró el expediente.');
-    final old = current['status'] as String;
-    if (!OrderWorkflow.canTransition(old, next)) throw StateError('No se permite pasar de ${OrderWorkflow.label(old)} a ${OrderWorkflow.label(next)}.');
-    if (old == next) return;
-    if (const {'ESPERA_REFACCION', 'REPARACION'}.contains(next) &&
-        current['authorization_status'] != 'APPROVED') {
+    final old = OrderWorkflow.normalizeStatus(current['status']?.toString() ?? '');
+    if (!OrderWorkflow.canTransition(old, canonicalNext)) {
+      throw StateError('No se permite pasar de ${OrderWorkflow.label(old)} a ${OrderWorkflow.label(canonicalNext)}.');
+    }
+    if (old == canonicalNext) return;
+    if (canonicalNext == 'EN_REPARACION' && current['authorization_status'] != 'APPROVED') {
       throw StateError('Primero registra la autorización del cliente.');
     }
     final now = _now();
     await db.transaction((tx) async {
       await tx.update('service_orders', {
-        'status': next,
-        if (next == 'ENTREGADO') 'delivered_at': now,
-        if (next == 'ESPERA_AUTORIZACION') 'authorization_status': 'PENDING',
-        if (next == 'ESPERA_AUTORIZACION') 'authorized_at': null,
-        if (next == 'ESPERA_AUTORIZACION') 'authorized_by': '',
-        if (next == 'ESPERA_AUTORIZACION') 'authorization_method': '',
-        if (next == 'ESPERA_AUTORIZACION') 'authorization_note': '',
+        'status': canonicalNext,
+        if (canonicalNext == 'ENTREGADO') 'delivered_at': now,
+        if (canonicalNext == 'ESPERANDO_AUTORIZACION') 'authorization_status': 'PENDING',
+        if (canonicalNext == 'ESPERANDO_AUTORIZACION') 'authorized_at': null,
+        if (canonicalNext == 'ESPERANDO_AUTORIZACION') 'authorized_by': '',
+        if (canonicalNext == 'ESPERANDO_AUTORIZACION') 'authorization_method': '',
+        if (canonicalNext == 'ESPERANDO_AUTORIZACION') 'authorization_note': '',
+        if (canonicalNext != 'EN_REPARACION') 'operational_stage': '',
       }, where: 'id=?', whereArgs: [id]);
-      await tx.insert('order_events', {'order_id': id, 'from_status': old, 'to_status': next, 'description': note.trim().isEmpty ? 'Estado actualizado' : note.trim(), 'created_at': now});
-      if (next == 'LISTO') {
+      await tx.insert('order_events', {
+        'order_id': id, 'from_status': old, 'to_status': canonicalNext,
+        'description': note.trim().isEmpty ? OrderWorkflow.description(canonicalNext) : note.trim(),
+        'created_at': now,
+      });
+      if (canonicalNext == 'LISTO') {
         await tx.insert('whatsapp_events', {'order_id': id, 'event_type': 'READY', 'message': 'Tu equipo está listo para recoger. Folio ${current['folio']}.', 'created_at': now});
       }
-      if (next == 'ENTREGADO') {
+      if (canonicalNext == 'ENTREGADO') {
         final days = (current['warranty_days'] as int?) ?? 30;
         final end = DateTime.parse(now).add(Duration(days: days)).toIso8601String();
         await tx.insert('warranties', {'order_id': id, 'starts_at': now, 'ends_at': end, 'days': days, 'terms': 'Garantía conforme a las condiciones registradas en el expediente.', 'status': 'VIGENTE'}, conflictAlgorithm: ConflictAlgorithm.ignore);
         await tx.insert('whatsapp_events', {'order_id': id, 'event_type': 'DELIVERED', 'message': 'Gracias por tu compra. Adjuntamos el comprobante y condiciones de garantía del folio ${current['folio']}.', 'created_at': now});
       }
-      await tx.insert('audit_log', {'entity': 'service_order', 'entity_id': id, 'action': 'STATUS_CHANGE', 'detail': '$old → $next', 'created_at': now});
-      await tx.insert('sync_outbox', {'entity': 'service_order', 'entity_id': id, 'operation': 'STATUS_CHANGE', 'payload': jsonEncode({'from': old, 'to': next, 'note': note}), 'created_at': now});
+      await tx.insert('audit_log', {'entity': 'service_order', 'entity_id': id, 'action': 'STATUS_CHANGE', 'detail': '$old → $canonicalNext', 'created_at': now});
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order', 'entity_id': id, 'operation': 'STATUS_CHANGE',
+        'payload': jsonEncode({
+          'from': OrderWorkflow.legacyStatus(old),
+          'to': OrderWorkflow.legacyStatus(canonicalNext),
+          'workflow_from': old, 'workflow_to': canonicalNext, 'note': note,
+        }),
+        'created_at': now,
+      });
     });
+    notifyDataChanged();
+  }
+
+  /// Records parts-waiting / testing information without changing the main workflow state.
+  Future<void> setOrderOperationalStage(int id, {required String stage, String note = ''}) async {
+    requirePermission('orders.manage');
+    const allowed = {'', 'ESPERA_REFACCION', 'PRUEBAS'};
+    if (!allowed.contains(stage)) throw ArgumentError('Información operativa no válida.');
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query('service_orders', columns: ['status'], where: 'id=?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) throw StateError('Orden no encontrada.');
+      final status = OrderWorkflow.normalizeStatus(rows.first['status']?.toString() ?? '');
+      if (status != 'EN_REPARACION') throw StateError('La información de refacciones y pruebas solo aplica durante la reparación.');
+      await tx.update('service_orders', {'operational_stage': stage}, where: 'id=?', whereArgs: [id]);
+      final description = switch (stage) {
+        'ESPERA_REFACCION' => 'Información operativa: esperando refacción',
+        'PRUEBAS' => 'Información operativa: equipo en pruebas',
+        _ => 'Información operativa: sin espera de refacción ni pruebas pendientes',
+      };
+      await tx.insert('order_events', {'order_id': id, 'from_status': status, 'to_status': status, 'description': note.trim().isEmpty ? description : '$description · ${note.trim()}', 'created_at': now});
+      await tx.insert('audit_log', {'entity': 'service_order', 'entity_id': id, 'action': 'OPERATIONAL_STAGE', 'detail': '$stage · ${note.trim()}', 'created_at': now});
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order', 'entity_id': id, 'operation': 'OPERATIONAL_STAGE',
+        'payload': jsonEncode({'status': 'REPARACION', 'workflow_status': 'EN_REPARACION', 'operational_stage': stage, 'note': note.trim()}),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
   }
   Future<List<Map<String, Object?>>> orderPayments(int orderId) {
     requirePermission('orders.payments.view'); return db.query('payments', where: 'order_id=?', whereArgs: [orderId], orderBy: 'id DESC'); }
