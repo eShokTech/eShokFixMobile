@@ -1074,7 +1074,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       pw.Text('Folio: ${o['folio']}'), pw.Text('Cliente: ${o['client_name']}'), pw.Text('Equipo: ${_str(o['brand'])} ${_str(o['model'])}'),
       pw.Text('IMEI/Serie: ${_str(o['imei']).isEmpty ? _str(o['serial'], 'No registrado') : _str(o['imei'])}'),
       pw.Text('Falla reportada: ${o['failure_description']}'), pw.Text('Diagnóstico: ${_str(o['diagnosis'], 'Pendiente')}'),
-      pw.Divider(), pw.Text('Mano de obra: ${_money(o['labor'])}'), pw.Text('Refacciones: ${_money(o['parts_total'])}'),
+      pw.Divider(), pw.Text('Servicio: ${_money(o['labor'])}'), pw.Text('Refacciones: ${_money(o['parts_total'])}'),
       pw.Text('Descuento: ${_money(o['discount'])}'), pw.Text('TOTAL: ${_money(o['total'])}', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
       pw.Text('Pagado: ${_money(o['paid'])}'), pw.Text('Saldo: ${_money(_num(o['total']) - _num(o['paid']))}'),
       pw.Divider(), pw.Text('Garantía: ${o['warranty_days']} días a partir de la entrega.'),
@@ -1274,7 +1274,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         const SectionHeading('Cobros y garantía'),
         const SizedBox(height: 8),
         GlassCard(child: Column(children: [
-          _detail('Mano de obra', _money(o['labor'])), _detail('Refacciones', _money(o['parts_total'])), _detail('Descuento', _money(o['discount'])), _detail('Total', _money(o['total'])), _detail('Pagado', _money(o['paid'])),
+          _detail('Servicio', _money(o['labor'])), _detail('Refacciones', _money(o['parts_total'])), _detail('Descuento', _money(o['discount'])), _detail('Total', _money(o['total'])), _detail('Pagado', _money(o['paid'])),
           Row(children: [const Expanded(child: Text('Saldo pendiente', style: TextStyle(fontWeight: FontWeight.w800))), Text(_money(balance), style: TextStyle(fontWeight: FontWeight.w900, color: balance > 0 ? const Color(0xFFBA6D2B) : const Color(0xFF258A62)))]),
           const SizedBox(height: 10), Row(children: [if (_can('orders.pay')) Expanded(child: FilledButton.icon(onPressed: balance > 0 ? () => _payment(balance) : null, icon: const Icon(Icons.payments_outlined), label: const Text('Registrar pago'))), if (_can('orders.pay')) const SizedBox(width: 8), IconButton.filledTonal(onPressed: () => _printTicket(o), icon: const Icon(Icons.print_outlined), tooltip: 'Imprimir / PDF')]),
           Align(alignment: Alignment.centerLeft, child: Text('Garantía al entregar: ${o['warranty_days']} días', style: const TextStyle(fontSize: 10, color: Color(0xFF867C91)))),
@@ -1489,7 +1489,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         ),
         const SizedBox(height: 12),
         const SectionHeading('Historial del expediente'), const SizedBox(height: 8),
-        FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvents(widget.orderId), builder: (context, eventSnap) => Column(children: (eventSnap.data ?? []).map((e) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.radio_button_checked, color: eShokPurple, size: 18), title: Text(_str(e['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(e['created_at'])}  ·  ${_str(e['from_status'])} → ${_str(e['to_status'])}', style: const TextStyle(fontSize: 9)))).toList())),
+        FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvents(widget.orderId), builder: (context, eventSnap) => Column(children: (eventSnap.data ?? []).map((e) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.radio_button_checked, color: eShokPurple, size: 18), title: Text(_str(e['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(e['created_at'])}  ·  ${_str(e['from_status']).isEmpty ? 'Inicio' : OrderWorkflow.label(_str(e['from_status']))} → ${_str(e['to_status']).isEmpty ? '—' : OrderWorkflow.label(_str(e['to_status']))}', style: const TextStyle(fontSize: 9)))).toList())),
         const SizedBox(height: 25),
       ]);
     }),
