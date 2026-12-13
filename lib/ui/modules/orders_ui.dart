@@ -1141,12 +1141,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               spacing: 8,
               runSpacing: 8,
               children: OrderWorkflow.statuses
-                  .where((step) => step != 'CANCELADO' &&
-                      (step == status || OrderWorkflow.canTransition(status, step)))
+                  .where((step) => step != 'CANCELADO' || step == status)
                   .map((step) {
                 final isCurrent = step == status;
                 final authorizationPending = _str(o['authorization_status'], 'PENDING') != 'APPROVED';
-                final blockedByAuthorization = step == 'EN_REPARACION' && authorizationPending;
+                final canAdvance = OrderWorkflow.canTransition(status, step) && !isCurrent;
+                final blockedByAuthorization = step == 'EN_REPARACION' && authorizationPending && canAdvance;
                 return SizedBox(
                   width: 220,
                   child: isCurrent
@@ -1159,10 +1159,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                           ]),
                         )
                       : OutlinedButton(
-                          onPressed: blockedByAuthorization ? null : () => _status(step),
+                          onPressed: canAdvance && !blockedByAuthorization ? () => _status(step) : null,
                           style: OutlinedButton.styleFrom(
                             alignment: Alignment.centerLeft,
-                            side: BorderSide(color: blockedByAuthorization ? eShokBorder : eShokPurpleLight),
+                            side: BorderSide(color: canAdvance ? eShokPurpleLight : eShokBorder),
                           ),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(OrderWorkflow.label(step), style: const TextStyle(fontWeight: FontWeight.w900)),
