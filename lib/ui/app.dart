@@ -1197,8 +1197,11 @@ class _CotizacionPageState extends State<CotizacionPage> {
         () => Printing.layoutPdf(onLayout: (_) async => bytes),
       );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo reimprimir: $error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo reimprimir: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -1256,8 +1259,11 @@ class _CotizacionPageState extends State<CotizacionPage> {
         () => Printing.layoutPdf(onLayout: (_) async => doc.save()),
       );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo reimprimir: $error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo reimprimir: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -1269,8 +1275,11 @@ class _CotizacionPageState extends State<CotizacionPage> {
     try {
       await _shareQuotationImage(quote);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo reenviar la cotización: $error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo reenviar la cotización: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _working = false);
     }
