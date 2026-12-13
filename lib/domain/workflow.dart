@@ -12,7 +12,7 @@ class OrderWorkflow {
   ];
 
   static const labels = <String, String>{
-    'RECIBIDO': 'Recibido',
+    'RECIBIDO': 'Registrado',
     'DIAGNOSTICO': 'Diagnóstico',
     'ESPERA_AUTORIZACION': 'Esperando autorización',
     'ESPERA_REFACCION': 'Esperando refacción',
