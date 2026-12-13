@@ -503,6 +503,12 @@ class LocalStore {
             SELECT 'service_order', id, 'UPDATE', '{}', datetime('now')
             FROM service_orders
             WHERE status IN ('RECIBIDO','ESPERA_AUTORIZACION','ESPERA_REFACCION','REPARACION','PRUEBAS')
+              AND NOT EXISTS (
+                SELECT 1 FROM sync_outbox pending
+                WHERE pending.entity='service_order'
+                  AND pending.entity_id=service_orders.id
+                  AND pending.sync_state IN ('LOCAL_ONLY','CONFLICT')
+              )
           """);
           await db.execute("""
             UPDATE service_orders
