@@ -624,102 +624,114 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       ];
     }
     String selected = _str(services.first['name']);
-    String mode = _str(services.first['charge'], 'DEPOSIT');
-    final labor = TextEditingController(text: mode == 'FIXED' ? _num(services.first['fixed']).toStringAsFixed(2) : '0');
-    final parts = TextEditingController(text: '0');
-    final discount = TextEditingController(text: '0');
-    final result = await showDialog<Map<String, Object?>>(context: context, builder: (ctx) =>
-      StatefulBuilder(builder: (ctx, setD) => AlertDialog(
-        title: const Text('Confirmar cambio de servicio'),
-        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('El cliente ya autorizó. Selecciona el trabajo aprobado y confirma la cotización. Después aparecerá el paso de anticipo si corresponde.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            initialValue: selected, isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Servicio autorizado'),
-            items: services.map((service) => DropdownMenuItem(value: _str(service['name']), child: Text(_str(service['name'])))).toList(),
-            onChanged: (value) {
-              final next = services.firstWhere((service) => service['name'] == value);
-              setD(() {
-                selected = value ?? selected;
-                mode = _str(next['charge'], 'DEPOSIT');
-                if (mode == 'FIXED') {
-                  labor.text = _num(next['fixed']).toStringAsFixed(2);
-                  parts.text = '0'; discount.text = '0';
-                }
-              });
-            },
+    final totalController = TextEditingController(
+      text: _str(services.first['charge']) == 'FIXED'
+          ? _num(services.first['fixed']).toStringAsFixed(2)
+          : '0',
+    );
+    final depositController = TextEditingController(text: '0');
+    final result = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Autorizar reparación'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text(
+                  'La autorización del cliente ya está registrada. Selecciona el servicio y captura Total y Anticipo.',
+                  style: TextStyle(fontSize: 11, color: Color(0xFF81778D)),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: selected,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Servicio autorizado'),
+                  items: services.map((service) => DropdownMenuItem(
+                    value: _str(service['name']),
+                    child: Text(_str(service['name'])),
+                  )).toList(),
+                  onChanged: (value) {
+                    final next = services.firstWhere((service) => service['name'] == value);
+                    setD(() {
+                      selected = value ?? selected;
+                      totalController.text = _str(next['charge']) == 'FIXED'
+                          ? _num(next['fixed']).toStringAsFixed(2)
+                          : '0';
+                      depositController.text = '0';
+                    });
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: totalController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Total'),
+                  onChanged: (_) => setD(() {}),
+                ),
+                if (_can('orders.pay')) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: depositController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Anticipo'),
+                    onChanged: (_) => setD(() {}),
+                  ),
+                ],
+                const SizedBox(height: 7),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'Restante: ${_money((_num(totalController.text) - _num(depositController.text)).clamp(0, double.infinity))}',
+                    style: const TextStyle(fontWeight: FontWeight.w900, color: eShokPurple),
+                  ),
+                ),
+              ]),
+            ),
           ),
-          const SizedBox(height: 8),
-          if (mode != 'FIXED') _field(labor, 'Mano de obra', number: true),
-          if (mode != 'FIXED') ...[const SizedBox(height: 8), _field(parts, 'Refacciones y materiales', number: true), const SizedBox(height: 8), _field(discount, 'Descuento', number: true)],
-          if (mode == 'FIXED') Text('Tarifa fija: ${_money(_num(services.firstWhere((s) => s['name'] == selected)['fixed']))}', style: const TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Builder(builder: (_) {
-            final total = (_num(labor.text) + _num(parts.text) - _num(discount.text)).clamp(0, double.infinity).toDouble();
-            return Align(alignment: Alignment.centerRight, child: Text('Total cotizado: ${_money(total)}', style: const TextStyle(fontWeight: FontWeight.w900, color: eShokPurple)));
-          }),
-          if (mode == 'PENDING' || mode == 'NONE')
-            Padding(padding: const EdgeInsets.only(top: 8), child: Text(mode == 'PENDING' ? 'El cobro quedará pendiente.' : 'No se solicitará cobro inicial.', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
-        ]))),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, {
-            'service': selected, 'mode': mode,
-            'labor': _num(labor.text), 'parts': _num(parts.text), 'discount': _num(discount.text),
-            'fixed': _num(services.firstWhere((s) => s['name'] == selected)['fixed']),
-          }), child: const Text('Confirmar cambio')),
-        ],
-      )));
-    if (result == null || !mounted) { labor.dispose(); parts.dispose(); discount.dispose(); return; }
-
-    double deposit = 0;
-    String method = 'EFECTIVO';
-    final selectedMode = _str(result['mode']);
-    final total = ((_num(result['labor']) + _num(result['parts']) - _num(result['discount'])).clamp(0, double.infinity)).toDouble();
-    if (selectedMode == 'FIXED' && _can('orders.pay')) {
-      deposit = total;
-    } else if (selectedMode == 'DEPOSIT' && _can('orders.pay')) {
-      final amount = TextEditingController(text: '0');
-      final paymentResult = await showDialog<Map<String, Object?>>(context: context, builder: (ctx) =>
-        StatefulBuilder(builder: (ctx, setD) => AlertDialog(
-          title: const Text('Paso 2 · Anticipo'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Servicio confirmado: ${result['service']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-            Text('Total cotizado: ${_money(total)}', style: const TextStyle(color: eShokPurple, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Anticipo')),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(initialValue: method, decoration: const InputDecoration(labelText: 'Medio de pago'), items: const ['EFECTIVO','TRANSFERENCIA','TARJETA','OTRO'].map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(), onChanged: (value) => setD(() => method = value ?? method)),
-          ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, {'amount': 0.0, 'method': method}), child: const Text('Sin anticipo')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, {'amount': _num(amount.text), 'method': method}), child: const Text('Registrar anticipo')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, {
+                'service': selected,
+                'total': _num(totalController.text),
+                'deposit': _can('orders.pay') ? _num(depositController.text) : 0.0,
+              }),
+              child: const Text('Confirmar y comenzar reparación'),
+            ),
           ],
-        )));
-      amount.dispose();
-      if (paymentResult == null) { labor.dispose(); parts.dispose(); discount.dispose(); return; }
-      deposit = _num(paymentResult['amount']);
-      method = _str(paymentResult['method'], 'EFECTIVO');
+        ),
+      ),
+    );
+    if (result == null || !mounted) {
+      totalController.dispose();
+      depositController.dispose();
+      return;
     }
-
     try {
       await widget.store.convertDiagnosticOrder(
-        widget.orderId, serviceName: _str(result['service']),
-        labor: _num(result['labor']), parts: _num(result['parts']),
-        discount: _num(result['discount']), deposit: deposit, paymentMethod: method,
+        widget.orderId,
+        serviceName: _str(result['service']),
+        labor: _num(result['total']),
+        parts: 0,
+        discount: 0,
+        deposit: _num(result['deposit']),
+        paymentMethod: 'EFECTIVO',
       );
       if (mounted) {
         setState(_refresh);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servicio autorizado y cotización actualizada.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Servicio autorizado y reparación iniciada.')),
+        );
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally {
-      labor.dispose(); parts.dispose(); discount.dispose();
+      totalController.dispose();
+      depositController.dispose();
     }
   }
-
   Future<void> _payment(double balance) async {
     final amount = TextEditingController(text: balance.toStringAsFixed(2));
     final secondAmount = TextEditingController(text: (balance / 2).toStringAsFixed(2));
