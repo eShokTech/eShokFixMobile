@@ -1043,8 +1043,13 @@ class _CotizacionPageState extends State<CotizacionPage> {
     final pale = PdfColor.fromHex('#F3EFF9');
     document.addPage(pw.Page(
       pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(34),
-      build: (_) => pw.Column(
+      margin: pw.EdgeInsets.zero,
+      build: (_) => pw.Container(
+        width: double.infinity,
+        height: double.infinity,
+        color: PdfColors.white,
+        padding: const pw.EdgeInsets.all(34),
+        child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
           pw.Container(
@@ -1108,6 +1113,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
           pw.SizedBox(height: 10),
           pw.Text('¡Gracias por tu preferencia!', style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
         ],
+        ),
       ),
     ));
     return document;
