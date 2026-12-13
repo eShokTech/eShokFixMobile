@@ -259,6 +259,63 @@ extension LocalStoreWorkshopOperations on LocalStore {
       return orderId;
     });
   }
+  Future<void> convertDiagnosticOrder(
+    int orderId, {
+    required String serviceName,
+    required double labor,
+    required double parts,
+    required double discount,
+    required double deposit,
+    required String paymentMethod,
+  }) async {
+    requirePermission('orders.manage');
+    if (deposit > 0) requirePermission('orders.pay');
+    final values = [labor, parts, discount, deposit];
+    if (values.any((v) => !v.isFinite || v < 0)) throw ArgumentError('Los importes deben ser válidos y no negativos.');
+    final total = FinancialRules.money(labor + parts - discount);
+    final paid = FinancialRules.money(deposit);
+    if (discount > labor + parts || paid > total) throw ArgumentError('Revisa el total, descuento y anticipo.');
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query('service_orders', columns: ['status','authorization_status','folio','paid'], where: 'id=?', whereArgs: [orderId], limit: 1);
+      if (rows.isEmpty) throw StateError('Orden no encontrada.');
+      final order = rows.first;
+      if (order['authorization_status'] != 'APPROVED') throw StateError('Primero registra la autorización del cliente.');
+      if (!const {'DIAGNOSTICO','ESPERA_AUTORIZACION'}.contains(order['status'])) throw StateError('Este cambio solo está disponible para órdenes de diagnóstico.');
+      final newPaid = (order['paid'] as num).toDouble() + paid;
+      await tx.update('service_orders', {
+        'service_name': serviceName, 'labor': FinancialRules.money(labor),
+        'parts_total': FinancialRules.money(parts), 'discount': FinancialRules.money(discount),
+        'total': total, 'status': 'REPARACION', 'paid': newPaid, 'deposit': paid,
+      }, where: 'id=?', whereArgs: [orderId]);
+      await tx.insert('order_events', {
+        'order_id': orderId, 'from_status': order['status'], 'to_status': 'REPARACION',
+        'description': 'Diagnóstico autorizado. Servicio cambiado a $serviceName y reparación iniciada.',
+        'created_at': now,
+      });
+      if (paid > 0) {
+        await tx.insert('payments', {'order_id': orderId, 'amount': paid, 'method': paymentMethod, 'reference': '', 'notes': 'Anticipo después de autorizar el diagnóstico.', 'created_at': now});
+        await tx.insert('cash_movements', {
+          'movement_type': 'IN', 'amount': paid, 'concept': 'Anticipo de orden',
+          'reference': order['folio'], 'created_at': now, 'related_order_id': orderId,
+          'payment_method': paymentMethod,
+        });
+      }
+      await tx.insert('audit_log', {'entity': 'service_order', 'entity_id': orderId, 'action': 'DIAGNOSTIC_CONVERTED', 'detail': '$serviceName · total $total · anticipo $paid', 'created_at': now});
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order', 'entity_id': orderId, 'operation': 'UPDATE',
+        'payload': jsonEncode({'service_name': serviceName, 'status': 'REPARACION', 'total': total, 'paid': newPaid}),
+        'created_at': now,
+      });
+      if (paid > 0) await tx.insert('sync_outbox', {
+        'entity': 'payment', 'entity_id': orderId, 'operation': 'CREATE',
+        'payload': jsonEncode({'amount': paid, 'method': paymentMethod, 'folio': order['folio']}),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+  }
+
   Future<List<Map<String, Object?>>> orderParts(int orderId) {
     requirePermission('orders.view'); return db.query('order_parts', where: 'order_id=?', whereArgs: [orderId], orderBy: 'id DESC'); }
   Future<void> addOrderPart(
