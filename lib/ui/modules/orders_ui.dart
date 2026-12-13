@@ -314,15 +314,15 @@ class _NewOrderPageState extends State<NewOrderPage> {
             if (_can('orders.pay')) ...[
               _gap(),
               _field(_deposit, 'Anticipo', number: true, onChanged: (_) => setState(() {})),
-              _gap(6),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  'Restante: ${_money((_v(_labor) - _v(_deposit)).clamp(0, double.infinity))}',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: eShokPurple),
-                ),
-              ),
             ],
+            _gap(6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                'Restante: ${_money((_v(_labor) - _v(_deposit)).clamp(0, double.infinity))}',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: eShokPurple),
+              ),
+            ),
             if (_chargeMode == 'FIXED')
               Padding(
                 padding: const EdgeInsets.only(top: 6),
