@@ -1674,12 +1674,12 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
   bool _loading = true, _saving = false;
   static const _defaults = <Map<String,Object?>>[
     {'name':'Diagnóstico','charge':'NONE','initial':'DIAGNOSTICO','fixed':0.0},
-    {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
-    {'name':'Cambio de batería','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
-    {'name':'Centro de carga','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
-    {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
-    {'name':'Mantenimiento','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
-    {'name':'Otro servicio','charge':'PENDING','initial':'RECIBIDO','fixed':0.0},
+    {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+    {'name':'Cambio de batería','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+    {'name':'Centro de carga','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+    {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+    {'name':'Mantenimiento','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+    {'name':'Otro servicio','charge':'PENDING','initial':'REGISTRADO','fixed':0.0},
   ];
   @override
   void initState(){super.initState();_load();}
@@ -1709,7 +1709,7 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
           TextField(controller:fixed,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Importe fijo',prefixText:r'$ ')),
         ],
         const SizedBox(height:8),
-        const Text('Diagnóstico se registra sin anticipo. Los demás servicios pueden iniciar con cobro o saldo pendiente según esta regla.',style:TextStyle(fontSize:10,color:Color(0xFF81778D))),
+        const Text('Diagnóstico no requiere anticipo. Para reparación, el técnico registra Total y Anticipo; el Restante se calcula automáticamente.',style:TextStyle(fontSize:10,color:Color(0xFF81778D))),
       ]),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
