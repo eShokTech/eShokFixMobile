@@ -1679,7 +1679,7 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
     {'name':'Centro de carga','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
     {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
     {'name':'Mantenimiento','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-    {'name':'Otro servicio','charge':'PENDING','initial':'REGISTRADO','fixed':0.0},
+    {'name':'Otro servicio','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
   ];
   @override
   void initState(){super.initState();_load();}
@@ -1692,24 +1692,22 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
   Future<void> _edit([Map<String,Object?>? item]) async {
     final name=TextEditingController(text:_str(item?['name']));
     final fixed=TextEditingController(text:_num(item?['fixed']).toStringAsFixed(2));
-    String mode=_str(item?['charge'],'DEPOSIT');
+    String mode=_str(item?['charge'],'DEPOSIT') == 'FIXED' ? 'FIXED' : 'DEPOSIT';
     final result=await showDialog<Map<String,Object?>>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
       title:Text(item==null?'Agregar servicio':'Editar servicio'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:name,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(labelText:'Nombre del servicio')),
         const SizedBox(height:10),
-        DropdownButtonFormField<String>(initialValue:mode,decoration:const InputDecoration(labelText:'Regla de cobro'),items:const [
-          DropdownMenuItem(value:'NONE',child:Text('Sin cobro inicial')),
-          DropdownMenuItem(value:'DEPOSIT',child:Text('Mostrar anticipo')),
-          DropdownMenuItem(value:'PENDING',child:Text('Cobro pendiente')),
-          DropdownMenuItem(value:'FIXED',child:Text('Tarifa fija')),
+        DropdownButtonFormField<String>(initialValue:mode,decoration:const InputDecoration(labelText:'Total de reparación'),items:const [
+          DropdownMenuItem(value:'DEPOSIT',child:Text('Capturar total y anticipo')),
+          DropdownMenuItem(value:'FIXED',child:Text('Sugerir tarifa fija')),
         ],onChanged:(v)=>setDialog(()=>mode=v??mode)),
         if(mode=='FIXED')...[
           const SizedBox(height:10),
           TextField(controller:fixed,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Importe fijo',prefixText:r'$ ')),
         ],
         const SizedBox(height:8),
-        const Text('Diagnóstico no requiere anticipo. Para reparación, el técnico registra Total y Anticipo; el Restante se calcula automáticamente.',style:TextStyle(fontSize:10,color:Color(0xFF81778D))),
+        const Text('Diagnóstico no requiere anticipo. En reparación siempre se captura Total y Anticipo; una tarifa fija solo propone el Total y puede ajustarse.',style:TextStyle(fontSize:10,color:Color(0xFF81778D))),
       ]),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
@@ -1746,14 +1744,14 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
   }
   @override
   Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('Define los servicios que aparecerán al registrar una orden y qué comportamiento tendrá su cobro.',style:TextStyle(fontSize:11,color:Color(0xFF81778D))),
+    const Text('Define los servicios disponibles al registrar una orden y, si aplica, una tarifa sugerida.',style:TextStyle(fontSize:11,color:Color(0xFF81778D))),
     const SizedBox(height:10),
     if(_loading)const LinearProgressIndicator() else ..._services.map((s)=>Padding(padding:const EdgeInsets.only(bottom:7),child:GlassCard(child:Row(children:[
       const Icon(Icons.build_circle_outlined,color:eShokPurple),
       const SizedBox(width:9),
       Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(_str(s['name']),style:const TextStyle(fontWeight:FontWeight.w800)),
-        Text(s['charge']=='NONE'?'Sin cobro inicial':s['charge']=='DEPOSIT'?'Anticipo':s['charge']=='FIXED'?'Tarifa fija · ${_money(_num(s['fixed']))}':'Cobro pendiente',style:const TextStyle(fontSize:10,color:Color(0xFF81778D))),
+        Text(s['charge']=='NONE'?'Diagnóstico · sin anticipo':s['charge']=='FIXED'?'Total sugerido · ${_money(_num(s['fixed']))}':'Total y anticipo al recibir',style:const TextStyle(fontSize:10,color:Color(0xFF81778D))),
       ])),
       IconButton(onPressed:()=>_edit(s),icon:const Icon(Icons.edit_outlined,color:eShokPurple)),
       IconButton(onPressed:()=>_remove(s),icon:const Icon(Icons.delete_outline,color:Color(0xFFB65E69))),
