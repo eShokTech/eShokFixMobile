@@ -118,11 +118,16 @@ extension LocalStoreWorkshopOperations on LocalStore {
       filters.add('(o.folio LIKE ? OR c.name LIKE ? OR COALESCE(c.phone,\'\') LIKE ? OR COALESCE(d.model,\'\') LIKE ?)');
       final q = '%${query.trim()}%'; args.addAll([q, q, q, q]);
     }
-    if (status == 'REPARACION') {
-      filters.add("o.status IN ('ESPERA_AUTORIZACION','ESPERA_REFACCION','REPARACION','PRUEBAS')");
-    } else if (status.isNotEmpty) {
-      filters.add('o.status=?');
-      args.add(status);
+    if (status.isNotEmpty) {
+      final canonical = OrderWorkflow.normalizeStatus(status);
+      final compatibleStatuses = switch (canonical) {
+        'REGISTRADO' => ['REGISTRADO', 'RECIBIDO'],
+        'ESPERANDO_AUTORIZACION' => ['ESPERANDO_AUTORIZACION', 'ESPERA_AUTORIZACION'],
+        'EN_REPARACION' => ['EN_REPARACION', 'REPARACION', 'ESPERA_REFACCION', 'PRUEBAS'],
+        _ => [canonical],
+      };
+      filters.add('o.status IN (${List.filled(compatibleStatuses.length, '?').join(',')})');
+      args.addAll(compatibleStatuses);
     }
     final where = filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}';
     return db.rawQuery('''SELECT o.*, c.name client_name, c.phone client_phone, d.brand, d.model, d.imei
@@ -142,7 +147,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
   Future<int> createOrder({ 
     required int clientId,
     String serviceName = 'Diagnóstico',
-    String initialStatus = 'RECIBIDO',
+    String initialStatus = 'REGISTRADO',
     required String brand,
     required String model,
     required String failure,
@@ -228,7 +233,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       await tx.insert('sync_outbox', {
         'entity': 'service_order', 'entity_id': orderId, 'operation': 'CREATE',
-        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': initialStatus, 'total': computedTotal}),
+        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(initialStatus), 'workflow_status': OrderWorkflow.normalizeStatus(initialStatus), 'total': computedTotal}),
         'created_at': now,
       });
       if (depositAmount > 0) {
@@ -287,16 +292,16 @@ extension LocalStoreWorkshopOperations on LocalStore {
       if (rows.isEmpty) throw StateError('Orden no encontrada.');
       final order = rows.first;
       if (order['authorization_status'] != 'APPROVED') throw StateError('Primero registra la autorización del cliente.');
-      if (!const {'DIAGNOSTICO','ESPERA_AUTORIZACION'}.contains(order['status'])) throw StateError('Este cambio solo está disponible para órdenes de diagnóstico.');
+      if (!const {'DIAGNOSTICO','ESPERANDO_AUTORIZACION'}.contains(OrderWorkflow.normalizeStatus(order['status']?.toString() ?? ''))) throw StateError('Este cambio solo está disponible para órdenes de diagnóstico.');
       final newPaid = (order['paid'] as num).toDouble() + paid;
       if (newPaid > total + 0.01) throw StateError('El total cotizado no puede quedar por debajo de los pagos ya registrados.');
       await tx.update('service_orders', {
         'service_name': serviceName, 'labor': FinancialRules.money(labor),
         'parts_total': FinancialRules.money(parts), 'discount': FinancialRules.money(discount),
-        'total': total, 'status': 'REPARACION', 'paid': newPaid, 'deposit': paid,
+        'total': total, 'status': 'EN_REPARACION', 'paid': newPaid, 'deposit': paid,
       }, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
-        'order_id': orderId, 'from_status': order['status'], 'to_status': 'REPARACION',
+        'order_id': orderId, 'from_status': OrderWorkflow.normalizeStatus(order['status']?.toString() ?? ''), 'to_status': 'EN_REPARACION',
         'description': 'Diagnóstico autorizado. Servicio cambiado a $serviceName y reparación iniciada.',
         'created_at': now,
       });
@@ -311,7 +316,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       await tx.insert('audit_log', {'entity': 'service_order', 'entity_id': orderId, 'action': 'DIAGNOSTIC_CONVERTED', 'detail': '$serviceName · total $total · anticipo $paid', 'created_at': now});
       await tx.insert('sync_outbox', {
         'entity': 'service_order', 'entity_id': orderId, 'operation': 'UPDATE',
-        'payload': jsonEncode({'service_name': serviceName, 'status': 'REPARACION', 'total': total, 'paid': newPaid}),
+        'payload': jsonEncode({'service_name': serviceName, 'status': 'REPARACION', 'workflow_status': 'EN_REPARACION', 'total': total, 'paid': newPaid}),
         'created_at': now,
       });
       if (paid > 0) {
@@ -453,8 +458,8 @@ extension LocalStoreWorkshopOperations on LocalStore {
         limit: 1,
       );
       if (rows.isEmpty) throw StateError('Orden no encontrada.');
-      if (rows.first['status'] != 'ESPERA_AUTORIZACION') {
-        throw StateError('La orden debe estar en espera de autorización para registrar el consentimiento.');
+      if (OrderWorkflow.normalizeStatus(rows.first['status']?.toString() ?? '') != 'ESPERANDO_AUTORIZACION') {
+        throw StateError('La orden debe estar esperando autorización para registrar el consentimiento.');
       }
       await tx.update('service_orders', {
         'authorization_status': 'APPROVED',
@@ -465,8 +470,8 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }, where: 'id=?', whereArgs: [id]);
       await tx.insert('order_events', {
         'order_id': id,
-        'from_status': 'ESPERA_AUTORIZACION',
-        'to_status': 'ESPERA_AUTORIZACION',
+        'from_status': 'ESPERANDO_AUTORIZACION',
+        'to_status': 'ESPERANDO_AUTORIZACION',
         'description': 'Autorización del cliente registrada · ${authorizedBy.trim()} · $normalizedMethod',
         'created_at': now,
       });
