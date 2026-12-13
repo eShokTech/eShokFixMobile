@@ -527,6 +527,68 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     try { await widget.store.setOrderStatus(widget.orderId, status, note: note.text); if (mounted) setState(_refresh); }
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
   }
+  Future<void> _changeService(Map<String, Object?> order) async {
+    if (_str(order['service_type']) != 'DIAGNOSTICO') return;
+    final services = (await widget.store.serviceCatalog()).where((s) => s['id'] != 'DIAGNOSTICO').toList();
+    if (!mounted || services.isEmpty) return;
+    String selected = services.first['id'] as String;
+    final labor = TextEditingController(text: _str(order['labor'], '0'));
+    final parts = TextEditingController(text: _str(order['parts_total'], '0'));
+    final discount = TextEditingController(text: _str(order['discount'], '0'));
+    final authorization = TextEditingController();
+    final result = await showDialog<Map<String, Object?>>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
+      title: const Text('Cambiar servicio'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Este cambio requiere autorización del cliente. Se conservarán todos los pagos y movimientos anteriores.', style: TextStyle(fontSize: 11)),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(value: selected, isExpanded: true, decoration: const InputDecoration(labelText: 'Nuevo servicio'), items: services.map((s) => DropdownMenuItem(value: s['id'] as String, child: Text(_str(s['name'])))).toList(), onChanged: (v) => setD(() => selected = v ?? selected)),
+        const SizedBox(height: 8), TextField(controller: authorization, decoration: const InputDecoration(labelText: 'Autorizó (cliente / responsable)')),
+        const SizedBox(height: 8), Row(children: [Expanded(child: TextField(controller: labor, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Mano de obra'))), const SizedBox(width: 8), Expanded(child: TextField(controller: parts, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Refacciones')))]),
+        const SizedBox(height: 8), TextField(controller: discount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Descuento')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')), FilledButton(onPressed: () {
+        if (authorization.text.trim().isEmpty) return;
+        Navigator.pop(ctx, {'service': selected, 'authorization': authorization.text.trim(),
+          'labor': double.tryParse(labor.text.replaceAll(',', '.')) ?? 0,
+          'parts': double.tryParse(parts.text.replaceAll(',', '.')) ?? 0,
+          'discount': double.tryParse(discount.text.replaceAll(',', '.')) ?? 0});
+      }, child: const Text('Confirmar cambio'))],
+    )));
+    labor.dispose(); parts.dispose(); discount.dispose(); authorization.dispose();
+    if (result == null) return;
+    final service = services.firstWhere((s) => s['id'] == result['service']);
+    try {
+      await widget.store.changeOrderService(orderId: widget.orderId,
+        serviceType: _str(service['id']), serviceName: _str(service['name']),
+        authorization: _str(result['authorization']), labor: result['labor'] as double,
+        parts: result['parts'] as double, discount: result['discount'] as double);
+      final mode = _str(service['mode'], 'DEPOSIT');
+      if (mode == 'DEPOSIT' || mode == 'FIXED') {
+        final total = ((result['labor'] as double) + (result['parts'] as double) - (result['discount'] as double)).clamp(0, double.infinity).toDouble();
+        final amount = TextEditingController(text: mode == 'FIXED' ? total.toStringAsFixed(2) : '0');
+        String method = 'EFECTIVO';
+        final pay = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
+          title: const Text('Paso 2 · Anticipo'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Servicio confirmado: ${_str(service['name'])}'),
+            Text('Total cotizado: ${_money(total)}', style: const TextStyle(fontWeight: FontWeight.w900, color: eShokPurple)),
+            TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Anticipo')),
+            const SizedBox(height: 8), DropdownButtonFormField<String>(value: method, decoration: const InputDecoration(labelText: 'Método de pago'), items: const ['EFECTIVO','TRANSFERENCIA','TARJETA','OTRO'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setD(() => method = v ?? method)),
+          ]),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Después')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Registrar anticipo'))],
+        )));
+        if (pay == true) {
+          final value = double.tryParse(amount.text.replaceAll(',', '.')) ?? 0;
+          if (value > 0) await widget.store.addOrderPayment(widget.orderId, value, method, notes: 'Anticipo posterior al cambio autorizado de servicio');
+        }
+        amount.dispose();
+      }
+      if (mounted) setState(_refresh);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo cambiar el servicio: $e')));
+    }
+  }
+
   Future<void> _diagnosis(String current, String notes) async {
     final d = TextEditingController(text: current), n = TextEditingController(text: notes);
     final result = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('Diagnóstico técnico'), content: SizedBox(width: 480, child: Column(mainAxisSize: MainAxisSize.min, children: [TextField(controller: d, maxLines: 4, decoration: const InputDecoration(labelText: 'Diagnóstico')), const SizedBox(height: 8), TextField(controller: n, maxLines: 3, decoration: const InputDecoration(labelText: 'Notas internas'))])), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar'))]));
@@ -591,12 +653,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           Wrap(spacing: 7, runSpacing: 7, children: OrderWorkflow.transitions[status]!.map((next) => ActionChip(label: Text(OrderWorkflow.label(next)), avatar: const Icon(Icons.arrow_forward, size: 15), onPressed: () => _status(next), backgroundColor: eShokPurpleLight.withValues(alpha: .28))).toList()),
           const SizedBox(height: 8),
           OutlinedButton.icon(onPressed: () => _diagnosis(_str(o['diagnosis']), _str(o['notes'])), icon: const Icon(Icons.edit_note), label: const Text('Editar diagnóstico y notas')),
+          if (_str(o['service_type']) == 'DIAGNOSTICO') ...[const SizedBox(height: 7), FilledButton.tonalIcon(onPressed: () => _changeService(o), icon: const Icon(Icons.build_circle_outlined), label: const Text('Cambiar servicio (requiere autorización)'))],
         ])),
         const SizedBox(height: 12),
         SectionHeading('Información del equipo'),
         const SizedBox(height: 8),
         GlassCard(child: Column(children: [
-          _detail('Falla reportada', _str(o['failure_description'])), _detail('Diagnóstico', _str(o['diagnosis'], 'Pendiente')), _detail('IMEI', _str(o['imei'], 'No registrado')), _detail('Serie', _str(o['serial'], 'No registrada')), _detail('Color', _str(o['color'], 'No registrado')), _detail('Accesorios', _str(o['accessories'], 'No registrados')), _detail('Estado físico', _str(o['condition_note'], 'No registrado')), _detail('Técnico', _str(o['technician'], 'Sin asignar')),
+          _detail('Servicio', _str(o['service_type'], 'REPARACION')), _detail('Falla reportada', _str(o['failure_description'])), _detail('Diagnóstico', _str(o['diagnosis'], 'Pendiente')), _detail('IMEI', _str(o['imei'], 'No registrado')), _detail('Serie', _str(o['serial'], 'No registrada')), _detail('Color', _str(o['color'], 'No registrado')), _detail('Accesorios', _str(o['accessories'], 'No registrados')), _detail('Estado físico', _str(o['condition_note'], 'No registrado')), _detail('Técnico', _str(o['technician'], 'Sin asignar')),
         ])),
         const SizedBox(height: 12),
         SectionHeading('Cobros y garantía'),
