@@ -308,11 +308,13 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'payload': jsonEncode({'service_name': serviceName, 'status': 'REPARACION', 'total': total, 'paid': newPaid}),
         'created_at': now,
       });
-      if (paid > 0) await tx.insert('sync_outbox', {
+      if (paid > 0) {
+        await tx.insert('sync_outbox', {
         'entity': 'payment', 'entity_id': orderId, 'operation': 'CREATE',
         'payload': jsonEncode({'amount': paid, 'method': paymentMethod, 'folio': order['folio']}),
         'created_at': now,
-      });
+        });
+      }
     });
     notifyDataChanged();
   }
