@@ -13,7 +13,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, 'eshokfix_mobile_v1.db'),
-      version: 1,
+      version: 2,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -32,6 +32,7 @@ class LocalStore {
           failure_description TEXT NOT NULL, diagnosis TEXT DEFAULT '', technician TEXT DEFAULT '',
           received_at TEXT NOT NULL, estimated_delivery_at TEXT, delivered_at TEXT,
           labor REAL NOT NULL DEFAULT 0, parts_total REAL NOT NULL DEFAULT 0,
+          service_type TEXT NOT NULL DEFAULT 'REPARACION',
           discount REAL NOT NULL DEFAULT 0, total REAL NOT NULL DEFAULT 0,
           paid REAL NOT NULL DEFAULT 0, deposit REAL NOT NULL DEFAULT 0,
           warranty_days INTEGER NOT NULL DEFAULT 30, notes TEXT DEFAULT '', is_demo INTEGER NOT NULL DEFAULT 0,
@@ -108,13 +109,64 @@ class LocalStore {
         batch.execute('CREATE INDEX idx_outbox_state ON sync_outbox(sync_state)');
         await batch.commit(noResult: true);
       },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          final columns = await db.rawQuery('PRAGMA table_info(service_orders)');
+          if (!columns.any((column) => column['name'] == 'service_type')) {
+            await db.execute("ALTER TABLE service_orders ADD COLUMN service_type TEXT NOT NULL DEFAULT 'REPARACION'");
+          }
+          await db.execute("UPDATE service_orders SET service_type='REPARACION' WHERE service_type IS NULL OR service_type=''");
+        }
+      },
     );
     _instance = LocalStore._(database);
+    await _instance!._ensureServiceCatalog();
     await _instance!._seedIfEmpty();
     return _instance!;
   }
 
   String _now() => DateTime.now().toIso8601String();
+
+  static const defaultServices = <Map<String, Object>>[
+    {'id': 'DIAGNOSTICO', 'name': 'Diagnóstico', 'mode': 'NONE', 'amount': 0, 'active': true},
+    {'id': 'REPARACION', 'name': 'Reparación', 'mode': 'DEPOSIT', 'amount': 0, 'active': true},
+    {'id': 'MANTENIMIENTO', 'name': 'Mantenimiento', 'mode': 'DEPOSIT', 'amount': 0, 'active': true},
+    {'id': 'LIBERACION', 'name': 'Liberación / desbloqueo', 'mode': 'FIXED', 'amount': 0, 'active': true},
+    {'id': 'OTRO', 'name': 'Otro servicio', 'mode': 'PENDING', 'amount': 0, 'active': true},
+  ];
+
+  Future<void> _ensureServiceCatalog() async {
+    final existing = await setting('service_catalog');
+    if (existing.isEmpty) {
+      await saveSetting('service_catalog', jsonEncode(defaultServices));
+    }
+  }
+
+  Future<List<Map<String, Object?>>> serviceCatalog({bool activeOnly = true}) async {
+    final raw = await setting('service_catalog');
+    final decoded = jsonDecode(raw.isEmpty ? '[]' : raw) as List<dynamic>;
+    return decoded.map((item) => Map<String, Object?>.from(item as Map))
+      .where((item) => !activeOnly || item['active'] == true).toList();
+  }
+
+  Future<void> saveServiceDefinition(Map<String, Object?> service) async {
+    final rows = await serviceCatalog(activeOnly: false);
+    final id = _textValue(service['id']);
+    if (id.isEmpty) throw ArgumentError('El servicio necesita un identificador.');
+    final index = rows.indexWhere((row) => row['id'] == id);
+    if (index >= 0) {
+      rows[index] = {...rows[index], ...service};
+    } else {
+      rows.add(service);
+    }
+    await saveSetting('service_catalog', jsonEncode(rows));
+    await _audit('service_catalog', 0, 'UPSERT', _textValue(service['name']));
+    await _outbox('service_catalog', 0, 'UPSERT', service);
+  }
+
+  String _textValue(Object? value) => value == null ? '' : value.toString();
+
+
   String _moneyFolio(String prefix, int id) => '$prefix-${DateTime.now().year.toString().substring(2)}${DateTime.now().month.toString().padLeft(2, '0')}-${id.toString().padLeft(4, '0')}';
 
   Future<void> _seedIfEmpty() async {
@@ -225,26 +277,27 @@ class LocalStore {
     return rows.isEmpty ? null : rows.first;
   }
 
-  Future<int> createOrder({required int clientId, required String brand, required String model, required String failure, required String condition, required String accessories, required String technician, double labor = 0, double parts = 0, double discount = 0, double deposit = 0, String notes = '', String imei = '', String serial = '', int warrantyDays = 30}) async {
+  Future<int> createOrder({required int clientId, required String brand, required String model, required String failure, required String condition, required String accessories, required String technician, double labor = 0, double parts = 0, double discount = 0, double deposit = 0, String notes = '', String imei = '', String serial = '', int warrantyDays = 30, String serviceType = 'REPARACION', String paymentMode = 'DEPOSIT'}) async {
     if (labor < 0 || parts < 0 || discount < 0 || deposit < 0 || warrantyDays < 0) {
       throw ArgumentError('Los importes y días de garantía no pueden ser negativos.');
     }
     final computedTotal = (labor + parts - discount).clamp(0, double.infinity).toDouble();
     if (deposit > computedTotal) throw ArgumentError('El anticipo no puede superar el total del servicio.');
+    if (serviceType == 'DIAGNOSTICO') deposit = 0;
     final clientExists = await db.query('clients', columns: ['id'], where: 'id=?', whereArgs: [clientId], limit: 1);
     if (clientExists.isEmpty) throw StateError('El cliente seleccionado ya no existe.');
     final now = _now();
     return db.transaction((tx) async {
       final deviceId = await tx.insert('devices', {'client_id': clientId, 'brand': brand.trim(), 'model': model.trim(), 'color': '', 'imei': imei.trim(), 'serial': serial.trim(), 'accessories': accessories.trim(), 'condition_note': condition.trim(), 'notes': '', 'created_at': now});
       final subtotal = computedTotal;
-      final orderId = await tx.insert('service_orders', {'folio': 'PENDING-${DateTime.now().microsecondsSinceEpoch}', 'client_id': clientId, 'device_id': deviceId, 'status': 'RECIBIDO', 'failure_description': failure.trim(), 'diagnosis': '', 'technician': technician.trim(), 'received_at': now, 'estimated_delivery_at': null, 'delivered_at': null, 'labor': labor, 'parts_total': parts, 'discount': discount, 'total': subtotal < 0 ? 0 : subtotal, 'paid': 0, 'deposit': 0, 'warranty_days': warrantyDays, 'notes': notes.trim()});
+      final orderId = await tx.insert('service_orders', {'folio': 'PENDING-${DateTime.now().microsecondsSinceEpoch}', 'client_id': clientId, 'device_id': deviceId, 'status': serviceType == 'DIAGNOSTICO' ? 'DIAGNOSTICO' : 'RECIBIDO', 'service_type': serviceType, 'failure_description': failure.trim(), 'diagnosis': '', 'technician': technician.trim(), 'received_at': now, 'estimated_delivery_at': null, 'delivered_at': null, 'labor': labor, 'parts_total': parts, 'discount': discount, 'total': subtotal < 0 ? 0 : subtotal, 'paid': 0, 'deposit': 0, 'warranty_days': warrantyDays, 'notes': notes.trim()});
       final folio = _moneyFolio('EF', orderId);
       await tx.update('service_orders', {'folio': folio}, where: 'id=?', whereArgs: [orderId]);
-      await tx.insert('order_events', {'order_id': orderId, 'from_status': null, 'to_status': 'RECIBIDO', 'description': 'Equipo recibido y registrado', 'created_at': now});
+      await tx.insert('order_events', {'order_id': orderId, 'from_status': null, 'to_status': serviceType == 'DIAGNOSTICO' ? 'DIAGNOSTICO' : 'RECIBIDO', 'description': serviceType == 'DIAGNOSTICO' ? 'Equipo recibido para diagnóstico' : 'Equipo recibido y registrado', 'created_at': now});
       await tx.insert('whatsapp_events', {'order_id': orderId, 'event_type': 'RECEIVED', 'message': 'Recibimos tu equipo. Folio $folio.', 'created_at': now});
       await tx.insert('audit_log', {'entity': 'service_order', 'entity_id': orderId, 'action': 'CREATE', 'detail': folio, 'created_at': now});
       await tx.insert('sync_outbox', {'entity': 'service_order', 'entity_id': orderId, 'operation': 'CREATE', 'payload': jsonEncode({'folio': folio, 'client_id': clientId}), 'created_at': now});
-      if (deposit > 0) {
+      if (paymentMode != 'NONE' && paymentMode != 'PENDING' && deposit > 0) {
         await tx.insert('payments', {'order_id': orderId, 'amount': deposit, 'method': 'EFECTIVO', 'reference': '', 'notes': 'Anticipo de recepción', 'created_at': now});
         await tx.update('service_orders', {'paid': deposit, 'deposit': deposit}, where: 'id=?', whereArgs: [orderId]);
         await tx.insert('cash_movements', {'movement_type': 'IN', 'amount': deposit, 'concept': 'Anticipo $folio', 'reference': folio, 'created_at': now, 'related_order_id': orderId});
