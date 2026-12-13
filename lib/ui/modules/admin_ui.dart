@@ -722,6 +722,9 @@ class _SettingsPageState extends State<SettingsPage> {
     _settingsRow(context, Icons.storefront_outlined, 'Datos del taller', 'Nombre, teléfonos, Facebook y dirección', () {
       _openSection('Datos del taller', _shopSettings());
     }),
+    _settingsRow(context, Icons.handyman_outlined, 'Servicios', 'Catálogo y reglas de cobro por servicio', () {
+      _openSection('Servicios', ServiceCatalogSettings(store: widget.store));
+    }),
     _settingsRow(context, Icons.verified_user_outlined, 'Garantías', 'Configurar la garantía predeterminada de las órdenes', () {
       _openSection('Garantías', WarrantySettingsSection(store: widget.store));
     }),
@@ -1657,4 +1660,97 @@ class CommunicationPolicyPage extends StatelessWidget {
       ],
     ),
   );
+}
+
+
+class ServiceCatalogSettings extends StatefulWidget {
+  const ServiceCatalogSettings({super.key, required this.store});
+  final LocalStore store;
+  @override
+  State<ServiceCatalogSettings> createState() => _ServiceCatalogSettingsState();
+}
+class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
+  final List<Map<String,Object?>> _services = [];
+  bool _loading = true, _saving = false;
+  static const _defaults = <Map<String,Object?>>[
+    {'name':'Diagnóstico','charge':'NONE','initial':'DIAGNOSTICO','fixed':0.0},
+    {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
+    {'name':'Cambio de batería','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
+    {'name':'Centro de carga','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
+    {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
+    {'name':'Mantenimiento','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
+    {'name':'Otro servicio','charge':'PENDING','initial':'RECIBIDO','fixed':0.0},
+  ];
+  @override
+  void initState(){super.initState();_load();}
+  Future<void> _load() async {
+    final raw=await widget.store.setting('orders.services',fallback:'');
+    try { if(raw.isNotEmpty) _services.addAll((jsonDecode(raw) as List).map((e)=>Map<String,Object?>.from(e as Map))); } catch(_){}
+    if(_services.isEmpty) _services.addAll(_defaults.map((e)=>Map<String,Object?>.from(e)));
+    if(mounted)setState(()=>_loading=false);
+  }
+  Future<void> _edit([Map<String,Object?>? item]) async {
+    final name=TextEditingController(text:_str(item?['name']));
+    final fixed=TextEditingController(text:_num(item?['fixed']).toStringAsFixed(2));
+    String mode=_str(item?['charge'],'DEPOSIT');
+    final result=await showDialog<Map<String,Object?>>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
+      title:Text(item==null?'Agregar servicio':'Editar servicio'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:name,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(labelText:'Nombre del servicio')),
+        const SizedBox(height:10),
+        DropdownButtonFormField<String>(initialValue:mode,decoration:const InputDecoration(labelText:'Regla de cobro'),items:const [
+          DropdownMenuItem(value:'NONE',child:Text('Sin cobro inicial')),
+          DropdownMenuItem(value:'DEPOSIT',child:Text('Mostrar anticipo')),
+          DropdownMenuItem(value:'PENDING',child:Text('Cobro pendiente')),
+          DropdownMenuItem(value:'FIXED',child:Text('Tarifa fija')),
+        ],onChanged:(v)=>setDialog(()=>mode=v??mode)),
+        if(mode=='FIXED')...[
+          const SizedBox(height:10),
+          TextField(controller:fixed,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Importe fijo',prefixText:r'$ ')),
+        ],
+        const SizedBox(height:8),
+        const Text('Diagnóstico se registra sin anticipo. Los demás servicios pueden iniciar con cobro o saldo pendiente según esta regla.',style:TextStyle(fontSize:10,color:Color(0xFF81778D))),
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,{'name':name.text.trim(),'charge':mode,'initial':mode=='NONE'?'DIAGNOSTICO':'RECIBIDO','fixed':double.tryParse(fixed.text.replaceAll(',','.'))??0}),child:const Text('Guardar')),
+      ],
+    )));
+    name.dispose();fixed.dispose();
+    if(result==null||result['name']==''||!mounted)return;
+    setState((){
+      final i=_services.indexWhere((s)=>s['name']==item?['name']);
+      if(i>=0)_services[i]=result;else _services.add(result);
+    });
+  }
+  Future<void> _remove(Map<String,Object?> item) async {
+    if(item['name']=='Diagnóstico')return;
+    setState(()=>_services.remove(item));
+  }
+  Future<void> _save() async {
+    setState(()=>_saving=true);
+    try {
+      await widget.store.saveSetting('orders.services',jsonEncode(_services));
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Catálogo de servicios guardado.')));
+    } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('No se pudo guardar: $e'))); }
+    finally { if(mounted)setState(()=>_saving=false); }
+  }
+  @override
+  Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    const Text('Define los servicios que aparecerán al registrar una orden y qué comportamiento tendrá su cobro.',style:TextStyle(fontSize:11,color:Color(0xFF81778D))),
+    const SizedBox(height:10),
+    if(_loading)const LinearProgressIndicator() else ..._services.map((s)=>Padding(padding:const EdgeInsets.only(bottom:7),child:GlassCard(child:Row(children:[
+      const Icon(Icons.build_circle_outlined,color:eShokPurple),
+      const SizedBox(width:9),
+      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(_str(s['name']),style:const TextStyle(fontWeight:FontWeight.w800)),
+        Text(s['charge']=='NONE'?'Sin cobro inicial':s['charge']=='DEPOSIT'?'Anticipo':s['charge']=='FIXED'?'Tarifa fija · ${_money(_num(s['fixed']))}':'Cobro pendiente',style:const TextStyle(fontSize:10,color:Color(0xFF81778D))),
+      ])),
+      IconButton(onPressed:()=>_edit(s),icon:const Icon(Icons.edit_outlined,color:eShokPurple)),
+      IconButton(onPressed:()=>_remove(s),icon:const Icon(Icons.delete_outline,color:Color(0xFFB65E69))),
+    ])))),
+    OutlinedButton.icon(onPressed:()=>_edit(),icon:const Icon(Icons.add),label:const Text('Agregar servicio')),
+    const SizedBox(height:10),
+    FilledButton.icon(onPressed:_saving||_loading?null:_save,icon:const Icon(Icons.save_outlined),label:Text(_saving?'Guardando…':'Guardar servicios')),
+  ]);
 }
