@@ -379,12 +379,10 @@ class NewOrderDialog extends StatefulWidget {
 }
 class _NewOrderDialogState extends State<NewOrderDialog> {
   final _form = GlobalKey<FormState>();
-  final _brand = TextEditingController(text: '');
+  final _brand = TextEditingController();
   final _model = TextEditingController();
   final _failure = TextEditingController();
-  final _condition = TextEditingController();
   final _accessories = TextEditingController(text: 'Equipo solamente');
-  final _technician = TextEditingController(text: 'Técnico');
   final _imei = TextEditingController();
   final _serial = TextEditingController();
   final _labor = TextEditingController(text: '0');
@@ -392,48 +390,116 @@ class _NewOrderDialogState extends State<NewOrderDialog> {
   final _discount = TextEditingController(text: '0');
   final _deposit = TextEditingController(text: '0');
   final _notes = TextEditingController();
+  final _technician = TextEditingController(text: 'Técnico');
   final _warranty = TextEditingController(text: '30');
   List<Map<String, Object?>> _clients = [];
+  List<Map<String, Object?>> _services = [];
   int? _clientId;
+  String? _serviceId;
   bool _saving = false;
   @override
-  void initState() { super.initState(); _loadClients(); }
-  Future<void> _loadClients() async { final rows = await widget.store.clients(); if (mounted) setState(() { _clients = rows; _clientId ??= rows.isNotEmpty ? rows.first['id'] as int : null; }); }
-  @override
-  void dispose() { for (final c in [_brand,_model,_failure,_condition,_accessories,_technician,_imei,_serial,_labor,_parts,_discount,_deposit,_notes,_warranty]) { c.dispose(); } super.dispose(); }
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    final results = await Future.wait([widget.store.clients(), widget.store.serviceCatalog()]);
+    if (!mounted) return;
+    setState(() {
+      _clients = results[0];
+      _services = results[1];
+      _clientId ??= _clients.isNotEmpty ? _clients.first['id'] as int : null;
+      _serviceId ??= _services.isNotEmpty ? _services.first['id'] as String : null;
+      _applyServiceDefaults();
+    });
+  }
+  Map<String, Object?>? get _service {
+    for (final item in _services) { if (item['id'] == _serviceId) return item; }
+    return null;
+  }
+  String get _mode => _service?['mode']?.toString() ?? 'DEPOSIT';
+  bool get _diagnosis => _serviceId == 'DIAGNOSTICO';
   double _v(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
+  void _applyServiceDefaults() {
+    final fixed = _service?['amount'];
+    if (_mode == 'FIXED' && fixed is num) {
+      _labor.text = fixed.toString();
+      _parts.text = '0'; _discount.text = '0'; _deposit.text = fixed.toString();
+    } else if (_diagnosis || _mode == 'NONE' || _mode == 'PENDING') {
+      _deposit.text = '0';
+    }
+  }
+  @override
+  void dispose() {
+    for (final controller in [_brand,_model,_failure,_accessories,_imei,_serial,_labor,_parts,_discount,_deposit,_notes,_technician,_warranty]) { controller.dispose(); }
+    super.dispose();
+  }
   Future<void> _save() async {
-    if (!_form.currentState!.validate() || _clientId == null) return;
+    if (!_form.currentState!.validate() || _clientId == null || _service == null) return;
     setState(() => _saving = true);
+    final total = (_v(_labor) + _v(_parts) - _v(_discount)).clamp(0, double.infinity).toDouble();
+    final deposit = _diagnosis || _mode == 'NONE' || _mode == 'PENDING' ? 0.0 : (_mode == 'FIXED' ? total : _v(_deposit));
     try {
-      await widget.store.createOrder(clientId: _clientId!, brand: _brand.text, model: _model.text, failure: _failure.text, condition: _condition.text, accessories: _accessories.text, technician: _technician.text, labor: _v(_labor), parts: _v(_parts), discount: _v(_discount), deposit: _v(_deposit), notes: _notes.text, imei: _imei.text, serial: _serial.text, warrantyDays: int.tryParse(_warranty.text) ?? 30);
+      await widget.store.createOrder(
+        clientId: _clientId!, brand: _brand.text, model: _model.text,
+        failure: _failure.text, condition: '', accessories: _accessories.text,
+        technician: _technician.text, labor: _v(_labor), parts: _v(_parts),
+        discount: _v(_discount), deposit: deposit, notes: _notes.text,
+        imei: _imei.text, serial: _serial.text,
+        warrantyDays: int.tryParse(_warranty.text) ?? 30,
+        serviceType: _serviceId!, paymentMode: _mode,
+      );
       if (mounted) Navigator.pop(context, true);
-    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $e'))); }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+    }
     if (mounted) setState(() => _saving = false);
   }
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
     title: const Text('Recibir equipo'),
-    content: SizedBox(width: 520, child: SingleChildScrollView(child: Form(key: _form, child: Column(mainAxisSize: MainAxisSize.min, children: [
+    content: SizedBox(width: 520, child: Form(key: _form, child: Column(mainAxisSize: MainAxisSize.min, children: [
       if (_clients.isEmpty) ...[
         const Text('Primero registra un cliente para abrir el expediente.'),
-        Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () async { final id = await showDialog<int>(context: context, builder: (_) => ClientFormDialog(store: widget.store)); if (id != null) { await _loadClients(); setState(() => _clientId = id); } }, icon: const Icon(Icons.person_add_alt_1), label: const Text('Crear cliente'))),
-      ] else DropdownButtonFormField<int>(value: _clientId, decoration: const InputDecoration(labelText: 'Cliente'), items: _clients.map((c) => DropdownMenuItem(value: c['id'] as int, child: Text(_str(c['name']), overflow: TextOverflow.ellipsis))).toList(), onChanged: (v) => setState(() => _clientId = v)),
-      const SizedBox(height: 10), MediaQuery.sizeOf(context).width < 420
-        ? Column(children: [_field(_brand, 'Marca', required: true), const SizedBox(height: 8), _field(_model, 'Modelo', required: true)])
-        : Row(children: [Expanded(child: _field(_brand, 'Marca', required: true)), const SizedBox(width: 8), Expanded(child: _field(_model, 'Modelo', required: true))]),
+        Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () async {
+          final id = await showDialog<int>(context: context, builder: (_) => ClientFormDialog(store: widget.store));
+          if (id != null) { await _load(); if (mounted) setState(() => _clientId = id); }
+        }, icon: const Icon(Icons.person_add_alt_1), label: const Text('Crear cliente'))),
+      ] else DropdownButtonFormField<int>(
+        value: _clientId, decoration: const InputDecoration(labelText: 'Cliente'),
+        items: _clients.map((client) => DropdownMenuItem(value: client['id'] as int, child: Text(_str(client['name']), overflow: TextOverflow.ellipsis))).toList(),
+        onChanged: (value) => setState(() => _clientId = value),
+      ),
+      const SizedBox(height: 9),
+      DropdownButtonFormField<String>(
+        value: _serviceId, isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Servicio solicitado'),
+        items: _services.map((service) => DropdownMenuItem(value: service['id'] as String, child: Text(_str(service['name'])))).toList(),
+        onChanged: (value) => setState(() { _serviceId = value; _applyServiceDefaults(); }),
+      ),
+      const SizedBox(height: 9),
+      Row(children: [Expanded(child: _field(_brand, 'Marca', required: true)), const SizedBox(width: 8), Expanded(child: _field(_model, 'Modelo', required: true))]),
       const SizedBox(height: 9), _field(_failure, 'Falla reportada', required: true, lines: 2),
-      const SizedBox(height: 9), _field(_condition, 'Estado físico / observaciones', lines: 2),
       const SizedBox(height: 9), _field(_accessories, 'Accesorios recibidos'),
-      const SizedBox(height: 9), Row(children: [Expanded(child: _field(_imei, 'IMEI')), const SizedBox(width: 8), Expanded(child: _field(_serial, 'Serie'))]),
-      const SizedBox(height: 9), Row(children: [Expanded(child: _field(_labor, 'Mano de obra', number: true)), const SizedBox(width: 8), Expanded(child: _field(_parts, 'Refacciones', number: true))]),
-      const SizedBox(height: 9), Row(children: [Expanded(child: _field(_discount, 'Descuento', number: true)), const SizedBox(width: 8), Expanded(child: _field(_deposit, 'Anticipo', number: true))]),
-      const SizedBox(height: 9), Row(children: [Expanded(child: _field(_technician, 'Técnico')), const SizedBox(width: 8), SizedBox(width: 92, child: _field(_warranty, 'Garantía días', number: true))]),
-      const SizedBox(height: 9), _field(_notes, 'Notas internas', lines: 2),
-      if (_clientId != null) Align(alignment: Alignment.centerLeft, child: Text('El registro genera folio, historial y evento de recepción.', style: TextStyle(fontSize: 10, color: Colors.grey.shade600))),
-    ])))),
-    actions: [TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Cancelar')), FilledButton(onPressed: _saving || _clientId == null ? null : _save, child: Text(_saving ? 'Guardando…' : 'Crear expediente'))],
+      if (!_diagnosis) ...[
+        const SizedBox(height: 12),
+        Align(alignment: Alignment.centerLeft, child: Text(_mode == 'FIXED' ? 'Cobro fijo' : _mode == 'PENDING' ? 'Cobro pendiente' : _mode == 'NONE' ? 'Sin cobro inicial' : 'Paso 2 · Anticipo y cotización', style: const TextStyle(fontWeight: FontWeight.w900, color: eShokPurple))),
+        if (_mode == 'DEPOSIT' || _mode == 'FIXED') ...[
+          const SizedBox(height: 8),
+          Row(children: [Expanded(child: _field(_labor, 'Mano de obra', number: true)), const SizedBox(width: 8), Expanded(child: _field(_parts, 'Refacciones', number: true))]),
+          const SizedBox(height: 8), Row(children: [Expanded(child: _field(_discount, 'Descuento', number: true)), if (_mode == 'DEPOSIT') ...[const SizedBox(width: 8), Expanded(child: _field(_deposit, 'Anticipo', number: true))]]),
+          if (_mode == 'FIXED') Align(alignment: Alignment.centerLeft, child: Text('Importe fijo configurado: ${_money(_service?['amount'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
+        ] else const Align(alignment: Alignment.centerLeft, child: Text('El expediente se registra sin pago inicial. Podrás registrar el cobro después.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
+      ] else const Padding(padding: EdgeInsets.only(top: 10), child: Text('El diagnóstico se registra directamente. No se solicita anticipo en esta etapa.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D)))),
+      const SizedBox(height: 8),
+      ExpansionTile(title: const Text('Datos adicionales (opcionales)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), tilePadding: EdgeInsets.zero, children: [
+        Row(children: [Expanded(child: _field(_imei, 'IMEI')), const SizedBox(width: 8), Expanded(child: _field(_serial, 'Serie'))]),
+        const SizedBox(height: 8), _field(_technician, 'Técnico'),
+        const SizedBox(height: 8), Row(children: [Expanded(child: _field(_warranty, 'Garantía días', number: true)), const SizedBox(width: 8), Expanded(child: _field(_notes, 'Notas internas'))]),
+      ]),
+    ]))),
+    actions: [
+      TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Cancelar')),
+      FilledButton(onPressed: _saving || _clientId == null || _service == null ? null : _save, child: Text(_saving ? 'Guardando…' : _diagnosis ? 'Registrar' : 'Registrar expediente')),
+    ],
   );
 }
 
