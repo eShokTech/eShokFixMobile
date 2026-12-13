@@ -136,6 +136,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
   }
   Future<int> createOrder({ 
     required int clientId,
+    String serviceName = 'Diagnóstico',
     required String brand,
     required String model,
     required String failure,
@@ -198,7 +199,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       final orderId = await tx.insert('service_orders', {
         'folio': 'PENDING-${DateTime.now().microsecondsSinceEpoch}',
         'client_id': clientId, 'device_id': deviceId, 'status': 'RECIBIDO',
-        'failure_description': failure.trim(), 'diagnosis': '',
+        'failure_description': failure.trim(), 'service_name': serviceName, 'diagnosis': '',
         'technician': technician.trim(), 'received_at': now,
         'estimated_delivery_at': null, 'delivered_at': null,
         'labor': laborAmount, 'parts_total': partsAmount, 'discount': discountAmount,
