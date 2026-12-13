@@ -81,3 +81,16 @@ La publicación automatizada no sustituye la última comprobación física entre
 - El botón de actualización del expediente solicita una sincronización real a Lectura; ya no se limita a volver a consultar SQLite local.
 - Mientras el archivo no esté disponible se identifica como pendiente de sincronizar, y tocar la miniatura intenta recuperar el adjunto.
 - Se conserva la verificación de tamaño y SHA-256 antes de guardar el archivo.
+
+
+## Servicios configurables y recepción rápida (.0047)
+
+- El técnico selecciona el servicio desde el catálogo de Configuración; no necesita escribirlo manualmente.
+- Diagnóstico abre el expediente directamente en estado DIAGNOSTICO y no muestra el paso de anticipo.
+- Los servicios admiten cuatro reglas: anticipo y saldo, tarifa fija, cobro pendiente o sin cobro inicial.
+- Los expedientes de diagnóstico solo cambian de servicio después de que el cliente autoriza y la autorización queda registrada.
+- Después de confirmar el servicio y su cotización, el paso 2 de anticipo aparece únicamente si la regla del servicio lo requiere.
+- Los datos secundarios de recepción se agrupan como opcionales para mantener corto el registro.
+- Los estados de espera, reparación y pruebas se presentan como En proceso. Se mantienen los estados internos y las transiciones que protegen autorizaciones, pagos e historial.
+- La migración aprovecha el esquema existente y conserva expedientes, pagos y datos de Lectura eShok.
+- La actualización se distribuye por el mismo canal de App Manager / GitHub Releases, con `com.eshokfix.mobile`, certificado estable y APK release firmado `eShokFix-Mobile-release.apk`. No se distribuye un APK debug como actualización.
