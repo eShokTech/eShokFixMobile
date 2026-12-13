@@ -510,6 +510,43 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
   }
 
+  Future<void> _convertDiagnostic(Map<String, Object?> order) async {
+    final raw = await widget.store.setting('orders.services', fallback: '');
+    List<Map<String,Object?>> services = [];
+    try { if(raw.isNotEmpty) services=(jsonDecode(raw) as List).map((e)=>Map<String,Object?>.from(e as Map)).where((s)=>s['name']!='Diagnóstico').toList(); } catch (_) {}
+    if(services.isEmpty) services=[
+      {'name':'Cambio de pantalla'},{'name':'Cambio de batería'},
+      {'name':'Centro de carga'},{'name':'Liberación / IMEI'},{'name':'Otro servicio'},
+    ];
+    String selected=services.first['name'].toString();
+    final labor=TextEditingController(text:'0'), parts=TextEditingController(text:'0');
+    final discount=TextEditingController(text:'0'), deposit=TextEditingController(text:'0');
+    String method='EFECTIVO';
+    final result=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setD)=>AlertDialog(
+      title:const Text('Convertir diagnóstico en servicio'),
+      content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('El cliente ya autorizó. Selecciona el trabajo aprobado y registra su cotización.',style:TextStyle(fontSize:11,color:Color(0xFF81778D))),
+        const SizedBox(height:10),
+        DropdownButtonFormField<String>(initialValue:selected,isExpanded:true,decoration:const InputDecoration(labelText:'Servicio autorizado'),items:services.map((s)=>DropdownMenuItem(value:s['name'].toString(),child:Text(s['name'].toString()))).toList(),onChanged:(v)=>setD(()=>selected=v??selected)),
+        const SizedBox(height:8),_field(labor,'Mano de obra',number:true),
+        const SizedBox(height:8),_field(parts,'Refacciones y materiales',number:true),
+        const SizedBox(height:8),_field(discount,'Descuento',number:true),
+        const SizedBox(height:8),_field(deposit,'Anticipo',number:true),
+        const SizedBox(height:8),
+        DropdownButtonFormField<String>(initialValue:method,decoration:const InputDecoration(labelText:'Forma de pago del anticipo'),items:const ['EFECTIVO','TRANSFERENCIA','TARJETA','OTRO'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>method=v??method)),
+        const SizedBox(height:8),
+        Builder(builder:(_){final total=(_num(labor.text)+_num(parts.text)-_num(discount.text));return Align(alignment:Alignment.centerRight,child:Text('Total cotizado: ${_money(total)}',style:const TextStyle(fontWeight:FontWeight.w900,color:eShokPurple)));}),
+      ]))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar servicio'))],
+    )));
+    if(result!=true){labor.dispose();parts.dispose();discount.dispose();deposit.dispose();return;}
+    try {
+      await widget.store.convertDiagnosticOrder(widget.orderId,serviceName:selected,labor:_num(labor.text),parts:_num(parts.text),discount:_num(discount.text),deposit:_num(deposit.text),paymentMethod:method);
+      if(mounted){setState(_refresh);ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Servicio autorizado, cotización y anticipo registrados.')));}
+    } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$e'))); }
+    finally {labor.dispose();parts.dispose();discount.dispose();deposit.dispose();}
+  }
+
   Future<void> _payment(double balance) async {
     final amount = TextEditingController(text: balance.toStringAsFixed(2));
     final secondAmount = TextEditingController(text: (balance / 2).toStringAsFixed(2));
@@ -924,6 +961,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               backgroundColor: eShokPurpleLight.withValues(alpha: .28),
             );
           }).toList()),
+          if (_str(o['authorization_status'], 'PENDING') == 'APPROVED' && _str(o['service_name']) == 'Diagnóstico' && (status == 'DIAGNOSTICO' || status == 'ESPERA_AUTORIZACION') && _can('orders.manage'))
+            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => _convertDiagnostic(o), icon: const Icon(Icons.swap_horiz), label: const Text('Cambiar diagnóstico a servicio autorizado'))),
           if (status == 'ESPERA_AUTORIZACION' && _can('orders.authorize')) ...[
             const SizedBox(height: 10),
             if (_str(o['authorization_status'], 'PENDING') == 'APPROVED')
