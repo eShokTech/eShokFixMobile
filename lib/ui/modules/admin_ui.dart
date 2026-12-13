@@ -1713,7 +1713,7 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
       ]),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,{'name':name.text.trim(),'charge':mode,'initial':name.text.trim().toLowerCase()=='diagnóstico'?'DIAGNOSTICO':'RECIBIDO','fixed':double.tryParse(fixed.text.replaceAll(',','.'))??0}),child:const Text('Guardar')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,{'name':name.text.trim(),'charge':mode,'initial':name.text.trim().toLowerCase()=='diagnóstico'?'DIAGNOSTICO':'REGISTRADO','fixed':double.tryParse(fixed.text.replaceAll(',','.'))??0}),child:const Text('Guardar')),
       ],
     )));
     name.dispose();fixed.dispose();
