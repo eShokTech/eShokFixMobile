@@ -325,6 +325,7 @@ class LocalStore {
           discount REAL NOT NULL DEFAULT 0, total REAL NOT NULL DEFAULT 0,
           paid REAL NOT NULL DEFAULT 0, deposit REAL NOT NULL DEFAULT 0,
           refunded_total REAL NOT NULL DEFAULT 0,
+          operational_stage TEXT NOT NULL DEFAULT '',
           warranty_days INTEGER NOT NULL DEFAULT 30, notes TEXT DEFAULT '', is_demo INTEGER NOT NULL DEFAULT 0,
           authorization_status TEXT NOT NULL DEFAULT 'PENDING', authorized_at TEXT,
           authorized_by TEXT DEFAULT '', authorization_method TEXT DEFAULT '', authorization_note TEXT DEFAULT '',
@@ -498,6 +499,12 @@ class LocalStore {
         if (oldVersion < 17) {
           await db.execute("ALTER TABLE service_orders ADD COLUMN operational_stage TEXT NOT NULL DEFAULT ''");
           await db.execute("""
+            INSERT INTO sync_outbox(entity, entity_id, operation, payload, created_at)
+            SELECT 'service_order', id, 'UPDATE', '{}', datetime('now')
+            FROM service_orders
+            WHERE status IN ('RECIBIDO','ESPERA_AUTORIZACION','ESPERA_REFACCION','REPARACION','PRUEBAS')
+          """);
+          await db.execute("""
             UPDATE service_orders
             SET operational_stage = CASE status
               WHEN 'ESPERA_REFACCION' THEN 'ESPERA_REFACCION'
@@ -513,12 +520,6 @@ class LocalStore {
               ELSE status
             END
             WHERE status IN ('RECIBIDO','ESPERA_AUTORIZACION','ESPERA_REFACCION','REPARACION','PRUEBAS')
-          """);
-          await db.execute("""
-            INSERT INTO sync_outbox(entity, entity_id, operation, payload, created_at)
-            SELECT 'service_order', id, 'UPDATE', '{}', datetime('now')
-            FROM service_orders
-            WHERE status IN ('REGISTRADO','ESPERANDO_AUTORIZACION','EN_REPARACION')
           """);
         }
         if (oldVersion < 15) {
