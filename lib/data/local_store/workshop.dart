@@ -137,6 +137,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
   Future<int> createOrder({ 
     required int clientId,
     String serviceName = 'Diagnóstico',
+    String initialStatus = 'RECIBIDO',
     required String brand,
     required String model,
     required String failure,
@@ -198,7 +199,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       final orderId = await tx.insert('service_orders', {
         'folio': 'PENDING-${DateTime.now().microsecondsSinceEpoch}',
-        'client_id': clientId, 'device_id': deviceId, 'status': 'RECIBIDO',
+        'client_id': clientId, 'device_id': deviceId, 'status': initialStatus,
         'failure_description': failure.trim(), 'service_name': serviceName, 'diagnosis': '',
         'technician': technician.trim(), 'received_at': now,
         'estimated_delivery_at': null, 'delivered_at': null,
@@ -209,8 +210,8 @@ extension LocalStoreWorkshopOperations on LocalStore {
       final folio = _moneyFolio('EF', orderId);
       await tx.update('service_orders', {'folio': folio}, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
-        'order_id': orderId, 'from_status': null, 'to_status': 'RECIBIDO',
-        'description': 'Equipo recibido y registrado', 'created_at': now,
+        'order_id': orderId, 'from_status': null, 'to_status': initialStatus,
+        'description': initialStatus == 'DIAGNOSTICO' ? 'Equipo recibido para diagnóstico' : 'Equipo recibido y registrado', 'created_at': now,
       });
       await tx.insert('whatsapp_events', {
         'order_id': orderId, 'event_type': 'RECEIVED',
@@ -222,7 +223,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       await tx.insert('sync_outbox', {
         'entity': 'service_order', 'entity_id': orderId, 'operation': 'CREATE',
-        'payload': jsonEncode({'folio': folio, 'client_id': clientId}),
+        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': initialStatus, 'total': computedTotal}),
         'created_at': now,
       });
       if (depositAmount > 0) {
