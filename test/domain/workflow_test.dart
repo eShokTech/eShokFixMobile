@@ -21,12 +21,18 @@ void main() {
       expect(OrderWorkflow.canTransition('ENTREGADO', 'REPARACION'), isFalse);
     });
 
+    test('groups internal waiting and testing statuses into En proceso', () {
+      expect(OrderWorkflow.label('ESPERA_AUTORIZACION'), 'En proceso');
+      expect(OrderWorkflow.label('ESPERA_REFACCION'), 'En proceso');
+      expect(OrderWorkflow.label('PRUEBAS'), 'En proceso');
+    });
+
     test('allows a delivered order to remain in its current state', () {
       expect(OrderWorkflow.canTransition('ENTREGADO', 'ENTREGADO'), isTrue);
     });
 
     test('provides readable labels for all known states', () {
-      expect(OrderWorkflow.label('ESPERA_AUTORIZACION'), 'Esperando autorización');
+      expect(OrderWorkflow.label('ESPERA_AUTORIZACION'), 'En proceso');
       expect(OrderWorkflow.label('LISTO'), 'Listo para entregar');
     });
   });
