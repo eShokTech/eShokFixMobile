@@ -1,6 +1,6 @@
 name: eShokFix Mobile
-run-name: eShokFix Mobile 0.0.1.0047 (${{ github.ref_name }})
-# Stable in-app update channel: publish a signed 0.0.1.0047 APK directly to GitHub Releases.
+run-name: eShokFix Mobile 0.0.1.0048 (${{ github.ref_name }})
+# Stable in-app update channel: publish a signed 0.0.1.0048 APK directly to GitHub Releases.
 
 on:
   push:
@@ -136,7 +136,7 @@ jobs:
           set -uo pipefail
           for attempt in 1 2 3 4 5 6; do
             echo "Signed release APK build attempt $attempt/6"
-            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0047" --dart-define=ESHOKFIX_VERSION="0.0.1.0047"; then
+            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0048" --dart-define=ESHOKFIX_VERSION="0.0.1.0048"; then
               exit 0
             fi
             if [ "$attempt" -lt 6 ]; then
@@ -178,8 +178,8 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
-          EXPECTED_VERSION_NAME: 0.0.1.0047
-          MINIMUM_INSTALLED_VERSION_CODE: 822
+          EXPECTED_VERSION_NAME: 0.0.1.0048
+          MINIMUM_INSTALLED_VERSION_CODE: 930
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
@@ -259,7 +259,7 @@ jobs:
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
           name: eShokFix Mobile ${{ github.run_number }}
           body: |
-            Version: 0.0.1.0047
+            Version: 0.0.1.0048
             - Recepción de equipos con servicio seleccionable desde el catálogo de Configuración.
             - Diagnóstico se registra directamente en estado DIAGNOSTICO, sin mostrar el paso de anticipo ni campos de cobro.
             - Servicios con anticipo, tarifa fija, cobro pendiente o sin cobro inicial respetan su modalidad configurada.
@@ -319,5 +319,10 @@ jobs:
             - Cada evidencia incluye Exportar: abre el selector de Android para guardar la imagen en la ubicación elegida.
             - Salir de eShokFix mediante Home, gesto de inicio o cierre de la app revoca la sesión inmediatamente, sin importar el módulo abierto. Las operaciones internas no requieren excepciones de ciclo de vida.
             - Registro de órdenes simplificado con catálogo de servicios seleccionables y cobro condicional según configuración: diagnóstico sin anticipo, tarifas fijas, anticipos y cobros pendientes.
+            - Flujo principal de órdenes con estados REGISTRADO, DIAGNOSTICO, ESPERANDO_AUTORIZACION, EN_REPARACION, LISTO y ENTREGADO; CANCELADO permanece terminal.
+            - La espera de refacciones y las pruebas se guardan como información operativa y eventos, sin convertirse en pasos obligatorios del flujo.
+            - Migración SQLite 16 a 17: RECIBIDO pasa a REGISTRADO; ESPERA_AUTORIZACION a ESPERANDO_AUTORIZACION; ESPERA_REFACCION, REPARACION y PRUEBAS se consolidan en EN_REPARACION, conservando los eventos históricos y su contexto operativo.
+            - Compatibilidad PC / Lectura eShok: el campo status conserva códigos heredados RECIBIDO, ESPERA_AUTORIZACION y REPARACION; workflow_status transporta el estado canónico móvil. Las órdenes antiguas entrantes se normalizan.
+            - Recepción de reparación simplificada: Total y Anticipo, con Restante calculado automáticamente; el anticipo se registra en pagos y caja y se sincroniza con el expediente.
           files: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
           make_latest: true
