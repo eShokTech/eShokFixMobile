@@ -546,6 +546,10 @@ extension LocalStoreWorkshopOperations on LocalStore {
     if (canonicalNext == 'EN_REPARACION' && current['authorization_status'] != 'APPROVED') {
       throw StateError('Primero registra la autorización del cliente.');
     }
+    if (canonicalNext == 'EN_REPARACION' &&
+        _str(current['service_name']) == 'Diagnóstico') {
+      throw StateError('Primero convierte el diagnóstico al servicio autorizado y registra su cotización.');
+    }
     final now = _now();
     await db.transaction((tx) async {
       await tx.update('service_orders', {
