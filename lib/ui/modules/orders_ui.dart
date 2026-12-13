@@ -659,7 +659,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           }), child: const Text('Confirmar cambio')),
         ],
       )));
-    if (result == null) { labor.dispose(); parts.dispose(); discount.dispose(); return; }
+    if (result == null || !mounted) { labor.dispose(); parts.dispose(); discount.dispose(); return; }
 
     double deposit = 0;
     String method = 'EFECTIVO';
