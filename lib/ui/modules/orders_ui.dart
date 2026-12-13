@@ -135,12 +135,12 @@ class _NewOrderPageState extends State<NewOrderPage> {
       if (services.isEmpty) {
         services = [
           {'name':'Diagnóstico','charge':'NONE','initial':'DIAGNOSTICO','fixed':0.0},
-          {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
-          {'name':'Cambio de batería','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
-          {'name':'Centro de carga','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
-          {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
-          {'name':'Mantenimiento','charge':'DEPOSIT','initial':'RECIBIDO','fixed':0.0},
-          {'name':'Otro servicio','charge':'PENDING','initial':'RECIBIDO','fixed':0.0},
+          {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+          {'name':'Cambio de batería','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+          {'name':'Centro de carga','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+          {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+          {'name':'Mantenimiento','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+          {'name':'Otro servicio','charge':'PENDING','initial':'REGISTRADO','fixed':0.0},
         ];
       }
       if (!mounted) return;
