@@ -555,6 +555,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     try { await widget.store.setOrderStatus(widget.orderId, status, note: note.text); if (status == 'ENTREGADO') unawaited(AppSoundService.play(AppSound.orderDelivered)); if (mounted) setState(_refresh); }
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
   }
+  Future<void> _operationalStage(String stage) async {
+    try {
+      await widget.store.setOrderOperationalStage(widget.orderId, stage: stage);
+      if (mounted) setState(_refresh);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
   Future<void> _diagnosis(String current, String notes) async {
     final d = TextEditingController(text: current), n = TextEditingController(text: notes);
     final result = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('Diagnóstico técnico'), content: SizedBox(width: 480, child: Column(mainAxisSize: MainAxisSize.min, children: [TextField(controller: d, maxLines: 4, decoration: const InputDecoration(labelText: 'Diagnóstico')), const SizedBox(height: 8), TextField(controller: n, maxLines: 3, decoration: const InputDecoration(labelText: 'Notas internas'))])), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar'))]));
@@ -1100,7 +1111,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final o = snap.data;
       if (o == null) return const EmptyState(title: 'Expediente no encontrado', message: 'El registro pudo haber sido eliminado.');
-      final status = _str(o['status']);
+      final status = OrderWorkflow.normalizeStatus(_str(o['status']));
       final balance = (_num(o['total']) - _num(o['paid'])).clamp(0, double.infinity).toDouble();
       return ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Colors.white]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1113,19 +1124,51 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         const SectionHeading('Flujo de trabajo', subtitle: 'Las transiciones no válidas se bloquean'),
         const SizedBox(height: 8),
         GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (_can('orders.manage')) Wrap(spacing: 7, runSpacing: 7, children: OrderWorkflow.transitions[status]!.where((next) => next != 'CANCELADO').map((next) {
-            final authorizationPending = _str(o['authorization_status'], 'PENDING') != 'APPROVED';
-            final needsAuthorization = next == 'ESPERA_REFACCION' || next == 'REPARACION';
-            return ActionChip(
-              label: Text(OrderWorkflow.label(next)),
-              avatar: const Icon(Icons.arrow_forward, size: 15),
-              onPressed: needsAuthorization && authorizationPending ? null : () => _status(next),
-              backgroundColor: eShokPurpleLight.withValues(alpha: .28),
-            );
-          }).toList()),
-          if (_str(o['authorization_status'], 'PENDING') == 'APPROVED' && _str(o['service_name']) == 'Diagnóstico' && (status == 'DIAGNOSTICO' || status == 'ESPERA_AUTORIZACION') && _can('orders.manage'))
+          if (_can('orders.manage'))
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: OrderWorkflow.statuses
+                  .where((step) => step != 'CANCELADO' &&
+                      (step == status || OrderWorkflow.canTransition(status, step)))
+                  .map((step) {
+                final isCurrent = step == status;
+                final authorizationPending = _str(o['authorization_status'], 'PENDING') != 'APPROVED';
+                final blockedByAuthorization = step == 'EN_REPARACION' && authorizationPending;
+                return SizedBox(
+                  width: 220,
+                  child: isCurrent
+                      ? FilledButton.tonal(
+                          onPressed: null,
+                          style: FilledButton.styleFrom(alignment: Alignment.centerLeft),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(OrderWorkflow.label(step), style: const TextStyle(fontWeight: FontWeight.w900)),
+                            Text(OrderWorkflow.description(step), style: const TextStyle(fontSize: 10), softWrap: true),
+                          ]),
+                        )
+                      : OutlinedButton(
+                          onPressed: blockedByAuthorization ? null : () => _status(step),
+                          style: OutlinedButton.styleFrom(
+                            alignment: Alignment.centerLeft,
+                            side: BorderSide(color: blockedByAuthorization ? eShokBorder : eShokPurpleLight),
+                          ),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(OrderWorkflow.label(step), style: const TextStyle(fontWeight: FontWeight.w900)),
+                            Text(
+                              blockedByAuthorization
+                                  ? 'Registra primero la autorización del cliente.'
+                                  : OrderWorkflow.description(step),
+                              style: const TextStyle(fontSize: 10),
+                              softWrap: true,
+                            ),
+                          ]),
+                        ),
+                );
+              }).toList(),
+            ),
+          if (_str(o['authorization_status'], 'PENDING') == 'APPROVED' && _str(o['service_name']) == 'Diagnóstico' && (status == 'DIAGNOSTICO' || status == 'ESPERANDO_AUTORIZACION') && _can('orders.manage'))
             SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => _convertDiagnostic(o), icon: const Icon(Icons.swap_horiz), label: const Text('Cambiar diagnóstico a servicio autorizado'))),
-          if (status == 'ESPERA_AUTORIZACION' && _can('orders.authorize')) ...[
+          if (status == 'ESPERANDO_AUTORIZACION' && _can('orders.authorize')) ...[
             const SizedBox(height: 10),
             if (_str(o['authorization_status'], 'PENDING') == 'APPROVED')
               Container(
@@ -1152,6 +1195,30 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                   label: const Text('Registrar autorización del cliente'),
                 ),
               ),
+          ],
+          if (status == 'EN_REPARACION' && _can('orders.manage')) ...[
+            const SizedBox(height: 10),
+            const Text('Información operativa (no cambia el estado principal)',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF81778D))),
+            if (_str(o['operational_stage']).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(
+                  _str(o['operational_stage']) == 'ESPERA_REFACCION'
+                      ? 'Pendiente: refacción'
+                      : 'Operación: pruebas',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: eShokPurple),
+                ),
+              ),
+            Wrap(spacing: 7, children: [
+              ActionChip(label: const Text('Esperando refacción'),
+                onPressed: () => _operationalStage('ESPERA_REFACCION')),
+              ActionChip(label: const Text('En pruebas'),
+                onPressed: () => _operationalStage('PRUEBAS')),
+              if (_str(o['operational_stage']).isNotEmpty)
+                ActionChip(label: const Text('Quitar marca'),
+                  onPressed: () => _operationalStage('')),
+            ]),
           ],
           if (_can('orders.cancel') && status != 'ENTREGADO' && status != 'CANCELADO')
             SizedBox(
