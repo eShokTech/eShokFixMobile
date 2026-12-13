@@ -165,6 +165,7 @@ class LocalStore {
   }
 
   String _textValue(Object? value) => value == null ? '' : value.toString();
+  double _asDouble(Object? value) => value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
 
 
   String _moneyFolio(String prefix, int id) => '$prefix-${DateTime.now().year.toString().substring(2)}${DateTime.now().month.toString().padLeft(2, '0')}-${id.toString().padLeft(4, '0')}';
@@ -337,6 +338,8 @@ class LocalStore {
       throw StateError('Solo los expedientes iniciados como Diagnóstico pueden usar este cambio de servicio.');
     }
     final total = (labor + parts - discount).clamp(0, double.infinity).toDouble();
+    final alreadyPaid = _asDouble(current['paid']);
+    if (total + 0.01 < alreadyPaid) throw StateError('La nueva cotización no puede ser menor a los pagos ya registrados.');
     final now = _now();
     await db.transaction((tx) async {
       await tx.update('service_orders', {
