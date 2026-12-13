@@ -118,7 +118,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
       filters.add('(o.folio LIKE ? OR c.name LIKE ? OR COALESCE(c.phone,\'\') LIKE ? OR COALESCE(d.model,\'\') LIKE ?)');
       final q = '%${query.trim()}%'; args.addAll([q, q, q, q]);
     }
-    if (status.isNotEmpty) { filters.add('o.status=?'); args.add(status); }
+    if (status == 'REPARACION') {
+      filters.add("o.status IN ('ESPERA_AUTORIZACION','ESPERA_REFACCION','REPARACION','PRUEBAS')");
+    } else if (status.isNotEmpty) {
+      filters.add('o.status=?');
+      args.add(status);
+    }
     final where = filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}';
     return db.rawQuery('''SELECT o.*, c.name client_name, c.phone client_phone, d.brand, d.model, d.imei
       FROM service_orders o JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id
