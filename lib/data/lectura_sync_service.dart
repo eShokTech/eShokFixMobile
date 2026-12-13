@@ -10,6 +10,7 @@ import 'package:sqflite/sqflite.dart';
 import 'local_store.dart';
 import 'lectura_sync_client.dart';
 import 'multibranch_license_service.dart';
+import '../domain/workflow.dart';
 
 typedef LecturaLicenseLoader = Future<MultibranchLicenseState?> Function();
 typedef LecturaClientFactory = LecturaSyncClient Function({
@@ -969,6 +970,11 @@ class LecturaSyncService {
       );
       if (orderRows.isEmpty) return null;
       final order = Map<String, Object?>.from(orderRows.first)..remove('id');
+      final canonicalStatus = OrderWorkflow.normalizeStatus(order['status']?.toString() ?? 'RECIBIDO');
+      // The legacy status field remains stable for existing PC clients.
+      // New mobile clients consume workflow_status and normalize old snapshots.
+      order['workflow_status'] = canonicalStatus;
+      order['status'] = OrderWorkflow.legacyStatus(canonicalStatus);
       order.remove('client_id');
       order.remove('device_id');
 
@@ -2075,7 +2081,8 @@ class LecturaSyncService {
           'folio': localFolio,
           'client_id': clientId,
           'device_id': deviceId,
-          'status': data['status'] ?? 'RECIBIDO',
+          'status': OrderWorkflow.normalizeStatus((data['workflow_status'] ?? data['status'] ?? 'RECIBIDO').toString()),
+          'operational_stage': data['operational_stage']?.toString() ?? OrderWorkflow.operationalStageForLegacyStatus(data['status']?.toString() ?? ''),
           'failure_description': data['failure_description'] ?? '',
           'diagnosis': data['diagnosis'] ?? '',
           'technician': data['technician'] ?? '',
