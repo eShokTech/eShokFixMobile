@@ -129,48 +129,23 @@ jobs:
             cp "$ICON" "$RES/mipmap-$density/ic_launcher_round.png"
           done
           echo "Applied the approved eShokFix logo centered on a pure white square canvas."
-      - name: Build debug APK
-        shell: bash
-        run: |
-          set -uo pipefail
-          for attempt in 1 2 3 4; do
-            echo "Debug APK build attempt $attempt/4"
-            if flutter build apk --debug --no-pub --build-number "${GITHUB_RUN_NUMBER}"; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 4 ]; then
-              delay=$((15 * (2 ** (attempt - 1))))
-              echo "Gradle build failed; retrying in $delay seconds (covers transient Maven Central throttling)."
-              sleep "$delay"
-            fi
-          done
-          echo "::error::Debug APK build failed after four attempts."
-          exit 1
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: eShokFix-Mobile-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
       - name: Build signed update APK
         if: steps.signing.outputs.ready == 'true'
         shell: bash
         run: |
           set -uo pipefail
-          for attempt in 1 2 3 4; do
-            echo "Signed release APK build attempt $attempt/4"
+          for attempt in 1 2 3 4 5 6; do
+            echo "Signed release APK build attempt $attempt/6"
             if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0047" --dart-define=ESHOKFIX_VERSION="0.0.1.0047"; then
               exit 0
             fi
-            if [ "$attempt" -lt 4 ]; then
-              delay=$((15 * (2 ** (attempt - 1))))
-              echo "Gradle build failed; retrying in $delay seconds (covers transient Maven Central throttling)."
+            if [ "$attempt" -lt 6 ]; then
+              delay=$((30 * attempt))
+              echo "Gradle release build failed; retrying in $delay seconds (dependency repository throttling/network recovery)."
               sleep "$delay"
             fi
           done
-          echo "::error::Signed release APK build failed after four attempts."
+          echo "::error::Signed release APK build failed after six attempts."
           exit 1
 
       - name: Name update APK
@@ -185,27 +160,19 @@ jobs:
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
           APKSIGNER="$BUILD_TOOLS/apksigner"
           AAPT="$BUILD_TOOLS/aapt"
-          DEBUG_APK="build/app/outputs/flutter-apk/app-debug.apk"
           RELEASE_APK="build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk"
-          test -s "$DEBUG_APK"
           test -s "$RELEASE_APK"
-          "$APKSIGNER" verify "$DEBUG_APK"
           "$APKSIGNER" verify "$RELEASE_APK"
-          "$APKSIGNER" verify --print-certs "$DEBUG_APK" | tee /tmp/debug-certificate.txt
           "$APKSIGNER" verify --print-certs "$RELEASE_APK" | tee /tmp/release-certificate.txt
-          DEBUG_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/debug-certificate.txt | head -n1)"
           RELEASE_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/release-certificate.txt | head -n1)"
-          test -n "$DEBUG_CERT"
           test -n "$RELEASE_CERT"
           EXPECTED_STABLE_CERT_SHA256="ecaa2ef2860ab4157aaff88260ddda142d67b0dce90b0b06f5a345b3c2bae3e9"
-          echo "Debug signer SHA-256: $DEBUG_CERT"
           echo "Release signer SHA-256: $RELEASE_CERT"
-          test "$DEBUG_CERT" = "$RELEASE_CERT"
           test "$RELEASE_CERT" = "$EXPECTED_STABLE_CERT_SHA256"
           PACKAGE_INFO="$("$AAPT" dump badging "$RELEASE_APK" | head -n1)"
           echo "Release package metadata: $PACKAGE_INFO"
           echo "$PACKAGE_INFO" | grep -Fq "package: name='com.eshokfix.mobile'"
-          echo "Both APKs are valid, use the same signing certificate, and target the expected package."
+          echo "Signed release APK is valid, uses the established stable certificate, and targets the expected package."
       - name: Validate signed update APK without hosted emulator
         if: steps.signing.outputs.ready == 'true'
         shell: bash
