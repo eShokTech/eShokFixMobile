@@ -1146,7 +1146,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 final isCurrent = step == status;
                 final authorizationPending = _str(o['authorization_status'], 'PENDING') != 'APPROVED';
                 final canAdvance = OrderWorkflow.canTransition(status, step) && !isCurrent;
-                final blockedByAuthorization = step == 'EN_REPARACION' && authorizationPending && canAdvance;
+                final diagnosticNeedsConversion = step == 'EN_REPARACION' && _str(o['service_name']) == 'Diagnóstico';
+                final blockedByAuthorization = step == 'EN_REPARACION' && canAdvance && (authorizationPending || diagnosticNeedsConversion);
                 return SizedBox(
                   width: 220,
                   child: isCurrent
@@ -1168,7 +1169,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                             Text(OrderWorkflow.label(step), style: const TextStyle(fontWeight: FontWeight.w900)),
                             Text(
                               blockedByAuthorization
-                                  ? 'Registra primero la autorización del cliente.'
+                                  ? (authorizationPending
+                                      ? 'Registra primero la autorización del cliente.'
+                                      : 'Cambia el diagnóstico a un servicio autorizado.')
                                   : OrderWorkflow.description(step),
                               style: const TextStyle(fontSize: 10),
                               softWrap: true,
