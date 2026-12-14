@@ -992,15 +992,15 @@ void main() {
       labor: 100,
       parts: 150,
     );
+    final deliveryPhoto = File(p.join(Directory.systemTemp.path, 'delivery-extra-${orderId}.jpg'));
+    await deliveryPhoto.writeAsBytes([1, 2, 3, 4]);
+    await store.addEvidence(orderId, deliveryPhoto.path, 'Equipo terminado', category: 'ENTREGA');
     await expectLater(
       store.setOrderStatus(orderId, 'LISTO'),
       throwsA(isA<StateError>()),
     );
     await store.rejectExtraFinding(findingId, reason: 'Cliente no acepta el costo');
     expect((await store.extraFindings(orderId)).single['status'], 'REJECTED');
-    final deliveryPhoto = File(p.join(Directory.systemTemp.path, 'delivery-extra-${orderId}.jpg'));
-    await deliveryPhoto.writeAsBytes([1, 2, 3, 4]);
-    await store.addEvidence(orderId, deliveryPhoto.path, 'Equipo terminado', category: 'ENTREGA');
     await store.setOrderStatus(orderId, 'LISTO');
     expect((await store.order(orderId))!['status'], 'LISTO');
   });
