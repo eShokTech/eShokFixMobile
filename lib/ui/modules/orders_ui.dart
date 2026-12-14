@@ -1727,6 +1727,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     );
   }
   @override
+  Widget _sectionLaunchButton(String title, IconData icon, Widget content) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: GlassCard(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: InkWell(borderRadius: BorderRadius.circular(12), onTap: () {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => OrderDetailSectionPage(title: title, child: content)));
+      }, child: Row(children: [
+        Container(width: 40, height: 40, decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .28), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: eShokPurple)),
+        const SizedBox(width: 11), Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
+        const Icon(Icons.chevron_right, color: Color(0xFF9A90A5)),
+      ]))),
+  );
+
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: eShokCanvas,
     appBar: AppBar(
@@ -2121,6 +2133,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           ]),
         ),
         const SizedBox(height: 12),
+        _sectionLaunchButton('Información de equipo', Icons.smartphone_outlined, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SectionHeading('Información del equipo'),
         const SizedBox(height: 8),
         GlassCard(child: Column(children: [
@@ -2128,6 +2141,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           _detail('Falla reportada', _str(o['failure_description'])), _detail('Diagnóstico', _str(o['diagnosis'], 'Pendiente')), _detail('IMEI', _str(o['imei'], 'No registrado')), _detail('Serie', _str(o['serial'], 'No registrada')), _detail('Color', _str(o['color'], 'No registrado')), _detail('Accesorios', _str(o['accessories'], 'No registrados')), _detail('Estado físico', _str(o['condition_note'], 'No registrado')), _detail('Técnico', _str(o['technician'], 'Sin asignar')),
         ])),
         const SizedBox(height: 12),
+        ])),
+        _sectionLaunchButton('Refacciones y materiales', Icons.build_circle_outlined, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           const Expanded(child: SectionHeading('Refacciones y materiales')),
           if (_can('orders.manage')) FilledButton.tonalIcon(
@@ -2178,6 +2193,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           },
         ),
         const SizedBox(height: 12),
+        ])),
+        _sectionLaunchButton('Cobros y garantía', Icons.payments_outlined, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SectionHeading('Cobros y garantía'),
         const SizedBox(height: 8),
         GlassCard(child: Column(children: [
@@ -2187,6 +2204,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           Align(alignment: Alignment.centerLeft, child: Text('Garantía al entregar: ${o['warranty_days']} días', style: const TextStyle(fontSize: 10, color: Color(0xFF867C91)))),
         ])),
         const SizedBox(height: 12),
+        ])),
+        _sectionLaunchButton('Evidencias', Icons.photo_library_outlined, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SectionHeading('Evidencias', subtitle: 'Registro, consulta y exportación de fotografías'),
         const SizedBox(height: 8),
         FutureBuilder<List<Map<String, Object?>>?>(
@@ -2365,8 +2384,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           },
         ),
         const SizedBox(height: 12),
+        ])),
+        _sectionLaunchButton('Historial de trabajo', Icons.history, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SectionHeading('Historial del expediente'), const SizedBox(height: 8),
         FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvents(widget.orderId), builder: (context, eventSnap) => Column(children: (eventSnap.data ?? []).map((e) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.radio_button_checked, color: eShokPurple, size: 18), title: Text(_str(e['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(e['created_at'])}  ·  ${_str(e['from_status']).isEmpty ? 'Inicio' : OrderWorkflow.label(_str(e['from_status']))} → ${_str(e['to_status']).isEmpty ? '—' : OrderWorkflow.label(_str(e['to_status']))}', style: const TextStyle(fontSize: 9)))).toList())),
+        ])),
         const SizedBox(height: 25),
       ]);
     }),
@@ -2375,6 +2397,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
 }
 
  
+
+class OrderDetailSectionPage extends StatelessWidget {
+  const OrderDetailSectionPage({super.key, required this.title, required this.child});
+  final String title;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: eShokCanvas,
+    appBar: AppBar(title: Text(title), leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Regresar al expediente', onPressed: () => Navigator.pop(context))),
+    body: SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: child)),
+  );
+}
+
 class OrderEvidenceCameraPage extends StatefulWidget {
   const OrderEvidenceCameraPage({super.key});
 
