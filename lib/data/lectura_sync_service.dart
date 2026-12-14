@@ -1020,6 +1020,12 @@ class LecturaSyncService {
         whereArgs: [localId],
         orderBy: 'id ASC',
       );
+      final extraFindings = await db.query(
+        'extra_findings',
+        where: 'order_id=?',
+        whereArgs: [localId],
+        orderBy: 'id ASC',
+      );
       final payments = await db.query(
         'payments', where: 'order_id=?', whereArgs: [localId],
         orderBy: 'id ASC',
@@ -1064,6 +1070,11 @@ class LecturaSyncService {
           return value;
         }).toList(),
         'diagnostic_reports': diagnosticReports.map((row) {
+          final value = Map<String, Object?>.from(row)..remove('id');
+          value.remove('order_id');
+          return value;
+        }).toList(),
+        'extra_findings': extraFindings.map((row) {
           final value = Map<String, Object?>.from(row)..remove('id');
           value.remove('order_id');
           return value;
@@ -2144,6 +2155,7 @@ class LecturaSyncService {
         await tx.delete('order_refunds', where: 'order_id=?', whereArgs: [orderId]);
         await tx.delete('order_events', where: 'order_id=?', whereArgs: [orderId]);
         await tx.delete('diagnostic_reports', where: 'order_id=?', whereArgs: [orderId]);
+        await tx.delete('extra_findings', where: 'order_id=?', whereArgs: [orderId]);
         await tx.delete('order_parts', where: 'order_id=?', whereArgs: [orderId]);
         await tx.delete('warranties', where: 'order_id=?', whereArgs: [orderId]);
         await tx.delete('cash_movements', where: 'related_order_id=?', whereArgs: [orderId]);
@@ -2156,6 +2168,19 @@ class LecturaSyncService {
             )..remove('id');
             await tx.insert('diagnostic_reports', {
               ...report,
+              'order_id': orderId,
+            });
+          }
+        }
+        final rawExtraFindings = data['extra_findings'];
+        if (rawExtraFindings is List) {
+          for (final raw in rawExtraFindings) {
+            if (raw is! Map) continue;
+            final finding = Map<String, Object?>.from(
+              raw.map((key, value) => MapEntry(key.toString(), value)),
+            )..remove('id');
+            await tx.insert('extra_findings', {
+              ...finding,
               'order_id': orderId,
             });
           }
