@@ -140,7 +140,10 @@ extension LocalStoreWorkshopOperations on LocalStore {
     
 
     final rows = await db.rawQuery('''SELECT o.*, c.name client_name, c.phone client_phone, c.whatsapp,
-      d.brand, d.model, d.color, d.imei, d.serial, d.accessories, d.condition_note
+      d.brand, d.model, d.color, d.imei, d.serial, d.accessories, d.condition_note,
+      (SELECT starts_at FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_starts_at,
+      (SELECT ends_at FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_ends_at,
+      (SELECT terms FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_terms
       FROM service_orders o JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id WHERE o.id=?''', [id]);
     return rows.isEmpty ? null : rows.first;
   }
