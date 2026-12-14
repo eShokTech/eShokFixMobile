@@ -907,7 +907,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
         throw StateError('Hay fallas adicionales pendientes de autorización. Registra la respuesta del cliente antes de finalizar.');
       }
     }
-    if (canonicalNext == 'EN_REPARACION' && current['authorization_status'] != 'APPROVED') {
+    final legacyPresetService = canonicalNext == 'EN_REPARACION' &&
+        old == 'REGISTRADO' &&
+        current['service_name']?.toString() != 'Diagnóstico';
+    if (canonicalNext == 'EN_REPARACION' &&
+        current['authorization_status'] != 'APPROVED' &&
+        !legacyPresetService) {
       throw StateError('Primero registra la autorización del cliente.');
     }
     if (canonicalNext == 'EN_REPARACION' &&
@@ -918,6 +923,11 @@ extension LocalStoreWorkshopOperations on LocalStore {
     await db.transaction((tx) async {
       await tx.update('service_orders', {
         'status': canonicalNext,
+        if (legacyPresetService) 'authorization_status': 'APPROVED',
+        if (legacyPresetService) 'authorized_at': now,
+        if (legacyPresetService) 'authorized_by': 'Preautorización por servicio seleccionado',
+        if (legacyPresetService) 'authorization_method': 'SERVICIO_PREAUTORIZADO',
+        if (legacyPresetService) 'authorization_note': 'Orden heredada con servicio preestablecido; se continúa el trabajo sin solicitar autorización de diagnóstico.',
         if (canonicalNext == 'ENTREGADO') 'delivered_at': now,
         if (canonicalNext == 'ESPERANDO_AUTORIZACION') 'authorization_status': 'PENDING',
         if (canonicalNext == 'ESPERANDO_AUTORIZACION') 'authorized_at': null,
