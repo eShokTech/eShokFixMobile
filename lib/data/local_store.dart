@@ -535,6 +535,7 @@ class LocalStore {
             authorized_at TEXT,
             created_at TEXT NOT NULL,
             FOREIGN KEY(order_id) REFERENCES service_orders(id) ON DELETE CASCADE)''');
+          if (oldVersion >= 18) {
           await db.execute('''
             INSERT INTO order_events(order_id, from_status, to_status, description, created_at)
             SELECT id, status, 'REPARACION',
@@ -565,6 +566,7 @@ class LocalStore {
             WHERE lower(trim(service_name)) != lower('Diagnóstico')
               AND upper(status) IN ('REPARACION','EN_REPARACION','ESPERA_REFACCION','PRUEBAS')
           ''');
+          }
         }
         if (oldVersion < 18) {
           await db.execute("ALTER TABLE evidences ADD COLUMN category TEXT NOT NULL DEFAULT 'GENERAL'");
