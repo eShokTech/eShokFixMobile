@@ -1798,7 +1798,28 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               const SizedBox(height: 10),
               Align(
                 alignment: Alignment.centerRight,
-                child: _warrantyBadge(o),
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    if (balance <= 0.01)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE5F6EC),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: const Color(0xFF9BD7B2)),
+                        ),
+                        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.check_circle, size: 14, color: Color(0xFF218653)),
+                          SizedBox(width: 5),
+                          Text('Pagado', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF218653))),
+                        ]),
+                      ),
+                    _warrantyBadge(o),
+                  ],
+                ),
               ),
             ],
             if (_num(o['total']) > 0) ...[
