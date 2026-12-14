@@ -1165,6 +1165,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
 
   Future<void> deleteOrderEvidence(int evidenceId) async {
     requirePermission('orders.evidence.admin');
+    var removedFilePath = '';
     await db.transaction((tx) async {
       final rows = await tx.rawQuery('''
         SELECT e.id, e.order_id, e.file_path, o.status
@@ -1175,6 +1176,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       if (!const {'ENTREGADO', 'CANCELADO'}.contains(rows.first['status'])) {
         throw StateError('Las evidencias solo pueden eliminarse con permiso de administrador después de cerrar el expediente.');
       }
+      removedFilePath = rows.first['file_path']?.toString() ?? '';
       await tx.delete('evidences', where: 'id=?', whereArgs: [evidenceId]);
       await tx.insert('audit_log', {
         'entity': 'evidence',
@@ -1191,6 +1193,14 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'created_at': _now(),
       });
     });
+    if (removedFilePath.isNotEmpty) {
+      try {
+        final file = File(removedFilePath);
+        if (await file.exists()) await file.delete();
+      } catch (_) {
+        // The database and sync record remain authoritative if storage cleanup fails.
+      }
+    }
     notifyDataChanged();
   }
 
