@@ -1418,6 +1418,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     String reference = '',
     String notes = '',
     List<Map<String, Object?>>? paymentBreakdown,
+    String notes = '',
   }) async {
     requirePermission('orders.pay');
     
@@ -1439,14 +1440,11 @@ extension LocalStoreWorkshopOperations on LocalStore {
         where: 'id=?', whereArgs: [orderId], limit: 1,
       );
       if (rows.isEmpty) throw StateError('Orden no encontrada.');
-      if (const {'CANCELADO', 'ENTREGADO'}.contains(rows.first['status'])) {
-        throw StateError('No se pueden registrar pagos en una orden cerrada.');
-      }
+      if (rows.first['status'] != 'LISTO') throw StateError('La liquidación solo está disponible cuando el trabajo está marcado como Listo.');
       final paid = (rows.first['paid'] as num).toDouble();
       final total = (rows.first['total'] as num).toDouble();
-      if (FinancialRules.money(amount) > total - paid + 0.01) {
-        throw StateError('El pago supera el saldo pendiente.');
-      }
+      final remaining = FinancialRules.money(total - paid);
+      if ((FinancialRules.money(amount) - remaining).abs() > 0.01) throw StateError('Debes liquidar exactamente el saldo pendiente: $remaining.');
       final storedMethod = tender.length > 1 ? 'MIXTO' : tender.first['method'] as String;
       for (final part in tender) {
         final partMethod = part['method'] as String;
@@ -1480,6 +1478,53 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
     });
   }
+
+  Future<void> activateOrderWarranty(
+    int orderId, {
+    required int days,
+    required String terms,
+  }) async {
+    requirePermission('orders.pay');
+    if (days < 0 || days > 3650) throw ArgumentError('La garantía debe estar entre 0 y 3650 días.');
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query('service_orders',
+        columns: ['status', 'total', 'paid', 'folio'],
+        where: 'id=?', whereArgs: [orderId], limit: 1);
+      if (rows.isEmpty) throw StateError('Orden no encontrada.');
+      final row = rows.first;
+      if (row['status'] != 'LISTO') throw StateError('La garantía solo se activa al liquidar un servicio listo.');
+      final total = (row['total'] as num).toDouble();
+      final paid = (row['paid'] as num).toDouble();
+      if (FinancialRules.money(total - paid) > 0.01) throw StateError('Primero liquida el saldo del servicio.');
+      await tx.update('service_orders', {'warranty_days': days}, where: 'id=?', whereArgs: [orderId]);
+      await tx.delete('warranties', where: 'order_id=?', whereArgs: [orderId]);
+      if (days > 0) {
+        final end = DateTime.parse(now).add(Duration(days: days)).toIso8601String();
+        await tx.insert('warranties', {
+          'order_id': orderId, 'starts_at': now, 'ends_at': end,
+          'days': days, 'terms': terms.trim().isEmpty
+              ? 'Garantía conforme a las condiciones del taller.'
+              : terms.trim(),
+          'status': 'VIGENTE',
+        });
+      }
+      await tx.insert('audit_log', {
+        'entity': 'warranty', 'entity_id': orderId,
+        'action': days > 0 ? 'ACTIVATED' : 'NO_WARRANTY',
+        'detail': days > 0 ? '$days días · ${terms.trim()}' : 'Servicio liquidado sin garantía.',
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order', 'entity_id': orderId,
+        'operation': 'WARRANTY_ACTIVATED',
+        'payload': jsonEncode({'warranty_days': days, 'warranty_terms': terms.trim(), 'starts_at': now}),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+  }
+
 
 
 }
