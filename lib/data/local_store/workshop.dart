@@ -288,6 +288,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     required double discount,
     required double deposit,
     required String paymentMethod,
+    int warrantyDays = 0,
   }) async {
     requirePermission('orders.manage');
     if (deposit > 0) requirePermission('orders.pay');
@@ -309,7 +310,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       await tx.update('service_orders', {
         'service_name': serviceName, 'labor': FinancialRules.money(labor),
         'parts_total': FinancialRules.money(parts), 'discount': FinancialRules.money(discount),
-        'total': total, 'status': 'EN_REPARACION', 'paid': newPaid, 'deposit': paid,
+        'total': total, 'status': 'EN_REPARACION', 'paid': newPaid, 'deposit': paid, 'warranty_days': warrantyDays,
       }, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
         'order_id': orderId, 'from_status': OrderWorkflow.legacyStatus(order['status']?.toString() ?? ''), 'to_status': 'REPARACION',
