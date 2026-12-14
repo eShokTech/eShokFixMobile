@@ -438,6 +438,32 @@ void main() {
     expect((await store.order(orderId))!['status'], 'ENTREGADO');
   });
 
+  test('evidence photos preserve their selected category', () async {
+    final clientId = await store.saveClient(name: 'Cliente evidencias');
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      brand: 'Samsung',
+      model: 'A26',
+      failure: 'Pantalla rota',
+      condition: 'Daño visible',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico',
+    );
+    final file = File('${databasePath}.evidence.jpg');
+    await file.writeAsBytes([1, 2, 3, 4, 5]);
+    addTearDown(() async { if (await file.exists()) await file.delete(); });
+    await store.addEvidence(
+      orderId,
+      file.path,
+      'Conector dañado descubierto durante revisión',
+      category: 'HALLAZGO_ADICIONAL',
+    );
+    final evidence = await store.orderEvidence(orderId);
+    expect(evidence, hasLength(1));
+    expect(evidence.single['category'], 'HALLAZGO_ADICIONAL');
+    expect(evidence.single['caption'], 'Conector dañado descubierto durante revisión');
+  });
+
   test('cancelled service order refunds collected money and rejects future payments', () async {
     final clientId = await store.saveClient(name: 'Cliente de prueba');
     final orderId = await store.createOrder(
