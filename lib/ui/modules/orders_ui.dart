@@ -555,6 +555,26 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     try { await widget.store.setOrderStatus(widget.orderId, status, note: note.text); if (status == 'ENTREGADO') unawaited(AppSoundService.play(AppSound.orderDelivered)); if (mounted) setState(_refresh); }
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
   }
+  Future<void> _notifyReady(Map<String, Object?> order) async {
+    try {
+      await widget.store.setOrderStatus(widget.orderId, 'LISTO');
+      final refreshed = await widget.store.order(widget.orderId);
+      final phone = _str(refreshed?['whatsapp']).isNotEmpty ? _str(refreshed?['whatsapp']) : _str(refreshed?['client_phone']);
+      final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+      final international = digits.length == 10 ? '52$digits' : digits;
+      final message = 'Hola ${_str(refreshed?['client_name'], _str(order['client_name']))}. Tu equipo ${_str(refreshed?['brand'])} ${_str(refreshed?['model'])}, folio ${_str(refreshed?['folio'])}, ya está listo para recoger. ¡Te esperamos!';
+      final uri = Uri.https('wa.me', '/$international', {'text': message});
+      final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(() => launchUrl(uri, mode: LaunchMode.externalApplication));
+      if (mounted) {
+        setState(_refresh);
+        unawaited(AppSoundService.play(AppSound.orderFinished));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(launched ? 'Orden lista y WhatsApp abierto para notificar al cliente.' : 'Orden marcada como lista. No se pudo abrir WhatsApp.')));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   Future<void> _operationalStage(String stage) async {
     try {
       await widget.store.setOrderOperationalStage(widget.orderId, stage: stage);
@@ -1582,7 +1602,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               ]),
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: FilledButton.icon(
-                onPressed: () => _status('LISTO'),
+                onPressed: () => _notifyReady(o),
                 icon: const Icon(Icons.notifications_active_outlined),
                 label: const Text('Notificar al cliente que está terminado'),
               )),
