@@ -473,8 +473,31 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   bool _exportingEvidence = false;
   bool _refreshingExpediente = false;
   @override
-  void initState() { super.initState(); _refresh(); }
+  void initState() {
+    super.initState();
+    _refresh();
+    unawaited(_ensurePresetOrderStarted());
+  }
+
   void _refresh() => _data = widget.store.order(widget.orderId);
+
+  Future<void> _ensurePresetOrderStarted() async {
+    try {
+      final current = await widget.store.order(widget.orderId);
+      if (current == null || !mounted || !_can('orders.manage')) return;
+      final status = OrderWorkflow.normalizeStatus(_str(current['status']));
+      final service = _str(current['service_name'], 'Diagnóstico').trim().toLowerCase();
+      if (status != 'REGISTRADO' || service == 'diagnóstico') return;
+      await widget.store.setOrderStatus(widget.orderId, 'EN_REPARACION');
+      if (mounted) setState(_refresh);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo iniciar automáticamente el servicio preautorizado: $error')),
+        );
+      }
+    }
+  }
 
   Future<void> _refreshFromServer() async {
     if (_refreshingExpediente) return;
@@ -486,6 +509,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     } catch (error) {
       syncError = error;
     }
+    if (!mounted) return;
+    await _ensurePresetOrderStarted();
     if (!mounted) return;
     setState(() {
       _refresh();
@@ -1572,15 +1597,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               ),
             ),
             const SizedBox(height: 13),
-            if (status == 'REGISTRADO' && _can('orders.manage'))
+            if (status == 'REGISTRADO' && _can('orders.manage') && _str(o['service_name']) == 'Diagnóstico')
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: () => _status(_str(o['service_name']) == 'Diagnóstico' ? 'DIAGNOSTICO' : 'EN_REPARACION'),
-                  icon: Icon(_str(o['service_name']) == 'Diagnóstico' ? Icons.search : Icons.play_arrow),
-                  label: Text(_str(o['service_name']) == 'Diagnóstico' ? 'Iniciar diagnóstico' : 'Continuar trabajo preautorizado'),
+                  onPressed: () => _status('DIAGNOSTICO'),
+                  icon: const Icon(Icons.search),
+                  label: const Text('Iniciar diagnóstico'),
                 ),
               ),
+            if (status == 'REGISTRADO' && _str(o['service_name']) != 'Diagnóstico')
+              const Text('Activando automáticamente el trabajo preautorizado…', style: TextStyle(fontSize: 11, color: eShokPurple, fontWeight: FontWeight.w700)),
             if (status == 'DIAGNOSTICO' && _str(o['service_name']) == 'Diagnóstico' && _can('orders.manage')) ...[
               const Text('El técnico registra las fallas y prepara el resultado para el cliente.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
               const SizedBox(height: 10),
