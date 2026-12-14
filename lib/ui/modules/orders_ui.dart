@@ -1759,7 +1759,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     const SizedBox(height: 3),
                     const Text('El expediente está cerrado. Ya no se pueden agregar evidencias.', style: TextStyle(fontSize: 10, color: Color(0xFF80520F))),
                   ])),
-                  if (_can('settings.manage'))
+                  if (_can('orders.evidence.admin'))
                     IconButton(
                       tooltip: 'Eliminar aviso (administrador)',
                       onPressed: () async {
@@ -2023,7 +2023,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                 ],
                               ),
                             ),
-                            if (const {'ENTREGADO', 'CANCELADO'}.contains(status) && _can('settings.manage'))
+                            if (const {'ENTREGADO', 'CANCELADO'}.contains(status) && _can('orders.evidence.admin'))
                               IconButton(
                                 tooltip: 'Eliminar evidencia (administrador)',
                                 onPressed: () => _deleteEvidence(e),
