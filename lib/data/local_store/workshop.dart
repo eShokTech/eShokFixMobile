@@ -1005,7 +1005,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }
     }
     if (canonicalNext == 'ENTREGADO') {
-      final balance = FinancialRules.money(_num(current['total']) - _num(current['paid']));
+      final balance = FinancialRules.money(((current['total'] as num?)?.toDouble() ?? 0) - ((current['paid'] as num?)?.toDouble() ?? 0));
       if (balance > 0.01) throw StateError('Primero liquida el servicio antes de registrar la entrega física.');
       final settled = await orderWarrantyRecordCount(id);
       if (settled == 0) throw StateError('Primero finaliza la liquidación y registra la garantía del servicio.');
