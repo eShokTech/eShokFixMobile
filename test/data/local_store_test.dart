@@ -375,6 +375,69 @@ void main() {
     expect((order['paid'] as num).toDouble(), 150);
   });
 
+  test('repairable diagnostic report stores findings and proposed quote, then waits for authorization', () async {
+    final clientId = await store.saveClient(name: 'Cliente diagnóstico reparable');
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      serviceName: 'Diagnóstico',
+      initialStatus: 'DIAGNOSTICO',
+      brand: 'Samsung',
+      model: 'A26',
+      failure: 'No carga',
+      condition: 'Equipo íntegro',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico',
+    );
+    await store.saveDiagnosticReport(
+      orderId,
+      repairable: true,
+      findings: 'Centro de carga desprendido',
+      recommendation: 'Reemplazar centro de carga y revisar flex',
+      proposedService: 'Centro de carga',
+      labor: 250,
+      parts: 180,
+    );
+    final order = await store.order(orderId);
+    final report = await store.latestDiagnosticReport(orderId);
+    expect(order!['status'], 'ESPERANDO_AUTORIZACION');
+    expect(order['authorization_status'], 'PENDING');
+    expect(order['diagnosis'], 'Centro de carga desprendido');
+    expect(report!['outcome'], 'REPAIRABLE');
+    expect(report['proposed_service'], 'Centro de carga');
+    expect((report['quote_total'] as num).toDouble(), 430);
+    expect(report['report_status'], 'READY');
+  });
+
+  test('non-repairable diagnostic report moves order to ready for pickup without charging', () async {
+    final clientId = await store.saveClient(name: 'Cliente sin reparación');
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      serviceName: 'Diagnóstico',
+      initialStatus: 'DIAGNOSTICO',
+      brand: 'Apple',
+      model: 'iPhone',
+      failure: 'No enciende',
+      condition: 'Equipo íntegro',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico',
+    );
+    await store.saveDiagnosticReport(
+      orderId,
+      repairable: false,
+      findings: 'Placa con daño severo por líquido',
+      recommendation: 'Daño en circuito principal, reparación no viable.',
+    );
+    final order = await store.order(orderId);
+    final report = await store.latestDiagnosticReport(orderId);
+    expect(order!['status'], 'LISTO');
+    expect((order['total'] as num).toDouble(), 0);
+    expect((order['paid'] as num).toDouble(), 0);
+    expect(report!['outcome'], 'UNREPAIRABLE');
+    expect((report['quote_total'] as num).toDouble(), 0);
+    await store.setOrderStatus(orderId, 'ENTREGADO');
+    expect((await store.order(orderId))!['status'], 'ENTREGADO');
+  });
+
   test('cancelled service order refunds collected money and rejects future payments', () async {
     final clientId = await store.saveClient(name: 'Cliente de prueba');
     final orderId = await store.createOrder(
