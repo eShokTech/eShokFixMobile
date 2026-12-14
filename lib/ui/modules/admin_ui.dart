@@ -1673,13 +1673,13 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
   final List<Map<String,Object?>> _services = [];
   bool _loading = true, _saving = false;
   static const _defaults = <Map<String,Object?>>[
-    {'name':'Diagnóstico','charge':'NONE','initial':'DIAGNOSTICO','fixed':0.0},
-    {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-    {'name':'Cambio de batería','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-    {'name':'Centro de carga','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-    {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-    {'name':'Mantenimiento','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-    {'name':'Otro servicio','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
+    {'name':'Diagnóstico','charge':'NONE','initial':'DIAGNOSTICO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
+    {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
+    {'name':'Cambio de batería','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
+    {'name':'Centro de carga','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
+    {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
+    {'name':'Mantenimiento','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
+    {'name':'Otro servicio','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
   ];
   @override
   void initState(){super.initState();_load();}
@@ -1692,6 +1692,8 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
   Future<void> _edit([Map<String,Object?>? item]) async {
     final name=TextEditingController(text:_str(item?['name']));
     final fixed=TextEditingController(text:_num(item?['fixed']).toStringAsFixed(2));
+    final warrantyDays=TextEditingController(text:_num(item?['warranty_days']).round().toString());
+    final warrantyTerms=TextEditingController(text:_str(item?['warranty_terms']));
     String mode=_str(item?['charge'],'DEPOSIT') == 'FIXED' ? 'FIXED' : 'DEPOSIT';
     final result=await showDialog<Map<String,Object?>>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
       title:Text(item==null?'Agregar servicio':'Editar servicio'),
@@ -1711,10 +1713,10 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
       ]),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,{'name':name.text.trim(),'charge':mode,'initial':name.text.trim().toLowerCase()=='diagnóstico'?'DIAGNOSTICO':'REGISTRADO','fixed':double.tryParse(fixed.text.replaceAll(',','.'))??0}),child:const Text('Guardar')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,{'name':name.text.trim(),'charge':mode,'initial':name.text.trim().toLowerCase()=='diagnóstico'?'DIAGNOSTICO':'REGISTRADO','fixed':double.tryParse(fixed.text.replaceAll(',','.'))??0,'warranty_days':int.tryParse(warrantyDays.text.trim())??0,'warranty_terms':warrantyTerms.text.trim()}),child:const Text('Guardar')),
       ],
     )));
-    name.dispose();fixed.dispose();
+    name.dispose();fixed.dispose();warrantyDays.dispose();warrantyTerms.dispose();
     if(result==null||result['name']==''||!mounted)return;
     if (_str(result['name']).toLowerCase() == 'diagnóstico') {
       result['charge'] = 'NONE';
@@ -1751,7 +1753,7 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
       const SizedBox(width:9),
       Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(_str(s['name']),style:const TextStyle(fontWeight:FontWeight.w800)),
-        Text(s['charge']=='NONE'?'Diagnóstico · sin anticipo':s['charge']=='FIXED'?'Total sugerido · ${_money(_num(s['fixed']))}':'Total y anticipo al recibir',style:const TextStyle(fontSize:10,color:Color(0xFF81778D))),
+        Text('${s['charge']=='NONE'?'Diagnóstico · sin anticipo':s['charge']=='FIXED'?'Total sugerido · ${_money(_num(s['fixed']))}':'Total y anticipo al recibir'} · ${_num(s['warranty_days']).round()>0?'Garantía ${_num(s['warranty_days']).round()} días':'Garantía manual al liquidar'}',style:const TextStyle(fontSize:10,color:Color(0xFF81778D))),
       ])),
       IconButton(onPressed:()=>_edit(s),icon:const Icon(Icons.edit_outlined,color:eShokPurple)),
       IconButton(onPressed:()=>_remove(s),icon:const Icon(Icons.delete_outline,color:Color(0xFFB65E69))),
