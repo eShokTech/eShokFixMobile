@@ -798,6 +798,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   Future<void> _convertDiagnostic(Map<String, Object?> order) async {
     final raw = await widget.store.setting('orders.services', fallback: '');
     if (!mounted) return;
+    final diagnosticReport = await widget.store.latestDiagnosticReport(widget.orderId);
+    if (!mounted) return;
     List<Map<String, Object?>> services = [];
     try {
       if (raw.isNotEmpty) {
@@ -816,12 +818,16 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         {'name':'Otro servicio','charge':'PENDING','fixed':0.0},
       ];
     }
-    String selected = _str(services.first['name']);
+    String selected = services.any((service) => _str(service['name']) == _str(diagnosticReport?['proposed_service']))
+        ? _str(diagnosticReport?['proposed_service'])
+        : _str(services.first['name']);
     final totalController = TextEditingController(
-      text: _str(services.first['charge']) == 'FIXED'
-          ? _num(services.first['fixed']).toStringAsFixed(2)
-          : '0',
+      text: diagnosticReport == null
+          ? (_str(services.first['charge']) == 'FIXED' ? _num(services.first['fixed']).toStringAsFixed(2) : '0')
+          : _num(diagnosticReport['quote_labor']).toStringAsFixed(2),
     );
+    final partsController = TextEditingController(text: _num(diagnosticReport?['quote_parts']).toStringAsFixed(2));
+    final discountController = TextEditingController(text: _num(diagnosticReport?['quote_discount']).toStringAsFixed(2));
     final depositController = TextEditingController(text: '0');
     final result = await showDialog<Map<String, Object?>>(
       context: context,
@@ -833,7 +839,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Text(
-                  'La autorización del cliente ya está registrada. Selecciona el servicio y captura Total y Anticipo.',
+                  'La autorización del cliente ya está registrada. Revisa la cotización enviada y captura el anticipo.',
                   style: TextStyle(fontSize: 11, color: Color(0xFF81778D)),
                 ),
                 const SizedBox(height: 10),
@@ -852,6 +858,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                       totalController.text = _str(next['charge']) == 'FIXED'
                           ? _num(next['fixed']).toStringAsFixed(2)
                           : '0';
+                      partsController.text = '0';
+                      discountController.text = '0';
                       depositController.text = '0';
                     });
                   },
@@ -861,6 +869,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                   controller: totalController,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(labelText: 'Total'),
+                  onChanged: (_) => setD(() {}),
+                ),
+                TextField(
+                  controller: partsController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Refacciones'),
+                  onChanged: (_) => setD(() {}),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: discountController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Descuento'),
                   onChanged: (_) => setD(() {}),
                 ),
                 if (_can('orders.pay')) ...[
@@ -876,7 +897,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: Text(
-                    'Restante: ${_money((_num(totalController.text) - _num(depositController.text)).clamp(0, double.infinity))}',
+                    'Restante: ${_money((_num(totalController.text) + _num(partsController.text) - _num(discountController.text) - _num(depositController.text)).clamp(0, double.infinity))}',
                     style: const TextStyle(fontWeight: FontWeight.w900, color: eShokPurple),
                   ),
                 ),
@@ -889,6 +910,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               onPressed: () => Navigator.pop(ctx, {
                 'service': selected,
                 'total': _num(totalController.text),
+                'parts': _num(partsController.text),
+                'discount': _num(discountController.text),
                 'deposit': _can('orders.pay') ? _num(depositController.text) : 0.0,
               }),
               child: const Text('Confirmar y comenzar reparación'),
@@ -899,7 +922,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     );
     if (result == null || !mounted) {
       totalController.dispose();
-      depositController.dispose();
+      partsController.dispose(); discountController.dispose(); depositController.dispose();
       return;
     }
     try {
@@ -907,8 +930,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         widget.orderId,
         serviceName: _str(result['service']),
         labor: _num(result['total']),
-        parts: 0,
-        discount: 0,
+        parts: _num(result['parts']),
+        discount: _num(result['discount']),
         deposit: _num(result['deposit']),
         paymentMethod: 'EFECTIVO',
       );
@@ -922,7 +945,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally {
       totalController.dispose();
-      depositController.dispose();
+      partsController.dispose(); discountController.dispose(); depositController.dispose();
     }
   }
   Future<void> _payment(double balance) async {
@@ -1374,8 +1397,43 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 );
               }).toList(),
             ),
+          if (_str(o['service_name']) == 'Diagnóstico' && status == 'DIAGNOSTICO' && _can('orders.manage')) ...[
+            const SizedBox(height: 12),
+            FutureBuilder<Map<String, Object?>?>(
+              future: widget.store.latestDiagnosticReport(widget.orderId),
+              builder: (context, reportSnap) {
+                final report = reportSnap.data;
+                return GlassCard(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Resultado del diagnóstico', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                    const SizedBox(height: 5),
+                    Text(report == null ? 'Registra las fallas y prepara la cotización o el aviso de no reparable.' : _str(report['findings']),
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF81778D))),
+                    if (report != null) ...[
+                      const SizedBox(height: 6),
+                      Text(_str(report['outcome']) == 'REPAIRABLE'
+                          ? 'Cotización propuesta: ${_money(report['quote_total'])}'
+                          : 'No reparable · Equipo listo para recoger',
+                        style: const TextStyle(fontWeight: FontWeight.w800, color: eShokPurple)),
+                      Text(_str(report['report_status']) == 'SENT' ? 'WhatsApp abierto: ${_date(report['sent_at'])}' : 'Informe guardado, pendiente de envío',
+                        style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                    ],
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => _sendDiagnosticReport(o),
+                        icon: const Icon(Icons.send),
+                        label: const Text('Enviar resultado del diagnóstico'),
+                      ),
+                    ),
+                  ]),
+                );
+              },
+            ),
+          ],
           if (_str(o['authorization_status'], 'PENDING') == 'APPROVED' && _str(o['service_name']) == 'Diagnóstico' && (status == 'DIAGNOSTICO' || status == 'ESPERANDO_AUTORIZACION') && _can('orders.manage'))
-            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => _convertDiagnostic(o), icon: const Icon(Icons.swap_horiz), label: const Text('Cambiar diagnóstico a servicio autorizado'))),
+            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => _convertDiagnostic(o), icon: const Icon(Icons.swap_horiz), label: const Text('Registrar autorización y comenzar reparación'))),
           if (status == 'ESPERANDO_AUTORIZACION' && _can('orders.authorize')) ...[
             const SizedBox(height: 10),
             if (_str(o['authorization_status'], 'PENDING') == 'APPROVED')
