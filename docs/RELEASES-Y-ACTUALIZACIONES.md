@@ -162,3 +162,12 @@ La publicación automatizada no sustituye la última comprobación física entre
 - El botón abre un registro de solo consulta con folio, equipo, servicio, cliente, duración, fecha de inicio y vencimiento. El inicio se calcula desde delivered_at para no consumir garantía antes de que el cliente reciba el equipo.
 - No se altera el apartado de piezas ni el POS; quedan para una definición funcional posterior.
 - Publicación .0052: mismo package ID, certificado estable y canal oficial App Manager / GitHub Releases.
+
+
+## Ajuste visual minimalista del encabezado (.0053)
+
+- Se conserva la tarjeta original y se eliminan las etiquetas tipo pastilla, iconos decorativos y recuadros añadidos para los datos secundarios.
+- Fecha, servicio, técnico, contacto, entrega estimada y falla reportada se presentan únicamente como texto con jerarquía tipográfica discreta.
+- El acceso a la garantía se presenta como texto interactivo, sin icono ni contorno.
+- Se conservan el indicador de estado, su animación por estado, el resumen económico y la consulta de garantía.
+- Publicación .0053: mismo package ID, certificado estable y canal oficial App Manager / GitHub Releases.
