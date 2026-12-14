@@ -481,20 +481,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     unawaited(_ensurePresetOrderStarted());
   }
 
-  Widget _orderInfoPill(IconData icon, String label) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .78),
-      borderRadius: BorderRadius.circular(9),
-      border: Border.all(color: const Color(0xFFE9E2F1)),
-    ),
-    child: Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 13, color: eShokPurple),
-      const SizedBox(width: 5),
-      Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF665C75), fontWeight: FontWeight.w700)),
-    ]),
-  );
-
   DateTime? _warrantyStart(Map<String, Object?> order) {
     final deliveredAt = _str(order['delivered_at']).trim();
     if (deliveredAt.isEmpty) return null;
