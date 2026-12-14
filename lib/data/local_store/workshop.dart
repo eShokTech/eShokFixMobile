@@ -1000,6 +1000,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
         throw StateError('Primero finaliza el diagnóstico y guarda el informe para el cliente.');
       }
     }
+    if (canonicalNext == 'ENTREGADO') {
+      final balance = FinancialRules.money(_num(current['total']) - _num(current['paid']));
+      if (balance > 0.01) throw StateError('Primero liquida el servicio antes de registrar la entrega física.');
+      final settled = await orderWarrantyRecordCount(id);
+      if (settled == 0) throw StateError('Primero finaliza la liquidación y registra la garantía del servicio.');
+    }
     if (canonicalNext == 'LISTO') {
       final deliveryEvidence = await db.query(
         'evidences',
@@ -1418,7 +1424,6 @@ extension LocalStoreWorkshopOperations on LocalStore {
     String reference = '',
     String notes = '',
     List<Map<String, Object?>>? paymentBreakdown,
-    String notes = '',
   }) async {
     requirePermission('orders.pay');
     
@@ -1479,6 +1484,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
     });
   }
 
+  Future<int> orderWarrantyRecordCount(int orderId) async {
+    return Sqflite.firstIntValue(await db.rawQuery(
+      'SELECT COUNT(*) FROM warranties WHERE order_id=?', [orderId],
+    )) ?? 0;
+  }
+
   Future<void> activateOrderWarranty(
     int orderId, {
     required int days,
@@ -1499,16 +1510,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
       if (FinancialRules.money(total - paid) > 0.01) throw StateError('Primero liquida el saldo del servicio.');
       await tx.update('service_orders', {'warranty_days': days}, where: 'id=?', whereArgs: [orderId]);
       await tx.delete('warranties', where: 'order_id=?', whereArgs: [orderId]);
-      if (days > 0) {
-        final end = DateTime.parse(now).add(Duration(days: days)).toIso8601String();
-        await tx.insert('warranties', {
-          'order_id': orderId, 'starts_at': now, 'ends_at': end,
-          'days': days, 'terms': terms.trim().isEmpty
-              ? 'Garantía conforme a las condiciones del taller.'
-              : terms.trim(),
-          'status': 'VIGENTE',
-        });
-      }
+      final end = DateTime.parse(now).add(Duration(days: days)).toIso8601String();
+      await tx.insert('warranties', {
+        'order_id': orderId, 'starts_at': now, 'ends_at': end,
+        'days': days, 'terms': days == 0 ? 'Servicio liquidado sin garantía.' : (terms.trim().isEmpty ? 'Garantía conforme a las condiciones del taller.' : terms.trim()),
+        'status': days > 0 ? 'VIGENTE' : 'SIN_GARANTIA',
+      });
       await tx.insert('audit_log', {
         'entity': 'warranty', 'entity_id': orderId,
         'action': days > 0 ? 'ACTIVATED' : 'NO_WARRANTY',
