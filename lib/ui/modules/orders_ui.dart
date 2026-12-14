@@ -1710,6 +1710,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
+                                    switch (_str(e['category'], 'GENERAL')) {
+                                      'DAÑO_PREVIO' => 'Daño previo al ingreso',
+                                      'DIAGNOSTICO' => 'Hallazgos del diagnóstico',
+                                      'HALLAZGO_ADICIONAL' => 'Falla adicional encontrada',
+                                      'PROCESO' => 'Proceso de reparación',
+                                      'ENTREGA' => 'Condición al entregar',
+                                      _ => 'Evidencia general',
+                                    },
+                                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: eShokPurple),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
                                     _date(e['created_at']),
                                     style: const TextStyle(
                                       fontSize: 10,
