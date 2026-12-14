@@ -467,19 +467,50 @@ class OrderDetailPage extends StatefulWidget {
   @override
   State<OrderDetailPage> createState() => _OrderDetailPageState();
 }
-class _OrderDetailPageState extends State<OrderDetailPage> {
+class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderStateMixin {
   late Future<Map<String, Object?>?> _data;
   bool _evidenceInProgress = false;
   bool _exportingEvidence = false;
   bool _refreshingExpediente = false;
+  late final AnimationController _statusGlowController;
   @override
   void initState() {
     super.initState();
+    _statusGlowController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1350))..repeat(reverse: true);
     _refresh();
     unawaited(_ensurePresetOrderStarted());
   }
 
+  Widget _orderInfoPill(IconData icon, String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .78),
+      borderRadius: BorderRadius.circular(9),
+      border: Border.all(color: const Color(0xFFE9E2F1)),
+    ),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 13, color: eShokPurple),
+      const SizedBox(width: 5),
+      Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF665C75), fontWeight: FontWeight.w700)),
+    ]),
+  );
+
+  Widget _orderMoneyMini(String label, double amount, {bool emphasize = false}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF877D93), fontWeight: FontWeight.w700)),
+      const SizedBox(height: 2),
+      Text(_money(amount), style: TextStyle(fontSize: 12, color: emphasize ? eShokPurple : eShokInk, fontWeight: FontWeight.w900)),
+    ],
+  );
+
   void _refresh() => _data = widget.store.order(widget.orderId);
+
+  @override
+  void dispose() {
+    _statusGlowController.dispose();
+    super.dispose();
+  }
 
   Future<void> _ensurePresetOrderStarted() async {
     try {
@@ -1539,25 +1570,106 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       final evidenceNoticeActive = missingEvidence.isNotEmpty && _str(o['evidence_notice_deleted_at']).isEmpty &&
           const {'ENTREGADO', 'CANCELADO'}.contains(status);
       return ListView(padding: const EdgeInsets.all(16), children: [
-        GlassCard(gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Colors.white]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Expanded(child: Text(_str(o['folio']), style: const TextStyle(color: eShokPurple, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))), StatusChip(status: status)]),
-          const SizedBox(height: 12), Text('${_str(o['brand'])} ${_str(o['model'])}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: eShokInk)),
-          const SizedBox(height: 4), Text(_str(o['client_name']), style: const TextStyle(color: Color(0xFF70677E), fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12), Text('Recibido: ${_date(o['received_at'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF877D93))),
-        ])),
+        GlassCard(
+          gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Colors.white]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(_str(o['folio']), style: const TextStyle(color: eShokPurple, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))),
+              StatusChip(status: status),
+            ]),
+            const SizedBox(height: 10),
+            Text('${_str(o['brand'])} ${_str(o['model'])}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: eShokInk)),
+            const SizedBox(height: 3),
+            Text(_str(o['client_name']), style: const TextStyle(color: Color(0xFF70677E), fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 7, runSpacing: 7, children: [
+              _orderInfoPill(Icons.home_repair_service_outlined, _str(o['service_name'], 'Diagnóstico')),
+              if (_str(o['technician']).trim().isNotEmpty)
+                _orderInfoPill(Icons.engineering_outlined, _str(o['technician'])),
+              if (_str(o['client_phone']).trim().isNotEmpty)
+                _orderInfoPill(Icons.phone_outlined, _str(o['client_phone'])),
+              if (_str(o['estimated_delivery_at']).trim().isNotEmpty)
+                _orderInfoPill(Icons.event_available_outlined, 'Entrega estimada: ${_date(o['estimated_delivery_at'])}'),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              const Icon(Icons.assignment_turned_in_outlined, size: 14, color: Color(0xFF877D93)),
+              const SizedBox(width: 5),
+              Expanded(child: Text('Registrado: ${_date(o['received_at'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF877D93), fontWeight: FontWeight.w700))),
+            ]),
+            if (_num(o['total']) > 0) ...[
+              const SizedBox(height: 11),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                decoration: BoxDecoration(color: const Color(0xFFF8F5FC), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE9E1F2))),
+                child: Row(children: [
+                  Expanded(child: _orderMoneyMini('Total', _num(o['total']))),
+                  Expanded(child: _orderMoneyMini('Anticipo', _num(o['paid']))),
+                  Expanded(child: _orderMoneyMini('Restante', balance, emphasize: true)),
+                ]),
+              ),
+            ],
+          ]),
+        ),
         const SizedBox(height: 12),
         const SectionHeading('Flujo de trabajo', subtitle: 'Acciones claras según el servicio y su autorización'),
         const SizedBox(height: 8),
         GlassCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Container(
-                width: 42, height: 42,
-                decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(13)),
-                child: Icon(
-                  status == 'DIAGNOSTICO' ? Icons.search : status == 'EN_REPARACION' ? Icons.build_circle_outlined : status == 'LISTO' ? Icons.task_alt : status == 'ENTREGADO' ? Icons.check_circle : status == 'ESPERANDO_AUTORIZACION' ? Icons.hourglass_top : Icons.assignment_turned_in_outlined,
-                  color: eShokPurple,
-                ),
+              AnimatedBuilder(
+                animation: _statusGlowController,
+                builder: (context, child) {
+                  final pulse = _statusGlowController.value;
+                  final working = const {'DIAGNOSTICO', 'EN_REPARACION'}.contains(status);
+                  final ready = status == 'LISTO';
+                  final cancelled = status == 'CANCELADO';
+                  final completed = status == 'ENTREGADO';
+                  final accent = cancelled
+                      ? const Color(0xFFD34F61)
+                      : ready
+                          ? const Color(0xFF299B68)
+                          : completed
+                              ? const Color(0xFF7650B5)
+                              : const Color(0xFF8054C7);
+                  return Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: working ? .10 : .13),
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(
+                        color: accent.withValues(alpha: working ? .55 + pulse * .45 : .9),
+                        width: working ? 1.5 + pulse * .8 : 1.5,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: accent.withValues(alpha: working ? .18 + pulse * .28 : .12),
+                          blurRadius: working ? 7 + pulse * 10 : 5,
+                          spreadRadius: working ? pulse * 1.8 : 0,
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      status == 'DIAGNOSTICO'
+                          ? Icons.search
+                          : status == 'EN_REPARACION'
+                              ? Icons.build_circle_outlined
+                              : ready
+                                  ? Icons.task_alt
+                                  : completed
+                                      ? Icons.check_circle
+                                      : cancelled
+                                          ? Icons.cancel_outlined
+                                          : status == 'ESPERANDO_AUTORIZACION'
+                                              ? Icons.hourglass_top
+                                              : Icons.assignment_turned_in_outlined,
+                      color: accent,
+                      size: 25,
+                    ),
+                  );
+                },
               ),
               const SizedBox(width: 11),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
