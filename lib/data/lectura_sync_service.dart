@@ -1713,6 +1713,8 @@ class LecturaSyncService {
             // Devices without orders/sales are safe to remove with their client.
             await tx.delete('devices', where: 'client_id=?', whereArgs: [localId]);
             await tx.delete('clients', where: 'id=?', whereArgs: [localId]);
+          } else if (entity == 'evidence') {
+            await tx.delete('evidences', where: 'id=?', whereArgs: [localId]);
           } else if (entity == 'supplier') {
             final references = Sqflite.firstIntValue(await tx.rawQuery(
               'SELECT COUNT(*) FROM purchases WHERE supplier_id=?',
