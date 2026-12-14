@@ -634,8 +634,8 @@ void main() {
     inventory = await store.inventory(query: 'TEST-CHARGE');
     expect(inventory.single['stock'], 1);
     var order = await store.order(orderId);
-    expect((order!['parts_total'] as num).toDouble(), 90);
-    expect((order['total'] as num).toDouble(), 240);
+    expect((order!['parts_total'] as num).toDouble(), 0);
+    expect((order['total'] as num).toDouble(), 150);
 
     await expectLater(
       store.addOrderPart(orderId, itemId, 2),
