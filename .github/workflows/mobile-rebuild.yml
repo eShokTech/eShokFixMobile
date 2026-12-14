@@ -328,5 +328,11 @@ jobs:
             - Migración SQLite 16 a 17: RECIBIDO pasa a REGISTRADO; ESPERA_AUTORIZACION a ESPERANDO_AUTORIZACION; ESPERA_REFACCION, REPARACION y PRUEBAS se consolidan en EN_REPARACION, conservando los eventos históricos y su contexto operativo.
             - Compatibilidad PC / Lectura eShok: el campo status conserva códigos heredados RECIBIDO, ESPERA_AUTORIZACION y REPARACION; workflow_status transporta el estado canónico móvil. Las órdenes antiguas entrantes se normalizan.
             - Recepción de reparación simplificada: Total y Anticipo, con Restante calculado automáticamente; el anticipo se registra en pagos y caja y se sincroniza con el expediente.
+            - Recepción .0049 por tipo de servicio: Diagnóstico entra en DIAGNOSTICO; cualquier servicio preestablecido entra directamente en EN_REPARACION con autorización registrada por el servicio seleccionado. No aparece un botón redundante para iniciar el trabajo.
+            - Flujo de expediente rediseñado como una tarjeta de progreso con una acción principal contextual: finalizar diagnóstico y notificar, registrar autorización e iniciar reparación, notificar terminado o finalizar entrega. CANCELADO permanece terminal.
+            - Diagnóstico reparable: registra fallas, recomendación, servicio y cotización; prepara WhatsApp y espera la autorización antes de convertir a reparación. Diagnóstico no reparable: notifica las fallas y el motivo, pasa a LISTO para recogida y no genera cobros ni garantía de reparación.
+            - Durante EN_REPARACION, el técnico puede reportar una falla extra con cotización. Se notifica por WhatsApp; el importe no modifica la orden hasta que el cliente autorice. El rechazo también queda registrado y no se puede cerrar la orden mientras existan fallas extra pendientes.
+            - Evidencias clasificadas: daño previo, hallazgos de diagnóstico, falla adicional, proceso de reparación y condición de entrega. Las categorías se replican en Lectura eShok junto con informes y fallas extra.
+            - Migración SQLite 18 a 19: crea extra_findings y convierte órdenes antiguas de servicios preestablecidos en trabajos preautorizados, conservando historial y datos de cobro.
           files: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
           make_latest: true
