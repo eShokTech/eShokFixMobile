@@ -570,7 +570,8 @@ void main() {
         .toList();
     expect(serviceOperations, hasLength(1));
     final payload = serviceOperations.single['payload'] as Map;
-    expect(payload['status'], 'RECIBIDO');
+    expect(payload['status'], 'DIAGNOSTICO');
+    expect(payload['workflow_status'], 'DIAGNOSTICO');
     expect(payload['client_remote_id'], isA<String>());
     expect((payload['client'] as Map)['name'], 'Cliente de orden');
     expect((payload['device'] as Map)['brand'], 'Samsung');
