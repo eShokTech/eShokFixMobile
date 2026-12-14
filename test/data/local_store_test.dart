@@ -504,6 +504,9 @@ void main() {
       accessories: 'Equipo solamente',
       technician: 'Técnico',
     );
+    final pickupPhoto = File(p.join(Directory.systemTemp.path, 'pickup-${orderId}.jpg'));
+    await pickupPhoto.writeAsBytes([1, 2, 3, 4]);
+    await store.addEvidence(orderId, pickupPhoto.path, 'Condición de equipo no reparable', category: 'ENTREGA');
     await store.saveDiagnosticReport(
       orderId,
       repairable: false,
