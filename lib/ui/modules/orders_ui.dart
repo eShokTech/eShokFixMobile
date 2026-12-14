@@ -1109,18 +1109,21 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       }
       if (!mounted) return;
 
-      final captions = await showDialog<List<String>>(
+      final review = await showDialog<Map<String, Object?>>(
         context: context,
         barrierDismissible: false,
         builder: (_) => EvidenceBatchReviewDialog(files: stagedFiles),
       );
-      if (!mounted || captions == null) return;
+      if (!mounted || review == null) return;
+      final captions = (review['captions'] as List).cast<String>();
+      final category = _str(review['category'], 'GENERAL');
 
       for (var index = 0; index < stagedFiles.length; index++) {
         await widget.store.addEvidence(
           widget.orderId,
           stagedFiles[index].path,
           captions[index].trim(),
+          category: category,
         );
         savedPaths.add(stagedFiles[index].path);
       }
@@ -2118,6 +2121,7 @@ class EvidenceBatchReviewDialog extends StatefulWidget {
 
 class _EvidenceBatchReviewDialogState extends State<EvidenceBatchReviewDialog> {
   late final List<TextEditingController> _captions;
+  String _category = 'DAÑO_PREVIO';
 
   @override
   void initState() {
@@ -2155,6 +2159,19 @@ class _EvidenceBatchReviewDialogState extends State<EvidenceBatchReviewDialog> {
                     ? 'Agrega una descripción a cada fotografía antes de guardarlas.'
                     : 'Describe lo que muestra esta fotografía.',
                 style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _category,
+                decoration: const InputDecoration(labelText: 'Tipo de evidencia'),
+                items: const [
+                  DropdownMenuItem(value: 'DAÑO_PREVIO', child: Text('Daño previo al ingreso')),
+                  DropdownMenuItem(value: 'DIAGNOSTICO', child: Text('Hallazgos del diagnóstico')),
+                  DropdownMenuItem(value: 'HALLAZGO_ADICIONAL', child: Text('Falla adicional encontrada')),
+                  DropdownMenuItem(value: 'PROCESO', child: Text('Proceso de reparación')),
+                  DropdownMenuItem(value: 'ENTREGA', child: Text('Condición al entregar')),
+                ],
+                onChanged: (value) => setState(() => _category = value ?? _category),
               ),
               const SizedBox(height: 12),
               Flexible(
@@ -2200,9 +2217,10 @@ class _EvidenceBatchReviewDialogState extends State<EvidenceBatchReviewDialog> {
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
-                    onPressed: () => Navigator.of(context).pop(
-                      _captions.map((controller) => controller.text.trim()).toList(),
-                    ),
+                    onPressed: () => Navigator.of(context).pop({
+                      'captions': _captions.map((controller) => controller.text.trim()).toList(),
+                      'category': _category,
+                    }),
                     child: Text(multiple ? 'Guardar todas' : 'Guardar foto'),
                   ),
                 ],
