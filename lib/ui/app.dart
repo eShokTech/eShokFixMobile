@@ -486,6 +486,10 @@ class _NewOrderDialogState extends State<NewOrderDialog> {
   double _v(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
   Future<void> _save() async {
     if (!_form.currentState!.validate() || _clientId == null) return;
+    if (_accessType == 'pattern' && _patternNodes.length < 4) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El patrón debe contener al menos 4 puntos.')));
+      return;
+    }
     setState(() => _saving = true);
     try {
       final orderId = await widget.store.createOrder(clientId: _clientId!, brand: _brand.text, model: _model.text, failure: _failure.text, condition: _condition.text, accessories: _accessories.text, technician: _technician.text, labor: _v(_labor), parts: _v(_parts), discount: _v(_discount), deposit: _v(_deposit), notes: _notes.text, imei: _imei.text, serial: _serial.text, warrantyDays: int.tryParse(_warranty.text) ?? 30);
@@ -691,7 +695,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         const SizedBox(height: 12), SectionHeading('Flujo de trabajo', subtitle: 'Selecciona el siguiente estado autorizado'),
         const SizedBox(height: 8),
         GlassCard(child: Column(children: [
-          Wrap(alignment: WrapAlignment.center, spacing: 7, runSpacing: 7, children: OrderWorkflow.transitions[status]!.map((next) => ActionChip(label: Text(OrderWorkflow.label(next)), avatar: const Icon(Icons.arrow_forward, size: 15), onPressed: () => _status(next), backgroundColor: eShokPurpleLight.withValues(alpha: .28)).toList()),
+          Wrap(alignment: WrapAlignment.center, spacing: 7, runSpacing: 7, children: OrderWorkflow.transitions[status]!.map((next) => ActionChip(label: Text(OrderWorkflow.label(next)), avatar: const Icon(Icons.arrow_forward, size: 15), onPressed: () => _status(next), backgroundColor: eShokPurpleLight.withValues(alpha: .28))).toList()),
           const SizedBox(height: 10),
           Center(child: OutlinedButton.icon(onPressed: () => _diagnosis(_str(o['diagnosis']), _str(o['notes'])), icon: const Icon(Icons.edit_note), label: const Text('Editar notas y diagnóstico'))),
         ])),
