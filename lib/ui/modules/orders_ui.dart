@@ -1490,6 +1490,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       if (o == null) return const EmptyState(title: 'Expediente no encontrado', message: 'El registro pudo haber sido eliminado.');
       final status = OrderWorkflow.normalizeStatus(_str(o['status']));
       final balance = (_num(o['total']) - _num(o['paid'])).clamp(0, double.infinity).toDouble();
+      final missingEvidence = (jsonDecode(_str(o['evidence_missing_categories'], '[]')) as List).cast<String>();
+      final evidenceNoticeActive = missingEvidence.isNotEmpty && _str(o['evidence_notice_deleted_at']).isEmpty &&
+          const {'ENTREGADO', 'CANCELADO'}.contains(status);
       return ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Colors.white]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [Expanded(child: Text(_str(o['folio']), style: const TextStyle(color: eShokPurple, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))), StatusChip(status: status)]),
@@ -1636,30 +1639,32 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 )),
             ],
             if (status == 'EN_REPARACION' && _can('orders.manage')) ...[
-              if (_str(o['operational_stage']).isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    _str(o['operational_stage']) == 'ESPERA_REFACCION' ? 'Pendiente operativo: refacción' : 'Etapa operativa: pruebas',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: eShokPurple),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _evidenceInProgress ? null : () => _evidence(),
+                  icon: _evidenceInProgress
+                      ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.photo_camera_back_outlined),
+                  label: Text(_evidenceInProgress ? 'Guardando evidencias…' : 'Evidencias'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: eShokPurple,
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    side: const BorderSide(color: eShokPurple),
                   ),
                 ),
-              Wrap(spacing: 7, runSpacing: 6, children: [
-                ActionChip(label: const Text('Esperando refacción'), onPressed: () => _operationalStage('ESPERA_REFACCION')),
-                ActionChip(label: const Text('En pruebas'), onPressed: () => _operationalStage('PRUEBAS')),
-                if (_str(o['operational_stage']).isNotEmpty) ActionChip(label: const Text('Quitar marca'), onPressed: () => _operationalStage('')),
-              ]),
-              const SizedBox(height: 10),
-              SizedBox(width: double.infinity, child: FilledButton.icon(
-                onPressed: () => _notifyReady(o),
-                icon: const Icon(Icons.notifications_active_outlined),
-                label: const Text('Notificar al cliente que está terminado'),
-              )),
-              const SizedBox(height: 7),
+              ),
+              const SizedBox(height: 9),
               SizedBox(width: double.infinity, child: OutlinedButton.icon(
                 onPressed: () => _createExtraFinding(o),
                 icon: const Icon(Icons.add_alert_outlined),
                 label: const Text('Reportar falla extra'),
+              )),
+              const SizedBox(height: 9),
+              SizedBox(width: double.infinity, child: FilledButton.icon(
+                onPressed: _evidenceInProgress ? null : () => _notifyReady(o),
+                icon: const Icon(Icons.notifications_active_outlined),
+                label: const Text('Registrar entrega y notificar al cliente'),
               )),
               const SizedBox(height: 8),
               FutureBuilder<List<Map<String, Object?>>>(
@@ -1674,7 +1679,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                       decoration: BoxDecoration(color: eShokCanvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: eShokBorder)),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(_str(finding['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                        Text('${_str(finding['status']) == 'APPROVED' ? 'Autorizada' : 'Pendiente de autorización'} · ${_money(finding['quote_total'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                        Text('${_str(finding['status']) == 'APPROVED' ? 'Autorizada' : _str(finding['status']) == 'REJECTED' ? 'Rechazada' : 'Pendiente de autorización'} · ${_money(finding['quote_total'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                         if (_str(finding['status']) == 'PENDING' && _can('orders.authorize'))
                           Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
                             TextButton.icon(
@@ -1702,6 +1707,47 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               )),
             if (status == 'ENTREGADO')
               const Text('Este expediente ya fue entregado y está cerrado.', style: TextStyle(fontSize: 11, color: Color(0xFF258A62), fontWeight: FontWeight.w700)),
+            if (evidenceNoticeActive) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF4E5),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: const Color(0xFFE6B86A)),
+                ),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(Icons.warning_amber_rounded, color: Color(0xFF9A6415)),
+                  const SizedBox(width: 9),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Evidencias faltantes al cerrar', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF80520F))),
+                    Text(missingEvidence.map((category) => switch (category) {
+                      'DAÑO_PREVIO' => 'Ingreso / condición inicial',
+                      'DIAGNOSTICO' => 'Diagnóstico',
+                      'HALLAZGO_ADICIONAL' => 'Falla adicional',
+                      'ENTREGA' => 'Condición de entrega',
+                      _ => category,
+                    }).join(' · '), style: const TextStyle(fontSize: 11, color: Color(0xFF80520F))),
+                    const SizedBox(height: 3),
+                    const Text('El expediente está cerrado. Ya no se pueden agregar evidencias.', style: TextStyle(fontSize: 10, color: Color(0xFF80520F))),
+                  ])),
+                  if (_can('settings.manage'))
+                    IconButton(
+                      tooltip: 'Eliminar aviso (administrador)',
+                      onPressed: () async {
+                        try {
+                          await widget.store.deleteEvidenceComplianceNotice(widget.orderId);
+                          if (mounted) setState(_refresh);
+                        } catch (error) {
+                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+                        }
+                      },
+                      icon: const Icon(Icons.delete_outline, color: Color(0xFF9A6415)),
+                    ),
+                ]),
+              ),
+            ],
             if (_can('orders.cancel') && status != 'ENTREGADO' && status != 'CANCELADO') ...[
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: OutlinedButton.icon(
@@ -1806,17 +1852,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           },
         ),
         const SizedBox(height: 12),
-        Row(children: [const Expanded(child: SectionHeading('Evidencias')), if (_can('orders.manage')) FilledButton.tonalIcon(
-            onPressed: _evidenceInProgress ? null : _evidence,
-            icon: _evidenceInProgress
-                ? const SizedBox(
-                    width: 17,
-                    height: 17,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.add_a_photo_outlined, size: 17),
-            label: Text(_evidenceInProgress ? 'Guardando…' : 'Tomar foto'),
-          )]),
+        const SectionHeading('Evidencias', subtitle: 'Registro, consulta y exportación de fotografías'),
         const SizedBox(height: 8),
         FutureBuilder<List<Map<String, Object?>>?>(
           future: widget.store.orderEvidence(widget.orderId),
