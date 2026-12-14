@@ -41,7 +41,7 @@ class LocalStore {
           labor REAL NOT NULL DEFAULT 0, parts_total REAL NOT NULL DEFAULT 0,
           discount REAL NOT NULL DEFAULT 0, total REAL NOT NULL DEFAULT 0,
           paid REAL NOT NULL DEFAULT 0, deposit REAL NOT NULL DEFAULT 0,
-          warranty_days INTEGER NOT NULL DEFAULT 30, notes TEXT DEFAULT '', is_demo INTEGER NOT NULL DEFAULT 0,
+          warranty_days INTEGER NOT NULL DEFAULT 30, notes TEXT DEFAULT '', access_type TEXT NOT NULL DEFAULT 'none', is_demo INTEGER NOT NULL DEFAULT 0,
           FOREIGN KEY(client_id) REFERENCES clients(id), FOREIGN KEY(device_id) REFERENCES devices(id))''');
         batch.execute('''CREATE TABLE order_events(
           id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL,
