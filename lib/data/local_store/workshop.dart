@@ -636,6 +636,82 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
     });
   }
+  Future<void> removeOrderPart(int orderId, int orderPartId) async {
+    requirePermission('orders.manage');
+    final now = _now();
+    await db.transaction((tx) async {
+      final orders = await tx.query(
+        'service_orders',
+        columns: ['folio', 'status'],
+        where: 'id=?',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      if (orders.isEmpty) throw StateError('Orden no encontrada.');
+      final status = OrderWorkflow.normalizeStatus(orders.first['status']?.toString() ?? '');
+      if (const {'ENTREGADO', 'CANCELADO'}.contains(status)) {
+        throw StateError('No se pueden modificar refacciones de un expediente cerrado.');
+      }
+      final parts = await tx.query(
+        'order_parts',
+        where: 'id=? AND order_id=?',
+        whereArgs: [orderPartId, orderId],
+        limit: 1,
+      );
+      if (parts.isEmpty) throw StateError('La refacción ya no existe en este expediente.');
+      final part = parts.first;
+      final itemId = part['item_id'] as int?;
+      final quantity = (part['quantity'] as num).toDouble();
+      if (itemId != null) {
+        final items = await tx.query(
+          'inventory_items',
+          columns: ['stock'],
+          where: 'id=?',
+          whereArgs: [itemId],
+          limit: 1,
+        );
+        if (items.isEmpty) throw StateError('No se encontró el artículo para devolver la existencia.');
+        final stock = (items.first['stock'] as num).toDouble();
+        await tx.update(
+          'inventory_items',
+          {'stock': stock + quantity, 'updated_at': now},
+          where: 'id=?',
+          whereArgs: [itemId],
+        );
+        await _recordInventoryMovement(
+          tx,
+          itemId,
+          quantity,
+          'IN',
+          'Reverso de refacción del expediente ${orders.first['folio']}',
+          now,
+        );
+      }
+      await tx.delete('order_parts', where: 'id=?', whereArgs: [orderPartId]);
+      await tx.insert('audit_log', {
+        'entity': 'service_order',
+        'entity_id': orderId,
+        'action': 'PART_REMOVED',
+        'detail': '${part['description']} · ${quantity.toString()} · existencia devuelta',
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'order_part',
+        'entity_id': orderId,
+        'operation': 'DELETE',
+        'payload': jsonEncode({
+          'order_id': orderId,
+          'order_part_id': orderPartId,
+          'item_id': itemId,
+          'quantity': quantity,
+          'inventory_restore': true,
+        }),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+  }
+
   Future<void> authorizeOrder(
     int id, {
     required String authorizedBy,
