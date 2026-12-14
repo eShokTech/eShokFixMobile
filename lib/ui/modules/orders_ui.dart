@@ -567,7 +567,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(() => launchUrl(uri, mode: LaunchMode.externalApplication));
       if (mounted) {
         setState(_refresh);
-        unawaited(AppSoundService.play(AppSound.orderFinished));
+        unawaited(AppSoundService.play(AppSound.orderDelivered));
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(launched ? 'Orden lista y WhatsApp abierto para notificar al cliente.' : 'Orden marcada como lista. No se pudo abrir WhatsApp.')));
       }
     } catch (error) {
