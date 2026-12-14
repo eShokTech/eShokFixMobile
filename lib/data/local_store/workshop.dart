@@ -185,7 +185,8 @@ extension LocalStoreWorkshopOperations on LocalStore {
       throw ArgumentError('El descuento no puede superar el subtotal del servicio.');
     }
     final computedTotal = FinancialRules.money(subtotal - discountAmount);
-    final canonicalInitialStatus = OrderWorkflow.normalizeStatus(initialStatus);
+    final isDiagnosticService = serviceName.trim().toLowerCase() == 'diagnóstico';
+    final canonicalInitialStatus = isDiagnosticService ? 'DIAGNOSTICO' : 'EN_REPARACION';
     if (depositAmount > computedTotal) {
       throw ArgumentError('El anticipo no puede superar el total del servicio.');
     }
@@ -217,12 +218,17 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'labor': laborAmount, 'parts_total': partsAmount, 'discount': discountAmount,
         'total': computedTotal, 'paid': 0, 'deposit': 0,
         'warranty_days': warrantyDays, 'notes': notes.trim(),
+        'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED',
+        'authorized_at': isDiagnosticService ? null : now,
+        'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado',
+        'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO',
+        'authorization_note': isDiagnosticService ? '' : 'Servicio preestablecido seleccionado al recibir el equipo.',
       });
       final folio = _moneyFolio('EF', orderId);
       await tx.update('service_orders', {'folio': folio}, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
         'order_id': orderId, 'from_status': null, 'to_status': OrderWorkflow.legacyStatus(canonicalInitialStatus),
-        'description': canonicalInitialStatus == 'DIAGNOSTICO' ? 'Equipo recibido para diagnóstico' : 'Equipo recibido y registrado', 'created_at': now,
+        'description': isDiagnosticService ? 'Equipo recibido para diagnóstico' : 'Equipo recibido con servicio preautorizado · trabajo iniciado', 'created_at': now,
       });
       await tx.insert('whatsapp_events', {
         'order_id': orderId, 'event_type': 'RECEIVED',
@@ -234,7 +240,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       await tx.insert('sync_outbox', {
         'entity': 'service_order', 'entity_id': orderId, 'operation': 'CREATE',
-        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'total': computedTotal}),
+        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED', 'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado', 'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO', 'authorized_at': isDiagnosticService ? null : now, 'total': computedTotal}),
         'created_at': now,
       });
       if (depositAmount > 0) {
