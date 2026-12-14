@@ -1055,6 +1055,44 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     }
   }
 
+  Future<void> _removePart(Map<String, Object?> part) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Quitar refacción'),
+        content: Text(
+          '¿Quitar ${_str(part['description'])} del expediente? La cantidad se devolverá automáticamente al inventario.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Conservar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Quitar y devolver'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.store.removeOrderPart(widget.orderId, part['id'] as int);
+      if (mounted) setState(_refresh);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Refacción retirada y existencia devuelta al inventario.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo retirar la refacción: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _addPart() async {
     final saved = await showDialog<bool>(
       context: context,
@@ -2080,9 +2118,22 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                     ? 'Registro anterior · ${_num(part['quantity'])} × ${_money(part['unit_price'])}'
                     : 'Cantidad: ${_num(part['quantity'])} · Salida de inventario',
               ),
-              trailing: _num(part['line_total']) > 0
-                  ? Text(_money(part['line_total']), style: const TextStyle(fontWeight: FontWeight.w900))
-                  : const Text('Incluida en cotización', style: TextStyle(fontSize: 10, color: Color(0xFF746A80), fontWeight: FontWeight.w700)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_num(part['line_total']) > 0)
+                    Text(_money(part['line_total']), style: const TextStyle(fontWeight: FontWeight.w900))
+                  else
+                    const Text('Incluida', style: TextStyle(fontSize: 10, color: Color(0xFF746A80), fontWeight: FontWeight.w700)),
+                  if (_can('orders.manage') && status != 'ENTREGADO' && status != 'CANCELADO')
+                    IconButton(
+                      tooltip: 'Quitar refacción y devolver existencia',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _removePart(part),
+                      icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFB65E69)),
+                    ),
+                ],
+              ),
             )).toList()));
           },
         ),
