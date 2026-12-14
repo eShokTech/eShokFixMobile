@@ -273,8 +273,8 @@ void main() {
     expect(purchasePayments.fold<double>(0, (sum, row) => sum + (row['amount'] as num).toDouble()), 120);
   });
 
-  test('repair intake stores total, deposit and remaining balance through the canonical workflow', () async {
-    final clientId = await store.saveClient(name: 'Cliente flujo .0048');
+  test('preset repair intake starts directly in preauthorized work with total and deposit', () async {
+    final clientId = await store.saveClient(name: 'Cliente flujo .0049');
     final orderId = await store.createOrder(
       clientId: clientId,
       serviceName: 'Cambio de pantalla',
@@ -289,7 +289,9 @@ void main() {
     );
 
     var order = await store.order(orderId);
-    expect(order!['status'], 'REGISTRADO');
+    expect(order!['status'], 'EN_REPARACION');
+    expect(order['authorization_status'], 'APPROVED');
+    expect(order['authorization_method'], 'SERVICIO_PREAUTORIZADO');
     expect((order['total'] as num).toDouble(), 500);
     expect((order['paid'] as num).toDouble(), 150);
     expect((order['deposit'] as num).toDouble(), 150);
@@ -303,18 +305,10 @@ void main() {
       limit: 1,
     );
     final createPayload = jsonDecode(createOutbox.single['payload'] as String) as Map;
-    expect(createPayload['status'], 'RECIBIDO');
-    expect(createPayload['workflow_status'], 'REGISTRADO');
+    expect(createPayload['status'], 'REPARACION');
+    expect(createPayload['workflow_status'], 'EN_REPARACION');
+    expect(createPayload['authorization_status'], 'APPROVED');
 
-    await store.setOrderStatus(orderId, 'DIAGNOSTICO');
-    await store.setOrderStatus(orderId, 'ESPERANDO_AUTORIZACION');
-    await store.authorizeOrder(
-      orderId,
-      authorizedBy: 'Cliente flujo .0048',
-      method: 'WHATSAPP',
-      note: 'Autorizado',
-    );
-    await store.setOrderStatus(orderId, 'EN_REPARACION');
     await store.setOrderOperationalStage(orderId, stage: 'ESPERA_REFACCION');
     order = await store.order(orderId);
     expect(order!['status'], 'EN_REPARACION');
