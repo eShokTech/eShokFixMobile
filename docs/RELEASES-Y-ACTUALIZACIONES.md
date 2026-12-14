@@ -128,3 +128,15 @@ La publicación automatizada no sustituye la última comprobación física entre
 - Evidencias: clasificación por lote en DAÑO_PREVIO, DIAGNOSTICO, HALLAZGO_ADICIONAL, PROCESO o ENTREGA. Categoría y descripción se replican con Lectura eShok.
 - Sincronización: los snapshots de órdenes incluyen informes de diagnóstico, fallas extra, autorizaciones y categorías de evidencia. Se mantiene la traducción de status legado para compatibilidad PC.
 - Publicación: mismo applicationId com.eshokfix.mobile, certificado estable y canal GitHub Releases / App Manager. Solo se considera completa después de análisis, pruebas, compilación release firmada, validación del certificado y publicación in-app.
+
+
+## Flujo de evidencias obligatorias y cierre de expediente (.0050)
+
+- Servicios preestablecidos heredados que llegan desde PC en REGISTRADO se inician automáticamente en EN_REPARACION, con autorización de servicio registrada. Diagnóstico conserva su flujo separado.
+- El bloque de trabajo contiene un único acceso principal a Evidencias. La sección inferior queda destinada a consultar, ampliar y exportar las fotografías.
+- La acción «Registrar entrega y notificar al cliente» abre primero la cámara. El técnico debe capturar y guardar al menos una fotografía con categoría ENTREGA. Si cancela o no guarda, la orden no pasa a LISTO y no se prepara el mensaje de WhatsApp.
+- Para el cierre se revisa el cumplimiento de evidencias: DAÑO_PREVIO, ENTREGA, DIAGNOSTICO cuando el servicio fue diagnóstico y HALLAZGO_ADICIONAL cuando el expediente tuvo fallas extra. Las categorías ausentes se guardan en evidence_missing_categories y generan un aviso permanente al cerrar.
+- Al pasar a ENTREGADO o CANCELADO se fija evidence_locked_at. No se pueden agregar evidencias después del cierre.
+- El permiso exclusivo orders.evidence.admin, reservado a ADMIN, permite consultar evidencias de expedientes cerrados, eliminar evidencias o borrar el aviso de faltantes. Cada acción administrativa se registra en auditoría y la eliminación se replica mediante el snapshot del expediente.
+- Migración SQLite 19 a 20 agrega los campos de cumplimiento y bloqueo. Se conservan las evidencias existentes.
+- Publicación .0050: mismo package ID, certificado estable y canal de actualización GitHub Releases / App Manager.
