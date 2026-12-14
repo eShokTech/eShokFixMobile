@@ -2075,8 +2075,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.build_circle_outlined, color: eShokPurple),
               title: Text(_str(part['description']), style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: Text('Cantidad: ${_num(part['quantity'])} · Salida de inventario'),
-              trailing: const Text('Incluida en cotización', style: TextStyle(fontSize: 10, color: Color(0xFF746A80), fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                _num(part['line_total']) > 0
+                    ? 'Registro anterior · ${_num(part['quantity'])} × ${_money(part['unit_price'])}'
+                    : 'Cantidad: ${_num(part['quantity'])} · Salida de inventario',
+              ),
+              trailing: _num(part['line_total']) > 0
+                  ? Text(_money(part['line_total']), style: const TextStyle(fontWeight: FontWeight.w900))
+                  : const Text('Incluida en cotización', style: TextStyle(fontSize: 10, color: Color(0xFF746A80), fontWeight: FontWeight.w700)),
             )).toList()));
           },
         ),
