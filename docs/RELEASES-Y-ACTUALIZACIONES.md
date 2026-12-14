@@ -4,12 +4,12 @@
 
 La última publicación estable confirmada es:
 
-- Versión: `0.0.1.0047`
-- Release: `mobile-930`
-- `versionCode`: `930`
+- Versión: `0.0.1.0048`
+- Release: `mobile-958`
+- `versionCode`: `958`
 - APK: `eShokFix-Mobile-release.apk`
 
-La siguiente compilación de funciones será **`0.0.1.0048`** y debe generar un `versionCode` superior a 930.
+La siguiente compilación de funciones será **`0.0.1.0049`** y debe generar un `versionCode` superior a 958.
 
 ## Reglas obligatorias de continuidad
 
@@ -105,3 +105,13 @@ La publicación automatizada no sustituye la última comprobación física entre
 - En Lectura eShok, status mantiene los códigos conocidos por clientes PC existentes y workflow_status comunica el estado canónico móvil. El móvil acepta workflow_status o, en su ausencia, normaliza status heredado.
 - Para una reparación, la recepción presenta Total y Anticipo. Restante se calcula como Total menos Anticipo. El importe del anticipo permanece en payments, cash_movements y sync_outbox; no se reemplaza ni se pierde el historial de cobros.
 - El APK .0048 debe conservar applicationId com.eshokfix.mobile y el certificado SHA-256 estable ya validado en .0047. La publicación solo se considera terminada después de validar el APK release firmado y el GitHub Release.
+
+
+## Informes de diagnóstico y evidencias clasificadas (.0049)
+
+- Migración SQLite 17 a 18 crea diagnostic_reports y agrega category a evidences, conservando las fotografías existentes con categoría GENERAL.
+- El diagnóstico reparable registra fallas, recomendación, servicio propuesto y cotización. El expediente pasa a ESPERANDO_AUTORIZACION, pero la cotización no se agrega al total ni genera pagos hasta que el cliente autorice y el técnico confirme el servicio.
+- El diagnóstico no reparable registra fallas y motivo, pasa a LISTO para recogida y mantiene total y pagos sin cambios.
+- Ambos resultados preparan un mensaje personalizado de WhatsApp usando el número del cliente. La aplicación registra que abrió WhatsApp, no que el mensaje fue enviado.
+- Las evidencias se clasifican por lote como DAÑO_PREVIO, DIAGNOSTICO, HALLAZGO_ADICIONAL, PROCESO o ENTREGA. La categoría y descripción viajan en los metadatos de sincronización.
+- Se conservan applicationId, certificado estable, nombre del APK release y canal de App Manager / GitHub Releases. .0049 debe usar versionCode superior a 958.
