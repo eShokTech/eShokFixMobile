@@ -260,6 +260,12 @@ jobs:
           name: eShokFix Mobile ${{ github.run_number }}
           body: |
             Version: 0.0.1.0059
+            - .0059: la liquidación del servicio se habilita al terminar el trabajo y avisar al cliente; desaparece el apartado independiente de Cobros y garantía.
+            - .0059: el saldo se liquida en una pantalla con efectivo MXN/USD según configuración, transferencia y tarjeta; exige cubrir el saldo completo y registra el movimiento en pagos y caja.
+            - .0059: la garantía se asigna al liquidar: toma los días y condiciones del catálogo de Servicios o permite capturarlos manualmente; el inicio y vencimiento quedan registrados desde la liquidación.
+            - .0059: permite cobrar sin ticket o cobrar e imprimir en la impresora seleccionada; el comprobante incluye desglose del servicio, pagos y condiciones de garantía.
+            - .0059: opción de conectividad independiente para compartir el ticket como imagen por WhatsApp, desactivable por el taller.
+            - .0059: la entrega física se registra después de liquidar y activar la garantía; no se permite cerrar como entregado con saldo pendiente.
             - Recepción de equipos con servicio seleccionable desde el catálogo de Configuración.
             - Diagnóstico se registra directamente en estado DIAGNOSTICO, sin mostrar el paso de anticipo ni campos de cobro.
             - Servicios con anticipo, tarifa fija, cobro pendiente o sin cobro inicial respetan su modalidad configurada.
