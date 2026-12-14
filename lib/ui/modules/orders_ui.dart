@@ -886,6 +886,27 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
   }
 
+  Future<void> _rejectExtraFinding(int findingId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Registrar rechazo del cliente'),
+        content: const Text('¿Confirmas que el cliente no autorizó esta reparación adicional? No se agregará al total.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Volver')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Registrar rechazo')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.store.rejectExtraFinding(findingId);
+      if (mounted) setState(_refresh);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   Future<void> _addPart() async {
     final saved = await showDialog<bool>(
       context: context,
@@ -1627,11 +1648,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         Text(_str(finding['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                         Text('${_str(finding['status']) == 'APPROVED' ? 'Autorizada' : 'Pendiente de autorización'} · ${_money(finding['quote_total'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                         if (_str(finding['status']) == 'PENDING' && _can('orders.authorize'))
-                          Align(alignment: Alignment.centerRight, child: TextButton.icon(
-                            onPressed: () => _authorizeExtraFinding(finding['id'] as int),
-                            icon: const Icon(Icons.verified, size: 16),
-                            label: const Text('Registrar autorización'),
-                          )),
+                          Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
+                            TextButton.icon(
+                              onPressed: () => _authorizeExtraFinding(finding['id'] as int),
+                              icon: const Icon(Icons.verified, size: 16),
+                              label: const Text('Autorizar'),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => _rejectExtraFinding(finding['id'] as int),
+                              icon: const Icon(Icons.close, size: 16),
+                              label: const Text('Rechazar'),
+                            ),
+                          ]),
                       ]),
                     )),
                   ]);
