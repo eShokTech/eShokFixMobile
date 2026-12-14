@@ -608,6 +608,69 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     ])));
     await Printing.layoutPdf(onLayout: (_) async => doc.save(), name: 'eShokFix-${o['folio']}.pdf');
   }
+
+  void _showSection(BuildContext context, String title, Widget child) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => OrderSectionPage(title: title, child: child)));
+  }
+  Widget _sectionButton(BuildContext context, String title, String subtitle, IconData icon, VoidCallback onTap) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: GlassCard(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13), child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12), child: Row(children: [
+      Container(width: 40, height: 40, decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .28), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: eShokPurple)),
+      const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)), const SizedBox(height: 3), Text(subtitle, style: const TextStyle(fontSize: 9, color: Color(0xFF8A8095)))])),
+      const Icon(Icons.chevron_right, color: Color(0xFF9A90A5)),
+    ]))),
+  );
+  Widget _equipmentSection(Map<String, Object?> o) => ListView(padding: const EdgeInsets.all(16), children: [
+    GlassCard(child: Column(children: [
+      _detail('Marca', _str(o['brand'])), _detail('Modelo', _str(o['model'])),
+      _detail('Falla reportada', _str(o['failure_description'])), _detail('IMEI', _str(o['imei'], 'No registrado')),
+      _detail('Serie', _str(o['serial'], 'No registrada')), _detail('Color', _str(o['color'], 'No registrado')),
+      _detail('Accesorios', _str(o['accessories'], 'No registrados')), _detail('Estado físico', _str(o['condition_note'], 'No registrado')),
+      _detail('Acceso', _str(o['access_type'], 'none') == 'none' ? 'No proporcionado' : 'Credencial guardada de forma segura'),
+    ])),
+    const SizedBox(height: 10),
+    FutureBuilder<Map<String, String>>(future: widget.store.orderAccess(widget.orderId), builder: (context, snap) {
+      final access = snap.data ?? const {'type':'none','value':''};
+      if (access['type'] == 'none' || access['value']!.isEmpty) return const SizedBox.shrink();
+      final label = access['type'] == 'pattern' ? 'Patrón' : access['type'] == 'pin' ? 'PIN' : 'Contraseña';
+      return GlassCard(child: Text('Tipo de acceso: $label. El contenido permanece protegido y no se muestra en pantalla.', style: const TextStyle(fontSize: 11, color: eShokInk)));
+    }),
+  ]);
+  Widget _paymentsSection(Map<String, Object?> o, double balance) => ListView(padding: const EdgeInsets.all(16), children: [
+    GlassCard(child: Column(children: [
+      _detail('Mano de obra', _money(o['labor'])), _detail('Refacciones', _money(o['parts_total'])),
+      _detail('Descuento', _money(o['discount'])), _detail('Total', _money(o['total'])), _detail('Pagado', _money(o['paid'])),
+      Row(children: [const Expanded(child: Text('Saldo pendiente', style: TextStyle(fontWeight: FontWeight.w800))), Text(_money(balance), style: TextStyle(fontWeight: FontWeight.w900, color: balance > 0 ? const Color(0xFFBA6D2B) : const Color(0xFF258A62)))]),
+      const SizedBox(height: 12),
+      Row(children: [Expanded(child: FilledButton.icon(onPressed: balance > 0 ? () async { await _payment(balance); if (mounted) setState(_refresh); } : null, icon: const Icon(Icons.payments_outlined), label: const Text('Registrar pago'))), const SizedBox(width: 8), IconButton.filledTonal(onPressed: () => _printTicket(o), icon: const Icon(Icons.print_outlined), tooltip: 'Imprimir / PDF')]),
+      Align(alignment: Alignment.center, child: Text('Garantía: ${o['warranty_days']} días', style: const TextStyle(fontSize: 10, color: Color(0xFF867C91)))),
+    ])),
+  ]);
+  Widget _evidenceSection() => ListView(padding: const EdgeInsets.all(16), children: [
+    Align(alignment: Alignment.centerRight, child: FilledButton.tonalIcon(onPressed: _evidence, icon: const Icon(Icons.add_a_photo_outlined, size: 17), label: const Text('Tomar foto'))),
+    const SizedBox(height: 10),
+    FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvidence(widget.orderId), builder: (context, snap) {
+      final rows = snap.data ?? [];
+      if (rows.isEmpty) return const EmptyState(title: 'Sin evidencias', message: 'Las fotografías que tomes quedarán asociadas a este expediente.');
+      return Column(children: rows.map((e) => Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassCard(child: Row(children: [
+        SizedBox(width: 72, height: 72, child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(_str(e['file_path'])), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFFF0ECF6), child: Icon(Icons.broken_image_outlined, color: eShokPurple))))),
+        const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_str(e['caption'], 'Evidencia'), style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 4), Text(_date(e['created_at']), style: const TextStyle(fontSize: 10, color: Color(0xFF8A8095)))])),
+      ])))).toList());
+    }),
+  ]);
+  Widget _notesSection(Map<String, Object?> o) => ListView(padding: const EdgeInsets.all(16), children: [
+    GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Diagnóstico y notas internas', style: TextStyle(fontWeight: FontWeight.w800)),
+      const SizedBox(height: 7), Text(_str(o['diagnosis'], 'Pendiente de diagnóstico')),
+      const SizedBox(height: 8), Text(_str(o['notes'], 'Sin notas adicionales'), style: const TextStyle(color: Color(0xFF81768D))),
+      const SizedBox(height: 12), Center(child: FilledButton.tonalIcon(onPressed: () => _diagnosis(_str(o['diagnosis']), _str(o['notes'])), icon: const Icon(Icons.edit_note), label: const Text('Editar notas y diagnóstico'))),
+    ])),
+  ]);
+  Widget _historySection() => FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvents(widget.orderId), builder: (context, snap) {
+    final rows = snap.data ?? [];
+    if (rows.isEmpty) return const EmptyState(title: 'Sin movimientos', message: 'Los cambios de estado aparecerán aquí.');
+    return ListView(padding: const EdgeInsets.all(16), children: rows.map((e) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.radio_button_checked, color: eShokPurple, size: 18), title: Text(_str(e['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(e['created_at'])} · ${_str(e['from_status'])} → ${_str(e['to_status'])}', style: const TextStyle(fontSize: 9)))).toList());
+  });
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: eShokCanvas,
@@ -621,52 +684,42 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       return ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Colors.white]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [Expanded(child: Text(_str(o['folio']), style: const TextStyle(color: eShokPurple, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))), StatusChip(status: status)]),
-          const SizedBox(height: 12), Text('${_str(o['brand'])} ${_str(o['model'])}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: eShokInk)),
-          const SizedBox(height: 4), Text(_str(o['client_name']), style: const TextStyle(color: Color(0xFF70677E), fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12), Text('Recibido: ${_date(o['received_at'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF877D93))),
+          const SizedBox(height: 10), Text('${_str(o['brand'])} ${_str(o['model'])}', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: eShokInk)),
+          const SizedBox(height: 3), Text(_str(o['client_name']), style: const TextStyle(color: Color(0xFF70677E), fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8), Text('Recibido: ${_date(o['received_at'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF877D93))),
         ])),
-        const SizedBox(height: 12),
-        SectionHeading('Flujo de trabajo', subtitle: 'Las transiciones no válidas se bloquean'),
-        const SizedBox(height: 8),
-        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Wrap(spacing: 7, runSpacing: 7, children: OrderWorkflow.transitions[status]!.map((next) => ActionChip(label: Text(OrderWorkflow.label(next)), avatar: const Icon(Icons.arrow_forward, size: 15), onPressed: () => _status(next), backgroundColor: eShokPurpleLight.withValues(alpha: .28))).toList()),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(onPressed: () => _diagnosis(_str(o['diagnosis']), _str(o['notes'])), icon: const Icon(Icons.edit_note), label: const Text('Editar diagnóstico y notas')),
-        ])),
-        const SizedBox(height: 12),
-        SectionHeading('Información del equipo'),
+        const SizedBox(height: 12), SectionHeading('Flujo de trabajo', subtitle: 'Selecciona el siguiente estado autorizado'),
         const SizedBox(height: 8),
         GlassCard(child: Column(children: [
-          _detail('Falla reportada', _str(o['failure_description'])), _detail('Diagnóstico', _str(o['diagnosis'], 'Pendiente')), _detail('IMEI', _str(o['imei'], 'No registrado')), _detail('Serie', _str(o['serial'], 'No registrada')), _detail('Color', _str(o['color'], 'No registrado')), _detail('Accesorios', _str(o['accessories'], 'No registrados')), _detail('Estado físico', _str(o['condition_note'], 'No registrado')), _detail('Técnico', _str(o['technician'], 'Sin asignar')),
+          Wrap(alignment: WrapAlignment.center, spacing: 7, runSpacing: 7, children: OrderWorkflow.transitions[status]!.map((next) => ActionChip(label: Text(OrderWorkflow.label(next)), avatar: const Icon(Icons.arrow_forward, size: 15), onPressed: () => _status(next), backgroundColor: eShokPurpleLight.withValues(alpha: .28)).toList()),
+          const SizedBox(height: 10),
+          Center(child: OutlinedButton.icon(onPressed: () => _diagnosis(_str(o['diagnosis']), _str(o['notes'])), icon: const Icon(Icons.edit_note), label: const Text('Editar notas y diagnóstico'))),
         ])),
-        const SizedBox(height: 12),
-        SectionHeading('Cobros y garantía'),
+        const SizedBox(height: 14), const SectionHeading('Apartados del expediente', subtitle: 'Cada apartado tiene su propia pantalla'),
         const SizedBox(height: 8),
-        GlassCard(child: Column(children: [
-          _detail('Mano de obra', _money(o['labor'])), _detail('Refacciones', _money(o['parts_total'])), _detail('Descuento', _money(o['discount'])), _detail('Total', _money(o['total'])), _detail('Pagado', _money(o['paid'])),
-          Row(children: [Expanded(child: Text('Saldo pendiente', style: const TextStyle(fontWeight: FontWeight.w800))), Text(_money(balance), style: TextStyle(fontWeight: FontWeight.w900, color: balance > 0 ? const Color(0xFFBA6D2B) : const Color(0xFF258A62)))]),
-          const SizedBox(height: 10), Row(children: [Expanded(child: FilledButton.icon(onPressed: balance > 0 ? () => _payment(balance) : null, icon: const Icon(Icons.payments_outlined), label: const Text('Registrar pago'))), const SizedBox(width: 8), IconButton.filledTonal(onPressed: () => _printTicket(o), icon: const Icon(Icons.print_outlined), tooltip: 'Imprimir / PDF')]),
-          Align(alignment: Alignment.centerLeft, child: Text('Garantía al entregar: ${o['warranty_days']} días', style: const TextStyle(fontSize: 10, color: Color(0xFF867C91)))),
-        ])),
-        const SizedBox(height: 12),
-        Row(children: [Expanded(child: SectionHeading('Evidencias')), FilledButton.tonalIcon(onPressed: _evidence, icon: const Icon(Icons.add_a_photo_outlined, size: 17), label: const Text('Tomar foto'))]),
-        const SizedBox(height: 8),
-        FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvidence(widget.orderId), builder: (context, evidenceSnap) {
-          final rows = evidenceSnap.data ?? [];
-          if (rows.isEmpty) return const EmptyState(title: 'Sin evidencias', message: 'Las fotografías que tomes quedarán asociadas a este expediente.');
-          return Column(children: rows.map((e) => Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassCard(child: Row(children: [
-            SizedBox(width: 72, height: 72, child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(_str(e['file_path'])), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFFF0ECF6), child: Icon(Icons.broken_image_outlined, color: eShokPurple))))),
-            const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_str(e['caption'], 'Evidencia'), style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 4), Text(_date(e['created_at']), style: const TextStyle(fontSize: 10, color: Color(0xFF8A8095)))])),
-          ])))).toList());
-        }),
-        const SizedBox(height: 12),
-        SectionHeading('Historial del expediente'), const SizedBox(height: 8),
-        FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvents(widget.orderId), builder: (context, eventSnap) => Column(children: (eventSnap.data ?? []).map((e) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.radio_button_checked, color: eShokPurple, size: 18), title: Text(_str(e['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(e['created_at'])}  ·  ${_str(e['from_status'])} → ${_str(e['to_status'])}', style: const TextStyle(fontSize: 9)))).toList())),
-        const SizedBox(height: 25),
+        _sectionButton(context, 'Información de equipo', 'Falla, IMEI, serie, accesorios y condición', Icons.smartphone, () => _showSection(context, 'Información de equipo', _equipmentSection(o))),
+        _sectionButton(context, 'Cobros y garantía', 'Importes, saldo, registrar pago e imprimir', Icons.payments_outlined, () => _showSection(context, 'Cobros y garantía', _paymentsSection(o, balance))),
+        _sectionButton(context, 'Evidencias', 'Fotografías y documentación del equipo', Icons.photo_library_outlined, () => _showSection(context, 'Evidencias', _evidenceSection())),
+        _sectionButton(context, 'Notas y diagnóstico', 'Información técnica y observaciones internas', Icons.edit_note, () => _showSection(context, 'Notas y diagnóstico', _notesSection(o))),
+        _sectionButton(context, 'Historial de trabajo', 'Movimientos y cambios de estado', Icons.history, () => _showSection(context, 'Historial de trabajo', _historySection())),
+        const SizedBox(height: 20),
       ]);
     }),
   );
   Widget _detail(String label, String value) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 112, child: Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF8B8296)))), Expanded(child: Text(value.isEmpty ? 'No registrado' : value, style: const TextStyle(fontSize: 11, color: eShokInk, fontWeight: FontWeight.w700)))]));
+}
+
+
+class OrderSectionPage extends StatelessWidget {
+  const OrderSectionPage({super.key, required this.title, required this.child});
+  final String title;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: eShokCanvas,
+    appBar: AppBar(title: Text(title), leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Regresar al expediente', onPressed: () => Navigator.pop(context))),
+    body: SafeArea(child: child),
+  );
 }
 
 class ClientsPage extends StatefulWidget {
