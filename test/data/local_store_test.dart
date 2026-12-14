@@ -330,6 +330,15 @@ void main() {
     await store.setOrderStatus(orderId, 'ENTREGADO');
     order = await store.order(orderId);
     expect(order!['status'], 'ENTREGADO');
+    expect(jsonDecode(order['evidence_missing_categories'] as String), contains('DAÑO_PREVIO'));
+    expect((order['evidence_locked_at'] as String).isNotEmpty, isTrue);
+    await expectLater(
+      store.addEvidence(orderId, deliveryPhoto.path, 'Intento posterior', category: 'DAÑO_PREVIO'),
+      throwsA(isA<StateError>()),
+    );
+    await store.deleteEvidenceComplianceNotice(orderId);
+    order = await store.order(orderId);
+    expect((order!['evidence_notice_deleted_at'] as String).isNotEmpty, isTrue);
   });
 
   test('diagnostic order cannot start repair until authorized service and quote are recorded', () async {
