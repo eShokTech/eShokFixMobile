@@ -122,7 +122,6 @@ class _NewOrderPageState extends State<NewOrderPage> {
   final _discount = TextEditingController(text: '0');
   final _deposit = TextEditingController(text: '0');
   final _notes = TextEditingController();
-  final _warranty = TextEditingController(text: '30');
   final _accessValue = TextEditingController();
   String _accessType = 'none';
   List<int> _patternNodes = [];
@@ -163,7 +162,6 @@ class _NewOrderPageState extends State<NewOrderPage> {
   Future<void> _loadClients() async {
     try {
       final rows = await widget.store.clients();
-      final warrantyDays = await widget.store.setting('default_warranty_days', fallback: '30');
       final rawServices = await widget.store.setting('orders.services', fallback: '');
       List<Map<String, Object?>> services = [];
       try {
@@ -191,7 +189,6 @@ class _NewOrderPageState extends State<NewOrderPage> {
             ? _serviceName : 'Diagnóstico';
         _applyServiceDefaults();
         _clientId ??= rows.isNotEmpty ? rows.first['id'] as int : null;
-        _warranty.text = warrantyDays;
         _loading = false;
       });
     } catch (error) {
@@ -207,7 +204,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
   @override
   void dispose() {
     for (final c in [_brand,_model,_failure,_condition,_accessories,_technician,_imei,
-      _serial,_labor,_parts,_discount,_deposit,_notes,_warranty,_accessValue]) {
+      _serial,_labor,_parts,_discount,_deposit,_notes,_accessValue]) {
       c.dispose();
     }
     super.dispose();
@@ -253,7 +250,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         discount: 0,
         deposit: _isDiagnosis || !_can('orders.pay') ? 0 : _v(_deposit),
         depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text,
-        serial: _serial.text, warrantyDays: int.tryParse(_warranty.text) ?? 30,
+        serial: _serial.text, warrantyDays: _num(_selectedService?['warranty_days']).round(),
       );
       final credential = _accessType == 'pattern' ? jsonEncode(_patternNodes) : _accessValue.text;
       await widget.store.saveOrderAccess(orderId, _accessType, credential);
@@ -384,7 +381,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
               ),
             ),
           _gap(),
-          _twoFields(_field(_technician, 'Técnico asignado'), _field(_warranty, 'Garantía (días)', number: true)),
+          _field(_technician, 'Técnico asignado'),
           _gap(), _field(_notes, 'Notas internas', lines: 2),
           _gap(),
           const Text('ACCESO DEL EQUIPO (OPCIONAL)', style: TextStyle(fontSize:10,letterSpacing:.7,fontWeight:FontWeight.w900,color:eShokPurple)),
@@ -405,7 +402,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             _gap(),
             _field(_accessories, 'Accesorios recibidos'),
             _gap(),
-            _twoFields(_field(_technician, 'Técnico asignado'), _field(_warranty, 'Garantía (días)', number: true)),
+            _field(_technician, 'Técnico asignado'),
             _gap(),
             _field(_notes, 'Notas internas', lines: 2),
           ],
@@ -1328,121 +1325,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     }
   }
   Future<void> _payment(double balance) async {
-    final amount = TextEditingController(text: balance.toStringAsFixed(2));
-    final secondAmount = TextEditingController(text: (balance / 2).toStringAsFixed(2));
-    final ref = TextEditingController();
-    String method = 'EFECTIVO';
-    String secondMethod = 'TARJETA';
-    bool split = false;
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: const Text('Registrar pago'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-              controller: amount,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Importe del pago'),
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: method,
-              decoration: const InputDecoration(labelText: 'Primer medio de pago'),
-              items: const ['EFECTIVO', 'TRANSFERENCIA', 'TARJETA', 'OTRO']
-                .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-              onChanged: (v) => setD(() => method = v ?? method),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Dividir este pago', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-              subtitle: const Text('Registrar dos medios de pago en el mismo abono', style: TextStyle(fontSize: 10)),
-              value: split,
-              onChanged: (value) => setD(() {
-                split = value;
-                if (value) {
-                  final total = double.tryParse(amount.text.trim().replaceAll(',', '.')) ?? 0;
-                  secondAmount.text = (total / 2).toStringAsFixed(2);
-                }
-              }),
-            ),
-            if (split) ...[
-              TextField(
-                controller: secondAmount,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Importe del segundo medio'),
-                onChanged: (_) => setD(() {}),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: secondMethod,
-                decoration: const InputDecoration(labelText: 'Segundo medio de pago'),
-                items: const ['EFECTIVO', 'TRANSFERENCIA', 'TARJETA', 'OTRO']
-                  .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                onChanged: (v) => setD(() => secondMethod = v ?? secondMethod),
-              ),
-              Builder(builder: (context) {
-                final total = double.tryParse(amount.text.trim().replaceAll(',', '.')) ?? 0;
-                final second = double.tryParse(secondAmount.text.trim().replaceAll(',', '.')) ?? 0;
-                return Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Primer medio: ${(total - second).toStringAsFixed(2)}',
-                    style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
-                  ),
-                );
-              }),
-            ],
-            const SizedBox(height: 8),
-            TextField(
-              controller: ref,
-              decoration: const InputDecoration(labelText: 'Referencia / nota'),
-            ),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Registrar')),
-          ],
-        ),
+    final order = await widget.store.order(widget.orderId);
+    if (order == null || !mounted) return;
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => OrderSettlementPage(
+        store: widget.store,
+        order: order,
+        onSettled: () { if (mounted) setState(_refresh); },
       ),
-    );
-
-    if (result == true) {
-      try {
-        final paymentAmount = double.parse(amount.text.trim().replaceAll(',', '.'));
-        List<Map<String, Object?>>? breakdown;
-        if (split) {
-          final second = double.parse(secondAmount.text.trim().replaceAll(',', '.'));
-          final first = paymentAmount - second;
-          if (!first.isFinite || !second.isFinite || first <= 0 || second <= 0) {
-            throw ArgumentError('Ambos medios deben tener un importe mayor a cero y sumar el abono.');
-          }
-          breakdown = [
-            {'method': method, 'amount': first},
-            {'method': secondMethod, 'amount': second},
-          ];
-        }
-        await widget.store.addOrderPayment(
-          widget.orderId,
-          paymentAmount,
-          method,
-          reference: ref.text,
-          paymentBreakdown: breakdown,
-        );
-        if (mounted) setState(_refresh);
-      } catch (error) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$error')),
-        );
-        }
-      }
-    }
-    amount.dispose();
-    secondAmount.dispose();
-    ref.dispose();
+    ));
+    if (mounted) setState(_refresh);
   }
+
   Future<bool> _evidence({String? requiredCategory}) async {
     if (_evidenceInProgress) return false;
     setState(() => _evidenceInProgress = true);
@@ -2050,7 +1944,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               SizedBox(width: double.infinity, child: FilledButton.icon(
                 onPressed: _evidenceInProgress ? null : () => _notifyReady(o),
                 icon: const Icon(Icons.notifications_active_outlined),
-                label: const Text('Registrar entrega y notificar al cliente'),
+                label: const Text('Finalizar trabajo y avisar al cliente'),
               )),
               const SizedBox(height: 8),
               FutureBuilder<List<Map<String, Object?>>>(
@@ -2085,11 +1979,25 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 },
               ),
             ],
-            if (status == 'LISTO' && _can('orders.manage'))
-              SizedBox(width: double.infinity, child: FilledButton.icon(
+            if (status == 'LISTO' && _can('orders.pay')) ...[
+              FutureBuilder<int>(
+                future: widget.store.orderWarrantyRecordCount(widget.orderId),
+                builder: (context, warrantySnap) {
+                  final settled = warrantySnap.data != null && warrantySnap.data! > 0;
+                  if (settled) return const SizedBox.shrink();
+                  return SizedBox(width: double.infinity, child: FilledButton.icon(
+                    onPressed: () => _payment(balance),
+                    icon: const Icon(Icons.point_of_sale_outlined),
+                    label: const Text('Liquidar servicio y asignar garantía'),
+                  ));
+                },
+              ),
+            ],
+            if (status == 'LISTO' && balance <= 0.01 && _can('orders.manage'))
+              SizedBox(width: double.infinity, child: OutlinedButton.icon(
                 onPressed: () => _status('ENTREGADO'),
                 icon: const Icon(Icons.check_circle_outline),
-                label: const Text('Finalizar y registrar entrega'),
+                label: const Text('Registrar entrega física del equipo'),
               )),
             if (status == 'ENTREGADO')
               const Text('Este expediente ya fue entregado y está cerrado.', style: TextStyle(fontSize: 11, color: Color(0xFF258A62), fontWeight: FontWeight.w700)),
@@ -2213,17 +2121,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             )).toList()));
           },
         ),
-        const SizedBox(height: 12),
-        ])),
-        _sectionLaunchButton('Cobros y garantía', Icons.payments_outlined, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const SectionHeading('Cobros y garantía'),
-        const SizedBox(height: 8),
-        GlassCard(child: Column(children: [
-          _detail('Servicio', _money(o['labor'])), _detail('Refacciones', _money(o['parts_total'])), _detail('Descuento', _money(o['discount'])), _detail('Total', _money(o['total'])), _detail('Pagado', _money(o['paid'])),
-          Row(children: [const Expanded(child: Text('Saldo pendiente', style: TextStyle(fontWeight: FontWeight.w800))), Text(_money(balance), style: TextStyle(fontWeight: FontWeight.w900, color: balance > 0 ? const Color(0xFFBA6D2B) : const Color(0xFF258A62)))]),
-          const SizedBox(height: 10), Row(children: [if (_can('orders.pay')) Expanded(child: FilledButton.icon(onPressed: balance > 0 ? () => _payment(balance) : null, icon: const Icon(Icons.payments_outlined), label: const Text('Registrar pago'))), if (_can('orders.pay')) const SizedBox(width: 8), IconButton.filledTonal(onPressed: () => _printTicket(o), icon: const Icon(Icons.print_outlined), tooltip: 'Imprimir / PDF')]),
-          Align(alignment: Alignment.centerLeft, child: Text('Garantía al entregar: ${o['warranty_days']} días', style: const TextStyle(fontSize: 10, color: Color(0xFF867C91)))),
-        ])),
         const SizedBox(height: 12),
         ])),
         _sectionLaunchButton('Evidencias', Icons.photo_library_outlined, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
