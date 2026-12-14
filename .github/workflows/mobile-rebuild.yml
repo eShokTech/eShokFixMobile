@@ -1,6 +1,6 @@
 name: eShokFix Mobile
-run-name: eShokFix Mobile 0.0.1.0048 (${{ github.ref_name }})
-# Stable in-app update channel: publish a signed 0.0.1.0048 APK directly to GitHub Releases.
+run-name: eShokFix Mobile 0.0.1.0049 (${{ github.ref_name }})
+# Stable in-app update channel: publish a signed 0.0.1.0049 APK directly to GitHub Releases.
 
 on:
   push:
@@ -136,7 +136,7 @@ jobs:
           set -uo pipefail
           for attempt in 1 2 3 4 5 6; do
             echo "Signed release APK build attempt $attempt/6"
-            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0048" --dart-define=ESHOKFIX_VERSION="0.0.1.0048"; then
+            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0049" --dart-define=ESHOKFIX_VERSION="0.0.1.0049"; then
               exit 0
             fi
             if [ "$attempt" -lt 6 ]; then
@@ -178,8 +178,8 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
-          EXPECTED_VERSION_NAME: 0.0.1.0048
-          MINIMUM_INSTALLED_VERSION_CODE: 930
+          EXPECTED_VERSION_NAME: 0.0.1.0049
+          MINIMUM_INSTALLED_VERSION_CODE: 958
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
@@ -259,7 +259,7 @@ jobs:
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
           name: eShokFix Mobile ${{ github.run_number }}
           body: |
-            Version: 0.0.1.0048
+            Version: 0.0.1.0049
             - Recepción de equipos con servicio seleccionable desde el catálogo de Configuración.
             - Diagnóstico se registra directamente en estado DIAGNOSTICO, sin mostrar el paso de anticipo ni campos de cobro.
             - Servicios con anticipo, tarifa fija, cobro pendiente o sin cobro inicial respetan su modalidad configurada.
@@ -267,6 +267,10 @@ jobs:
             - Los pagos previos, autorizaciones, historial, caja y sincronización Lectura eShok se conservan.
             - Campos secundarios de recepción quedan agrupados como opcionales para reducir pasos.
             - Estados intermedios se muestran agrupados como En proceso, conservando transiciones internas y controles de autorización.
+            - Diagnóstico técnico con resultado reparable o no reparable. El reparable genera propuesta de servicio y cotización sin cargarla a la orden hasta que el cliente autorice; abre WhatsApp con fallas, reparación propuesta e importe.
+            - Diagnóstico no reparable permite registrar fallas y motivo, notifica por WhatsApp que el equipo está listo para recogerse y pasa el expediente a LISTO sin crear cargos.
+            - Evidencias fotográficas clasificadas como daño previo, hallazgos de diagnóstico, falla adicional, proceso de reparación o condición de entrega.
+            - Migración SQLite 17 a 18: crea el registro de informes de diagnóstico y agrega categoría a evidencias existentes sin eliminar fotografías ni expedientes.
             - Comprueba la autorización de App Manager al iniciar, al volver a primer plano y cada 60 segundos mientras la app está abierta.
             - Una revocación recibida tanto por verificación de licencia como por Lectura eShok bloquea el taller y devuelve a Activación empresarial.
             - Si App Manager confirma revocación o fin real de la licencia, bloquea el acceso al taller, vuelve a Activación empresarial y solicita una nueva clave.
