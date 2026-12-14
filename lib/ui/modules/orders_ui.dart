@@ -544,7 +544,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     final status = days <= 0
         ? 'Sin garantía registrada'
         : start == null
-            ? 'Pendiente de entrega'
+            ? 'Pendiente de liquidación'
             : expired
                 ? 'Garantía vencida'
                 : 'Garantía vigente';
