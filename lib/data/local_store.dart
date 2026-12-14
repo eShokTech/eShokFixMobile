@@ -535,6 +535,36 @@ class LocalStore {
             authorized_at TEXT,
             created_at TEXT NOT NULL,
             FOREIGN KEY(order_id) REFERENCES service_orders(id) ON DELETE CASCADE)''');
+          await db.execute('''
+            INSERT INTO order_events(order_id, from_status, to_status, description, created_at)
+            SELECT id, status, 'REPARACION',
+              'Migración .0049: servicio preestablecido reconocido como preautorizado; trabajo iniciado.',
+              strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            FROM service_orders
+            WHERE lower(trim(service_name)) != lower('Diagnóstico')
+              AND upper(status) IN ('RECIBIDO','REGISTRADO')
+          ''');
+          await db.execute('''
+            UPDATE service_orders
+            SET status='EN_REPARACION',
+                authorization_status='APPROVED',
+                authorized_at=COALESCE(authorized_at, received_at),
+                authorized_by=CASE WHEN trim(COALESCE(authorized_by,''))='' THEN 'Preautorización por servicio seleccionado' ELSE authorized_by END,
+                authorization_method=CASE WHEN trim(COALESCE(authorization_method,''))='' THEN 'SERVICIO_PREAUTORIZADO' ELSE authorization_method END,
+                authorization_note=CASE WHEN trim(COALESCE(authorization_note,''))='' THEN 'Servicio preestablecido anterior a .0049; se conserva como trabajo preautorizado.' ELSE authorization_note END
+            WHERE lower(trim(service_name)) != lower('Diagnóstico')
+              AND upper(status) IN ('RECIBIDO','REGISTRADO')
+          ''');
+          await db.execute('''
+            UPDATE service_orders
+            SET authorization_status='APPROVED',
+                authorized_at=COALESCE(authorized_at, received_at),
+                authorized_by=CASE WHEN trim(COALESCE(authorized_by,''))='' THEN 'Preautorización por servicio seleccionado' ELSE authorized_by END,
+                authorization_method=CASE WHEN trim(COALESCE(authorization_method,''))='' THEN 'SERVICIO_PREAUTORIZADO' ELSE authorization_method END,
+                authorization_note=CASE WHEN trim(COALESCE(authorization_note,''))='' THEN 'Servicio preestablecido anterior a .0049; se conserva como trabajo preautorizado.' ELSE authorization_note END
+            WHERE lower(trim(service_name)) != lower('Diagnóstico')
+              AND upper(status) IN ('REPARACION','EN_REPARACION','ESPERA_REFACCION','PRUEBAS')
+          ''');
         }
         if (oldVersion < 18) {
           await db.execute("ALTER TABLE evidences ADD COLUMN category TEXT NOT NULL DEFAULT 'GENERAL'");
