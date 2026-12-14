@@ -1,7 +1,5 @@
 part of '../app.dart';
 
-import 'dart:math' as math;
-
 class OrdersPage extends StatefulWidget {
   const OrdersPage({super.key, required this.store, required this.open});
   final LocalStore store;
@@ -391,9 +389,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
           _gap(),
           const Text('ACCESO DEL EQUIPO (OPCIONAL)', style: TextStyle(fontSize:10,letterSpacing:.7,fontWeight:FontWeight.w900,color:eShokPurple)),
           _gap(7),
-          DropdownButtonFormField<String>(initialValue:_accessType,isExpanded:true,decoration:const InputDecoration(labelText:'El cliente proporciona'),items:const [DropdownMenuItem(value:'none',child:Text('Sin acceso')),DropdownMenuItem(value:'password',child:Text('Contraseña')),DropdownMenuItem(value:'pin',child:Text('PIN')),DropdownMenuItem(value:'pattern',child:Text('Patrón'))],onChanged:(v)=>setState(()=>{_accessType=v??'none';_accessValue.clear();_patternNodes.clear();_patternReset++;})),
+          DropdownButtonFormField<String>(initialValue:_accessType,isExpanded:true,decoration:const InputDecoration(labelText:'El cliente proporciona'),items:const [DropdownMenuItem(value:'none',child:Text('Sin acceso')),DropdownMenuItem(value:'password',child:Text('Contraseña')),DropdownMenuItem(value:'pin',child:Text('PIN')),DropdownMenuItem(value:'pattern',child:Text('Patrón'))],onChanged:(v)=>setState(() { _accessType=v??'none'; _accessValue.clear(); _patternNodes.clear(); _patternReset++; })),
           if(_accessType=='password'||_accessType=='pin') ...[_gap(),TextFormField(controller:_accessValue,obscureText:true,keyboardType:_accessType=='pin'?TextInputType.number:TextInputType.visiblePassword,decoration:InputDecoration(labelText:_accessType=='pin'?'PIN del equipo':'Contraseña del equipo'))],
-          if(_accessType=='pattern') ...[_gap(),PatternLockPad(key:ValueKey(_patternReset),onChanged:(v)=>_patternNodes=v),Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(()=>{_patternNodes.clear();_patternReset++;}),icon:const Icon(Icons.refresh),label:const Text('Borrar patrón')))],
+          if(_accessType=='pattern') ...[_gap(),PatternLockPad(key:ValueKey(_patternReset),onChanged:(v)=>_patternNodes=v),Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(() { _patternNodes.clear(); _patternReset++; }),icon:const Icon(Icons.refresh),label:const Text('Borrar patrón')))],
         ]),
         _gap(),
         ExpansionTile(
@@ -1773,16 +1771,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             Text('Registrado: ${_date(o['received_at'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF877D93), fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             Text('Servicio: ${_str(o['service_name'], 'Diagnóstico')}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w700)),
-            if (_str(o['technician']).trim().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('Técnico: ${_str(o['technician'])}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w600)),
-              ),
-            if (_str(o['client_phone']).trim().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('Contacto: ${_str(o['client_phone'])}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w600)),
-              ),
             if (_str(o['estimated_delivery_at']).trim().isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -2198,44 +2186,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           const SizedBox(height: 10), Row(children: [if (_can('orders.pay')) Expanded(child: FilledButton.icon(onPressed: balance > 0 ? () => _payment(balance) : null, icon: const Icon(Icons.payments_outlined), label: const Text('Registrar pago'))), if (_can('orders.pay')) const SizedBox(width: 8), IconButton.filledTonal(onPressed: () => _printTicket(o), icon: const Icon(Icons.print_outlined), tooltip: 'Imprimir / PDF')]),
           Align(alignment: Alignment.centerLeft, child: Text('Garantía al entregar: ${o['warranty_days']} días', style: const TextStyle(fontSize: 10, color: Color(0xFF867C91)))),
         ])),
-        const SizedBox(height: 12),
-        const SectionHeading('Historial de pagos y reembolsos'),
-        const SizedBox(height: 6),
-        FutureBuilder<List<Map<String, Object?>>>(
-          future: widget.store.orderPayments(widget.orderId),
-          builder: (context, paymentSnap) {
-            if (!paymentSnap.hasData) return const LinearProgressIndicator();
-            final rows = paymentSnap.data!;
-            if (rows.isEmpty) {
-              return const EmptyState(
-              title: 'Sin pagos registrados',
-              message: 'Los anticipos y abonos aparecerán en este historial.',
-            );
-            }
-            return GlassCard(child: Column(children: rows.map((payment) => ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.payments_outlined, color: eShokPurple),
-              title: Text(_money(payment['amount']), style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: Text('${_str(payment['method'])} · ${_date(payment['created_at'])}'),
-              trailing: Text(_str(payment['reference']), style: const TextStyle(fontSize: 9)),
-            )).toList()));
-          },
-        ),
-        const SizedBox(height: 7),
-        FutureBuilder<List<Map<String, Object?>>>(
-          future: widget.store.orderRefunds(widget.orderId),
-          builder: (context, refundSnap) {
-            if (!refundSnap.hasData || refundSnap.data!.isEmpty) return const SizedBox.shrink();
-            return GlassCard(child: Column(children: refundSnap.data!.map((refund) => ListTile(
-              dense: true,
-              leading: const Icon(Icons.assignment_return_outlined, color: Color(0xFFB65E69)),
-              title: Text('Reembolso ${_money(refund['amount'])}', style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: Text('${_str(refund['method'])} · ${_date(refund['created_at'])}\n${_str(refund['reason'])}'),
-              isThreeLine: true,
-            )).toList()));
-          },
-        ),
         const SizedBox(height: 12),
         const SectionHeading('Evidencias', subtitle: 'Registro, consulta y exportación de fotografías'),
         const SizedBox(height: 8),
