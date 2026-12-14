@@ -1184,10 +1184,10 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'created_at': _now(),
       });
       await tx.insert('sync_outbox', {
-        'entity': 'evidence',
-        'entity_id': evidenceId,
-        'operation': 'DELETE',
-        'payload': jsonEncode({'id': evidenceId, 'order_id': rows.first['order_id']}),
+        'entity': 'service_order',
+        'entity_id': rows.first['order_id'],
+        'operation': 'UPDATE',
+        'payload': jsonEncode({'evidence_removed': evidenceId}),
         'created_at': _now(),
       });
     });
