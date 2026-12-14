@@ -581,13 +581,28 @@ void main() {
     var inventory = await store.inventory(query: 'TEST-CHARGE');
     expect(inventory.single['stock'], 2);
 
-    await store.setOrderStatus(orderId, 'DIAGNOSTICO');
-    await store.setOrderStatus(orderId, 'ESPERA_AUTORIZACION');
+    await store.saveDiagnosticReport(
+      orderId,
+      repairable: true,
+      findings: 'Centro de carga dañado',
+      recommendation: 'Sustituir centro de carga',
+      proposedService: 'Reparación de centro de carga',
+      labor: 150,
+    );
     await store.authorizeOrder(
       orderId,
       authorizedBy: 'Cliente autorización',
       method: 'WHATSAPP',
       note: 'Presupuesto aprobado',
+    );
+    await store.convertDiagnosticOrder(
+      orderId,
+      serviceName: 'Reparación de centro de carga',
+      labor: 150,
+      parts: 0,
+      discount: 0,
+      deposit: 0,
+      paymentMethod: 'EFECTIVO',
     );
     await store.addOrderPart(orderId, itemId, 1);
 
