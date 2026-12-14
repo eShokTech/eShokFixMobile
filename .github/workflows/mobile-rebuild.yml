@@ -1,6 +1,6 @@
 name: eShokFix Mobile
-run-name: eShokFix Mobile 0.0.1.0049 (${{ github.ref_name }})
-# Stable in-app update channel: publish a signed 0.0.1.0049 APK directly to GitHub Releases.
+run-name: eShokFix Mobile 0.0.1.0050 (${{ github.ref_name }})
+# Stable in-app update channel: publish a signed 0.0.1.0050 APK directly to GitHub Releases.
 
 on:
   push:
@@ -136,7 +136,7 @@ jobs:
           set -uo pipefail
           for attempt in 1 2 3 4 5 6; do
             echo "Signed release APK build attempt $attempt/6"
-            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0049" --dart-define=ESHOKFIX_VERSION="0.0.1.0049"; then
+            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0050" --dart-define=ESHOKFIX_VERSION="0.0.1.0050"; then
               exit 0
             fi
             if [ "$attempt" -lt 6 ]; then
@@ -178,7 +178,7 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
-          EXPECTED_VERSION_NAME: 0.0.1.0049
+          EXPECTED_VERSION_NAME: 0.0.1.0050
           MINIMUM_INSTALLED_VERSION_CODE: 958
         run: |
           set -euo pipefail
@@ -259,7 +259,7 @@ jobs:
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
           name: eShokFix Mobile ${{ github.run_number }}
           body: |
-            Version: 0.0.1.0049
+            Version: 0.0.1.0050
             - Recepción de equipos con servicio seleccionable desde el catálogo de Configuración.
             - Diagnóstico se registra directamente en estado DIAGNOSTICO, sin mostrar el paso de anticipo ni campos de cobro.
             - Servicios con anticipo, tarifa fija, cobro pendiente o sin cobro inicial respetan su modalidad configurada.
@@ -328,6 +328,11 @@ jobs:
             - Migración SQLite 16 a 17: RECIBIDO pasa a REGISTRADO; ESPERA_AUTORIZACION a ESPERANDO_AUTORIZACION; ESPERA_REFACCION, REPARACION y PRUEBAS se consolidan en EN_REPARACION, conservando los eventos históricos y su contexto operativo.
             - Compatibilidad PC / Lectura eShok: el campo status conserva códigos heredados RECIBIDO, ESPERA_AUTORIZACION y REPARACION; workflow_status transporta el estado canónico móvil. Las órdenes antiguas entrantes se normalizan.
             - Recepción de reparación simplificada: Total y Anticipo, con Restante calculado automáticamente; el anticipo se registra en pagos y caja y se sincroniza con el expediente.
+            - Flujo de evidencias .0050: botón Evidencias dentro del bloque de trabajo; la sección inferior queda para consultar y exportar.
+            - Antes de notificar que el equipo está terminado, se abre la cámara y se exige guardar al menos una evidencia categorizada como ENTREGA. Solo entonces pasa a LISTO y prepara WhatsApp.
+            - Al cerrar el expediente se congela el registro de evidencias y se guarda permanentemente la lista de categorías faltantes: ingreso/daño previo, diagnóstico cuando aplique y hallazgo adicional cuando exista. La falta queda visible como aviso en el expediente.
+            - En expedientes ENTREGADO o CANCELADO no se pueden agregar evidencias. Solo el permiso exclusivo orders.evidence.admin puede consultar evidencias cerradas, eliminar fotografías o borrar el aviso de faltantes; las acciones quedan auditadas y sincronizadas.
+            - Órdenes antiguas REGISTRADO recibidas desde PC con un servicio distinto de Diagnóstico pasan automáticamente a EN_REPARACION, sin botón manual.
             - Recepción .0049 por tipo de servicio: Diagnóstico entra en DIAGNOSTICO; cualquier servicio preestablecido entra directamente en EN_REPARACION con autorización registrada por el servicio seleccionado. No aparece un botón redundante para iniciar el trabajo.
             - Flujo de expediente rediseñado como una tarjeta de progreso con una acción principal contextual: finalizar diagnóstico y notificar, registrar autorización e iniciar reparación, notificar terminado o finalizar entrega. CANCELADO permanece terminal.
             - Diagnóstico reparable: registra fallas, recomendación, servicio y cotización; prepara WhatsApp y espera la autorización antes de convertir a reparación. Diagnóstico no reparable: notifica las fallas y el motivo, pasa a LISTO para recogida y no genera cobros ni garantía de reparación.
