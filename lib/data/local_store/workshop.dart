@@ -897,6 +897,16 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }
     }
     if (canonicalNext == 'LISTO') {
+      final deliveryEvidence = await db.query(
+        'evidences',
+        columns: ['id'],
+        where: 'order_id=? AND category=?',
+        whereArgs: [id, 'ENTREGA'],
+        limit: 1,
+      );
+      if (deliveryEvidence.isEmpty) {
+        throw StateError('Antes de notificar al cliente, registra al menos una fotografía de cómo se entrega el equipo.');
+      }
       final pendingFindings = await db.query(
         'extra_findings',
         columns: ['id'],
@@ -945,6 +955,37 @@ extension LocalStoreWorkshopOperations on LocalStore {
         await tx.insert('whatsapp_events', {'order_id': id, 'event_type': 'READY', 'message': 'Tu equipo está listo para recoger. Folio ${current['folio']}.', 'created_at': now});
       }
       if (canonicalNext == 'ENTREGADO') {
+        final evidenceRows = await tx.query(
+          'evidences',
+          columns: ['category'],
+          where: 'order_id=?',
+          whereArgs: [id],
+        );
+        final categories = evidenceRows.map((row) => row['category']?.toString() ?? '').toSet();
+        final required = <String>{
+          'DAÑO_PREVIO',
+          'ENTREGA',
+          if (current['service_name']?.toString() == 'Diagnóstico') 'DIAGNOSTICO',
+        };
+        final extraCount = Sqflite.firstIntValue(await tx.rawQuery(
+          "SELECT COUNT(*) FROM extra_findings WHERE order_id=?",
+          [id],
+        )) ?? 0;
+        if (extraCount > 0) required.add('HALLAZGO_ADICIONAL');
+        final missing = required.difference(categories).toList()..sort();
+        await tx.update('service_orders', {
+          'evidence_missing_categories': jsonEncode(missing),
+          'evidence_locked_at': now,
+        }, where: 'id=?', whereArgs: [id]);
+        if (missing.isNotEmpty) {
+          await tx.insert('audit_log', {
+            'entity': 'service_order',
+            'entity_id': id,
+            'action': 'EVIDENCE_COMPLIANCE_MISSING',
+            'detail': 'Evidencias faltantes al cerrar: ${missing.join(', ')}',
+            'created_at': now,
+          });
+        }
         final reports = await tx.query(
           'diagnostic_reports',
           columns: ['outcome'],
@@ -1088,8 +1129,89 @@ extension LocalStoreWorkshopOperations on LocalStore {
   }
   Future<List<Map<String, Object?>>> orderEvents(int id) {
     requirePermission('orders.view'); return db.query('order_events', where: 'order_id=?', whereArgs: [id], orderBy: 'id DESC'); }
-  Future<List<Map<String, Object?>>> orderEvidence(int id) {
-    requirePermission('orders.view'); return db.query('evidences', where: 'order_id=?', whereArgs: [id], orderBy: 'id DESC'); }
+  Future<List<Map<String, Object?>>> orderEvidence(int id) async {
+    requirePermission('orders.view');
+    final current = await db.query(
+      'service_orders',
+      columns: ['status'],
+      where: 'id=?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (current.isEmpty) throw StateError('No se encontró el expediente.');
+    final closed = const {'ENTREGADO', 'CANCELADO'}.contains(current.first['status']);
+    if (closed) requirePermission('settings.manage');
+    return db.query('evidences', where: 'order_id=?', whereArgs: [id], orderBy: 'id DESC');
+  }
+
+  Future<void> deleteOrderEvidence(int evidenceId) async {
+    requirePermission('settings.manage');
+    await db.transaction((tx) async {
+      final rows = await tx.rawQuery('''
+        SELECT e.id, e.order_id, e.file_path, o.status
+        FROM evidences e JOIN service_orders o ON o.id=e.order_id
+        WHERE e.id=? LIMIT 1
+      ''', [evidenceId]);
+      if (rows.isEmpty) throw StateError('No se encontró la evidencia.');
+      if (!const {'ENTREGADO', 'CANCELADO'}.contains(rows.first['status'])) {
+        throw StateError('Las evidencias solo pueden eliminarse con permiso de administrador después de cerrar el expediente.');
+      }
+      await tx.delete('evidences', where: 'id=?', whereArgs: [evidenceId]);
+      await tx.insert('audit_log', {
+        'entity': 'evidence',
+        'entity_id': evidenceId,
+        'action': 'ADMIN_DELETE',
+        'detail': 'Evidencia eliminada de expediente cerrado.',
+        'created_at': _now(),
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'evidence',
+        'entity_id': evidenceId,
+        'operation': 'DELETE',
+        'payload': jsonEncode({'id': evidenceId, 'order_id': rows.first['order_id']}),
+        'created_at': _now(),
+      });
+    });
+    notifyDataChanged();
+  }
+
+  Future<void> deleteEvidenceComplianceNotice(int orderId) async {
+    requirePermission('settings.manage');
+    final now = _now();
+    final rows = await db.query(
+      'service_orders',
+      columns: ['evidence_missing_categories'],
+      where: 'id=?',
+      whereArgs: [orderId],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw StateError('No se encontró el expediente.');
+    final missing = jsonDecode((rows.first['evidence_missing_categories'] as String?) ?? '[]');
+    if (missing is! List || missing.isEmpty) return;
+    await db.update('service_orders', {
+      'evidence_notice_deleted_at': now,
+      'evidence_notice_deleted_by': _authenticatedUser?.displayName ?? 'Administrador',
+    }, where: 'id=?', whereArgs: [orderId]);
+    await db.insert('audit_log', {
+      'entity': 'service_order',
+      'entity_id': orderId,
+      'action': 'EVIDENCE_NOTICE_ADMIN_DELETE',
+      'detail': 'Aviso de evidencias faltantes eliminado por administrador.',
+      'created_at': now,
+    });
+    await db.insert('sync_outbox', {
+      'entity': 'service_order',
+      'entity_id': orderId,
+      'operation': 'UPDATE',
+      'payload': jsonEncode({
+        'evidence_notice_deleted_at': now,
+        'evidence_notice_deleted_by': _authenticatedUser?.displayName ?? 'Administrador',
+      }),
+      'created_at': now,
+    });
+    notifyDataChanged();
+  }
+
   Future<void> addEvidence(int orderId, String path, String caption, {String category = 'GENERAL'}) async {
     requirePermission('orders.manage');
     if (path.trim().isEmpty) {
@@ -1107,6 +1229,18 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final now = _now();
     late final int id;
     await db.transaction((tx) async {
+      final orderRows = await tx.query(
+        'service_orders',
+        columns: ['status', 'evidence_locked_at'],
+        where: 'id=?',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      if (orderRows.isEmpty) throw StateError('No se encontró el expediente.');
+      if (const {'ENTREGADO', 'CANCELADO'}.contains(orderRows.first['status']) ||
+          (orderRows.first['evidence_locked_at'] as String?)?.isNotEmpty == true) {
+        throw StateError('El expediente está cerrado. Ya no se pueden agregar evidencias.');
+      }
       id = await tx.insert('evidences', {
         'order_id': orderId,
         'file_path': path,
