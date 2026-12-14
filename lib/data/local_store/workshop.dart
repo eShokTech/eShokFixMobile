@@ -531,6 +531,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       throw ArgumentError('Selecciona el servicio que se propone realizar.');
     }
     final total = FinancialRules.money(labor + parts - discount);
+    if (repairable && total <= 0) throw ArgumentError('La cotización debe ser mayor a cero.');
     if (discount > labor + parts) {
       throw ArgumentError('El descuento no puede superar la cotización.');
     }
@@ -619,9 +620,9 @@ extension LocalStoreWorkshopOperations on LocalStore {
     await db.transaction((tx) async {
       final rows = await tx.query('diagnostic_reports', where: 'id=?', whereArgs: [reportId], limit: 1);
       if (rows.isEmpty) throw StateError('No se encontró el informe de diagnóstico.');
-      await tx.update('diagnostic_reports', {'report_status': 'SENT', 'sent_at': now}, where: 'id=?', whereArgs: [reportId]);
+      await tx.update('diagnostic_reports', {'report_status': 'OPENED', 'sent_at': now}, where: 'id=?', whereArgs: [reportId]);
       await tx.insert('audit_log', {'entity': 'diagnostic_report', 'entity_id': reportId, 'action': 'WHATSAPP_OPENED', 'detail': 'Se abrió WhatsApp para enviar el informe.', 'created_at': now});
-      await tx.insert('sync_outbox', {'entity': 'diagnostic_report', 'entity_id': reportId, 'operation': 'UPDATE', 'payload': jsonEncode({'report_status': 'SENT', 'sent_at': now}), 'created_at': now});
+      await tx.insert('sync_outbox', {'entity': 'diagnostic_report', 'entity_id': reportId, 'operation': 'UPDATE', 'payload': jsonEncode({'report_status': 'OPENED', 'sent_at': now}), 'created_at': now});
     });
     notifyDataChanged();
   }
