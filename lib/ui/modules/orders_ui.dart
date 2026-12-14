@@ -529,9 +529,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
   }
 
   DateTime? _warrantyStart(Map<String, Object?> order) {
-    final deliveredAt = _str(order['delivered_at']).trim();
-    if (deliveredAt.isEmpty) return null;
-    return DateTime.tryParse(deliveredAt)?.toLocal();
+    final warrantyAt = _str(order['warranty_starts_at']).trim();
+    final started = warrantyAt.isNotEmpty ? warrantyAt : _str(order['delivered_at']).trim();
+    if (started.isEmpty) return null;
+    return DateTime.tryParse(started)?.toLocal();
   }
 
   Future<void> _showWarrantyRecord(Map<String, Object?> order) async {
@@ -589,8 +590,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               _warrantyDetailRow('Servicio', _str(order['service_name'], 'Diagnóstico')),
               _warrantyDetailRow('Cliente', _str(order['client_name'])),
               _warrantyDetailRow('Duración asignada', days > 0 ? '$days días' : 'No asignada'),
-              _warrantyDetailRow('Inicio de garantía', start == null ? (days > 0 ? 'Al entregar el equipo' : 'Sin registro') : _date(start.toIso8601String())),
+              _warrantyDetailRow('Inicio de garantía', start == null ? (days > 0 ? 'Al liquidar el servicio' : 'Sin registro') : _date(start.toIso8601String())),
               _warrantyDetailRow('Vencimiento', expires == null ? 'Pendiente' : _date(expires.toIso8601String())),
+              if (_str(order['warranty_terms']).isNotEmpty) _warrantyDetailRow('Condiciones', _str(order['warranty_terms'])),
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
@@ -2965,7 +2967,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         _whatsAppEnabled = values[2] == '1';
         _presetWarrantyDays = presetDays;
         _presetWarrantyTerms = _str(service?['warranty_terms']);
-        _noWarranty = presetDays == 0;
+        _noWarranty = false;
       });
     } catch (_) {
       if (mounted) setState(() { _noWarranty = true; });
@@ -3039,11 +3041,11 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     }
   }
 
-  Future<List<int>> _ticketPdf() async {
+  Future<Uint8List> _ticketPdf() async {
     final order = _settledOrder ?? widget.order;
     final business = await _ticketBusinessInfo(widget.store);
-    final warrantyStart = DateTime.now();
-    final warrantyEnd = _finalWarrantyDays > 0 ? warrantyStart.add(Duration(days: _finalWarrantyDays)) : null;
+    final warrantyStart = DateTime.tryParse(_str(order['warranty_starts_at']))?.toLocal() ?? DateTime.now();
+    final warrantyEnd = DateTime.tryParse(_str(order['warranty_ends_at']))?.toLocal() ?? (_finalWarrantyDays > 0 ? warrantyStart.add(Duration(days: _finalWarrantyDays)) : null);
     final doc = pw.Document();
     doc.addPage(pw.Page(
       pageFormat: PdfPageFormat(80 * PdfPageFormat.mm, 250 * PdfPageFormat.mm),
