@@ -1454,157 +1454,196 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           const SizedBox(height: 12), Text('Recibido: ${_date(o['received_at'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF877D93))),
         ])),
         const SizedBox(height: 12),
-        const SectionHeading('Flujo de trabajo', subtitle: 'Las transiciones no válidas se bloquean'),
+        const SectionHeading('Flujo de trabajo', subtitle: 'Acciones claras según el servicio y su autorización'),
         const SizedBox(height: 8),
-        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (_can('orders.manage'))
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: OrderWorkflow.statuses
-                  .where((step) => step != 'CANCELADO' || step == status)
-                  .map((step) {
-                final isCurrent = step == status;
-                final authorizationPending = _str(o['authorization_status'], 'PENDING') != 'APPROVED';
-                final canAdvance = OrderWorkflow.canTransition(status, step) && !isCurrent;
-                final diagnosticNeedsConversion = step == 'EN_REPARACION' && _str(o['service_name']) == 'Diagnóstico';
-                final blockedByAuthorization = step == 'EN_REPARACION' && canAdvance && (authorizationPending || diagnosticNeedsConversion);
-                return SizedBox(
-                  width: 220,
-                  child: isCurrent
-                      ? FilledButton.tonal(
-                          onPressed: null,
-                          style: FilledButton.styleFrom(alignment: Alignment.centerLeft),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(OrderWorkflow.label(step), style: const TextStyle(fontWeight: FontWeight.w900)),
-                            Text(OrderWorkflow.description(step), style: const TextStyle(fontSize: 10), softWrap: true),
-                          ]),
-                        )
-                      : OutlinedButton(
-                          onPressed: canAdvance && !blockedByAuthorization ? () => _status(step) : null,
-                          style: OutlinedButton.styleFrom(
-                            alignment: Alignment.centerLeft,
-                            side: BorderSide(color: canAdvance ? eShokPurpleLight : eShokBorder),
-                          ),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(OrderWorkflow.label(step), style: const TextStyle(fontWeight: FontWeight.w900)),
-                            Text(
-                              blockedByAuthorization
-                                  ? (authorizationPending
-                                      ? 'Registra primero la autorización del cliente.'
-                                      : 'Cambia el diagnóstico a un servicio autorizado.')
-                                  : OrderWorkflow.description(step),
-                              style: const TextStyle(fontSize: 10),
-                              softWrap: true,
-                            ),
-                          ]),
-                        ),
-                );
-              }).toList(),
-            ),
-          if (_str(o['service_name']) == 'Diagnóstico' && const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION', 'LISTO'}.contains(status) && _can('orders.manage')) ...[
-            const SizedBox(height: 12),
-            FutureBuilder<Map<String, Object?>?>(
-              future: widget.store.latestDiagnosticReport(widget.orderId),
-              builder: (context, reportSnap) {
-                final report = reportSnap.data;
-                return GlassCard(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Resultado del diagnóstico', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-                    const SizedBox(height: 5),
-                    Text(report == null ? 'Registra las fallas y prepara la cotización o el aviso de no reparable.' : _str(report['findings']),
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF81778D))),
-                    if (report != null) ...[
-                      const SizedBox(height: 6),
-                      Text(_str(report['outcome']) == 'REPAIRABLE'
-                          ? 'Cotización propuesta: ${_money(report['quote_total'])}'
-                          : 'No reparable · Equipo listo para recoger',
-                        style: const TextStyle(fontWeight: FontWeight.w800, color: eShokPurple)),
-                      Text(_str(report['report_status']) == 'OPENED' ? 'WhatsApp abierto: ${_date(report['sent_at'])}' : 'Informe guardado, pendiente de envío',
-                        style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-                    ],
-                    if (status == 'DIAGNOSTICO') ...[
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: () => _sendDiagnosticReport(o),
-                          icon: const Icon(Icons.send),
-                          label: const Text('Enviar resultado del diagnóstico'),
-                        ),
-                      ),
-                    ],
-                  ]),
-                );
-              },
-            ),
-          ],
-          if (_str(o['authorization_status'], 'PENDING') == 'APPROVED' && _str(o['service_name']) == 'Diagnóstico' && (status == 'DIAGNOSTICO' || status == 'ESPERANDO_AUTORIZACION') && _can('orders.manage'))
-            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => _convertDiagnostic(o), icon: const Icon(Icons.swap_horiz), label: const Text('Registrar autorización y comenzar reparación'))),
-          if (status == 'ESPERANDO_AUTORIZACION' && _can('orders.authorize')) ...[
-            const SizedBox(height: 10),
-            if (_str(o['authorization_status'], 'PENDING') == 'APPROVED')
+        GlassCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
               Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF5EF),
-                  borderRadius: BorderRadius.circular(12),
+                width: 42, height: 42,
+                decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(13)),
+                child: Icon(
+                  status == 'DIAGNOSTICO' ? Icons.search : status == 'EN_REPARACION' ? Icons.build_circle_outlined : status == 'LISTO' ? Icons.task_alt : status == 'ENTREGADO' ? Icons.check_circle : status == 'ESPERANDO_AUTORIZACION' ? Icons.hourglass_top : Icons.assignment_turned_in_outlined,
+                  color: eShokPurple,
                 ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('AUTORIZACIÓN REGISTRADA', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF258A62))),
-                  const SizedBox(height: 4),
-                  Text('${_str(o['authorized_by'])} · ${_str(o['authorization_method'])}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                  Text(_date(o['authorized_at']), style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-                  if (_str(o['authorization_note']).isNotEmpty) Text(_str(o['authorization_note']), style: const TextStyle(fontSize: 10)),
-                ]),
-              )
-            else
+              ),
+              const SizedBox(width: 11),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(OrderWorkflow.label(status), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: eShokInk)),
+                Text(
+                  status == 'EN_REPARACION' && _str(o['authorization_method']) == 'SERVICIO_PREAUTORIZADO'
+                      ? 'Servicio preautorizado desde la recepción. El técnico ya puede trabajar.'
+                      : OrderWorkflow.description(status),
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
+                ),
+              ])),
+              StatusChip(status: status),
+            ]),
+            const SizedBox(height: 13),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: LinearProgressIndicator(
+                minHeight: 6,
+                value: switch (status) {
+                  'REGISTRADO' => .12,
+                  'DIAGNOSTICO' => .25,
+                  'ESPERANDO_AUTORIZACION' => .42,
+                  'EN_REPARACION' => .68,
+                  'LISTO' => .88,
+                  'ENTREGADO' => 1,
+                  _ => 0,
+                },
+                backgroundColor: eShokBorder,
+                color: status == 'CANCELADO' ? const Color(0xFFB65E69) : eShokPurple,
+              ),
+            ),
+            const SizedBox(height: 13),
+            if (status == 'REGISTRADO' && _can('orders.manage'))
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
+                  onPressed: () => _status(_str(o['service_name']) == 'Diagnóstico' ? 'DIAGNOSTICO' : 'EN_REPARACION'),
+                  icon: Icon(_str(o['service_name']) == 'Diagnóstico' ? Icons.search : Icons.play_arrow),
+                  label: Text(_str(o['service_name']) == 'Diagnóstico' ? 'Iniciar diagnóstico' : 'Continuar trabajo preautorizado'),
+                ),
+              ),
+            if (status == 'DIAGNOSTICO' && _str(o['service_name']) == 'Diagnóstico' && _can('orders.manage')) ...[
+              const Text('El técnico registra las fallas y prepara el resultado para el cliente.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+              const SizedBox(height: 10),
+              FutureBuilder<Map<String, Object?>?>(
+                future: widget.store.latestDiagnosticReport(widget.orderId),
+                builder: (context, reportSnap) {
+                  final report = reportSnap.data;
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (report != null) ...[
+                      Text(_str(report['findings']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 5),
+                      Text(
+                        _str(report['outcome']) == 'REPAIRABLE'
+                            ? 'Cotización propuesta: ${_money(report['quote_total'])}'
+                            : 'No reparable · equipo listo para recoger',
+                        style: const TextStyle(fontWeight: FontWeight.w800, color: eShokPurple),
+                      ),
+                      Text(_str(report['report_status']) == 'OPENED' ? 'WhatsApp abierto para enviar el informe.' : 'Informe guardado, pendiente de enviar.',
+                        style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                      const SizedBox(height: 8),
+                    ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => _sendDiagnosticReport(o),
+                        icon: const Icon(Icons.send),
+                        label: Text(report == null ? 'Finalizar diagnóstico y notificar' : 'Actualizar y enviar resultado'),
+                      ),
+                    ),
+                  ]);
+                },
+              ),
+            ],
+            if (status == 'ESPERANDO_AUTORIZACION' && _can('orders.authorize')) ...[
+              if (_str(o['authorization_status'], 'PENDING') == 'APPROVED') ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: const Color(0xFFEAF5EF), borderRadius: BorderRadius.circular(12)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('AUTORIZACIÓN REGISTRADA', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF258A62))),
+                    Text('${_str(o['authorized_by'])} · ${_str(o['authorization_method'])}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+                if (_can('orders.manage')) ...[
+                  const SizedBox(height: 9),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(
+                    onPressed: () => _convertDiagnostic(o),
+                    icon: const Icon(Icons.build),
+                    label: const Text('Registrar servicio autorizado e iniciar reparación'),
+                  )),
+                ],
+              ] else
+                SizedBox(width: double.infinity, child: FilledButton.icon(
                   onPressed: _authorize,
                   icon: const Icon(Icons.verified_user_outlined),
                   label: const Text('Registrar autorización del cliente'),
-                ),
-              ),
-          ],
-          if (status == 'EN_REPARACION' && _can('orders.manage')) ...[
-            const SizedBox(height: 10),
-            const Text('Información operativa (no cambia el estado principal)',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF81778D))),
-            if (_str(o['operational_stage']).isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 5),
-                child: Text(
-                  _str(o['operational_stage']) == 'ESPERA_REFACCION'
-                      ? 'Pendiente: refacción'
-                      : 'Operación: pruebas',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: eShokPurple),
-                ),
-              ),
-            Wrap(spacing: 7, children: [
-              ActionChip(label: const Text('Esperando refacción'),
-                onPressed: () => _operationalStage('ESPERA_REFACCION')),
-              ActionChip(label: const Text('En pruebas'),
-                onPressed: () => _operationalStage('PRUEBAS')),
+                )),
+            ],
+            if (status == 'EN_REPARACION' && _can('orders.manage')) ...[
               if (_str(o['operational_stage']).isNotEmpty)
-                ActionChip(label: const Text('Quitar marca'),
-                  onPressed: () => _operationalStage('')),
-            ]),
-          ],
-          if (_can('orders.cancel') && status != 'ENTREGADO' && status != 'CANCELADO')
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    _str(o['operational_stage']) == 'ESPERA_REFACCION' ? 'Pendiente operativo: refacción' : 'Etapa operativa: pruebas',
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: eShokPurple),
+                  ),
+                ),
+              Wrap(spacing: 7, runSpacing: 6, children: [
+                ActionChip(label: const Text('Esperando refacción'), onPressed: () => _operationalStage('ESPERA_REFACCION')),
+                ActionChip(label: const Text('En pruebas'), onPressed: () => _operationalStage('PRUEBAS')),
+                if (_str(o['operational_stage']).isNotEmpty) ActionChip(label: const Text('Quitar marca'), onPressed: () => _operationalStage('')),
+              ]),
+              const SizedBox(height: 10),
+              SizedBox(width: double.infinity, child: FilledButton.icon(
+                onPressed: () => _status('LISTO'),
+                icon: const Icon(Icons.notifications_active_outlined),
+                label: const Text('Notificar al cliente que está terminado'),
+              )),
+              const SizedBox(height: 7),
+              SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                onPressed: () => _createExtraFinding(o),
+                icon: const Icon(Icons.add_alert_outlined),
+                label: const Text('Reportar falla extra'),
+              )),
+              const SizedBox(height: 8),
+              FutureBuilder<List<Map<String, Object?>>>(
+                future: widget.store.extraFindings(widget.orderId),
+                builder: (context, findingsSnap) {
+                  if (!findingsSnap.hasData || findingsSnap.data!.isEmpty) return const SizedBox.shrink();
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Fallas extra reportadas', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+                    ...findingsSnap.data!.map((finding) => Container(
+                      margin: const EdgeInsets.only(top: 7),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: eShokCanvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: eShokBorder)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(_str(finding['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                        Text('${_str(finding['status']) == 'APPROVED' ? 'Autorizada' : 'Pendiente de autorización'} · ${_money(finding['quote_total'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                        if (_str(finding['status']) == 'PENDING' && _can('orders.authorize'))
+                          Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                            onPressed: () => _authorizeExtraFinding(finding['id'] as int),
+                            icon: const Icon(Icons.verified, size: 16),
+                            label: const Text('Registrar autorización'),
+                          )),
+                      ]),
+                    )),
+                  ]);
+                },
+              ),
+            ],
+            if (status == 'LISTO' && _can('orders.manage'))
+              SizedBox(width: double.infinity, child: FilledButton.icon(
+                onPressed: () => _status('ENTREGADO'),
+                icon: const Icon(Icons.check_circle_outline),
+                label: const Text('Finalizar y registrar entrega'),
+              )),
+            if (status == 'ENTREGADO')
+              const Text('Este expediente ya fue entregado y está cerrado.', style: TextStyle(fontSize: 11, color: Color(0xFF258A62), fontWeight: FontWeight.w700)),
+            if (_can('orders.cancel') && status != 'ENTREGADO' && status != 'CANCELADO') ...[
+              const SizedBox(height: 10),
+              SizedBox(width: double.infinity, child: OutlinedButton.icon(
                 onPressed: _cancelOrder,
                 icon: const Icon(Icons.cancel_outlined, color: Color(0xFFB65E69)),
                 label: const Text('Cancelar orden y registrar reembolso'),
-              ),
-            ),
-          const SizedBox(height: 8),
-          if (_can('orders.manage')) OutlinedButton.icon(onPressed: () => _diagnosis(_str(o['diagnosis']), _str(o['notes'])), icon: const Icon(Icons.edit_note), label: const Text('Editar diagnóstico y notas')),
-        ])),
+              )),
+            ],
+            if (_can('orders.manage')) ...[
+              const SizedBox(height: 6),
+              Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                onPressed: () => _diagnosis(_str(o['diagnosis']), _str(o['notes'])),
+                icon: const Icon(Icons.edit_note, size: 17),
+                label: const Text('Editar notas y diagnóstico'),
+              )),
+            ],
+          ]),
+        ),
         const SizedBox(height: 12),
         const SectionHeading('Información del equipo'),
         const SizedBox(height: 8),
