@@ -37,7 +37,7 @@ class OrderWorkflow {
   };
 
   static const transitions = <String, Set<String>>{
-    'REGISTRADO': {'DIAGNOSTICO'},
+    'REGISTRADO': {'DIAGNOSTICO', 'EN_REPARACION'},
     'DIAGNOSTICO': {'ESPERANDO_AUTORIZACION'},
     'ESPERANDO_AUTORIZACION': {'EN_REPARACION'},
     'EN_REPARACION': {'LISTO'},
