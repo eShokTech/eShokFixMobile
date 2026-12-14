@@ -342,7 +342,14 @@ void main() {
       accessories: 'Equipo solamente',
       technician: 'Técnico',
     );
-    await store.setOrderStatus(orderId, 'ESPERANDO_AUTORIZACION');
+    await store.saveDiagnosticReport(
+      orderId,
+      repairable: true,
+      findings: 'Falla en circuito de encendido',
+      recommendation: 'Reemplazo de componente',
+      proposedService: 'Cambio de pantalla',
+      labor: 500,
+    );
     await store.authorizeOrder(
       orderId,
       authorizedBy: 'Cliente diagnóstico autorizado',
