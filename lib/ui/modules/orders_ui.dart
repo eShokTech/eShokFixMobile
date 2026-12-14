@@ -1369,6 +1369,33 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     );
   }
 
+  Future<void> _deleteEvidence(Map<String, Object?> evidence) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar evidencia'),
+        content: const Text('Esta acción administrativa eliminará la evidencia del expediente cerrado y quedará registrada en auditoría. ¿Continuar?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton.tonal(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.store.deleteOrderEvidence(evidence['id'] as int);
+      if (mounted) {
+        setState(_refresh);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Evidencia eliminada por administrador.')));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   Future<void> _exportEvidence(Map<String, Object?> evidence) async {
     if (_exportingEvidence) return;
     // Resolve the Navigator before the first await. The analyzer correctly
@@ -1996,6 +2023,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                 ],
                               ),
                             ),
+                            if (const {'ENTREGADO', 'CANCELADO'}.contains(status) && _can('settings.manage'))
+                              IconButton(
+                                tooltip: 'Eliminar evidencia (administrador)',
+                                onPressed: () => _deleteEvidence(e),
+                                icon: const Icon(Icons.delete_outline, color: Color(0xFFB65E69)),
+                              ),
                           ],
                         ),
                         const SizedBox(height: 8),
