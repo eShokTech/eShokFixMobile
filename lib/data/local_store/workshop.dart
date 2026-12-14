@@ -428,6 +428,40 @@ extension LocalStoreWorkshopOperations on LocalStore {
     return findingId;
   }
 
+  Future<void> rejectExtraFinding(int findingId, {String reason = ''}) async {
+    requirePermission('orders.authorize');
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query('extra_findings', columns: ['order_id', 'status'], where: 'id=?', whereArgs: [findingId], limit: 1);
+      if (rows.isEmpty) throw StateError('No se encontró la falla adicional.');
+      if (rows.first['status'] != 'PENDING') throw StateError('Esta falla adicional ya fue resuelta.');
+      final orderId = rows.first['order_id'] as int;
+      await tx.update('extra_findings', {'status': 'REJECTED'}, where: 'id=?', whereArgs: [findingId]);
+      await tx.insert('order_events', {
+        'order_id': orderId,
+        'from_status': 'REPARACION',
+        'to_status': 'REPARACION',
+        'description': 'Cliente no autorizó la falla extra. ${reason.trim()}'.trim(),
+        'created_at': now,
+      });
+      await tx.insert('audit_log', {
+        'entity': 'extra_finding',
+        'entity_id': findingId,
+        'action': 'REJECTED',
+        'detail': reason.trim(),
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order',
+        'entity_id': orderId,
+        'operation': 'UPDATE',
+        'payload': jsonEncode({'extra_finding_rejected': findingId, 'reason': reason.trim(), 'status': 'REJECTED'}),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+  }
+
   Future<void> authorizeExtraFinding(
     int findingId, {
     required String authorizedBy,
@@ -860,6 +894,17 @@ extension LocalStoreWorkshopOperations on LocalStore {
       final report = await latestDiagnosticReport(id);
       if (report == null || !const {'READY', 'OPENED'}.contains(report['report_status'])) {
         throw StateError('Primero finaliza el diagnóstico y guarda el informe para el cliente.');
+      }
+    }
+    if (canonicalNext == 'LISTO') {
+      final pendingFindings = await db.query(
+        'extra_findings',
+        columns: ['id'],
+        where: 'order_id=? AND status=?',
+        whereArgs: [id, 'PENDING'],
+      );
+      if (pendingFindings.isNotEmpty) {
+        throw StateError('Hay fallas adicionales pendientes de autorización. Registra la respuesta del cliente antes de finalizar.');
       }
     }
     if (canonicalNext == 'EN_REPARACION' && current['authorization_status'] != 'APPROVED') {
