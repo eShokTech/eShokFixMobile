@@ -2928,7 +2928,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         widget.store.setting('whatsapp.order_ticket_enabled', fallback: '0'),
         widget.store.setting('orders.services', fallback: ''),
       ]);
-      final raw = values[3] as String;
+      final raw = values[3];
       List<Map<String, Object?>> services = [];
       if (raw.isNotEmpty) {
         try { services = (jsonDecode(raw) as List).map((e) => Map<String, Object?>.from(e as Map)).toList(); } catch (_) {}
@@ -2942,7 +2942,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
           : _num(service?['warranty_days']).round();
       if (!mounted) return;
       setState(() {
-        _rate.text = values[0] as String;
+        _rate.text = values[0];
         _acceptUsd = values[1] == '1';
         _whatsAppEnabled = values[2] == '1';
         _presetWarrantyDays = presetDays;
@@ -3012,6 +3012,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
       setState(() { _settled = true; _settledOrder = refreshed ?? widget.order; _saving = false; });
       widget.onSettled();
       if (printTicket) await _printTicket();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servicio liquidado. Garantía registrada.')));
     } catch (error) {
       if (mounted) {
@@ -3028,11 +3029,11 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     final warrantyEnd = DateTime.tryParse(_str(order['warranty_ends_at']))?.toLocal() ?? (_finalWarrantyDays > 0 ? warrantyStart.add(Duration(days: _finalWarrantyDays)) : null);
     final doc = pw.Document();
     doc.addPage(pw.Page(
-      pageFormat: PdfPageFormat(80 * PdfPageFormat.mm, 250 * PdfPageFormat.mm),
+      pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, 250 * PdfPageFormat.mm),
       margin: const pw.EdgeInsets.all(12),
       build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         ..._ticketBusinessHeader(business),
-        pw.Center(child: pw.Text('COMPROBANTE DE SERVICIO', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))),
+        pw.Center(child: pw.Text('COMPROBANTE DE SERVICIO', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))),
         pw.SizedBox(height: 7),
         pw.Divider(),
         pw.Text('Folio: ${_str(order['folio'])}'),
@@ -3045,7 +3046,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         pw.Text('Mano de obra: ${_money(order['labor'])}'),
         pw.Text('Refacciones: ${_money(order['parts_total'])}'),
         pw.Text('Descuento: ${_money(order['discount'])}'),
-        pw.Text('TOTAL: ${_money(order['total'])}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+        pw.Text('TOTAL: ${_money(order['total'])}', style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
         pw.Text('Anticipos y pagos: ${_money(order['paid'])}'),
         pw.Text('Saldo: ${_money(_num(order['total']) - _num(order['paid']))}'),
         pw.Divider(),
@@ -3054,7 +3055,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
           pw.Text('Inicio: ${_date(warrantyStart.toIso8601String())}'),
           pw.Text('Vence: ${_date(warrantyEnd!.toIso8601String())}'),
           pw.SizedBox(height: 5),
-          pw.Text('Condiciones:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+          pw.Text('Condiciones:', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
           pw.Text(_finalWarrantyTerms.isEmpty ? 'Garantía conforme a las condiciones del taller.' : _finalWarrantyTerms, style: const pw.TextStyle(fontSize: 8)),
         ] else
           pw.Text('Este servicio no cuenta con cobertura de garantía.', style: const pw.TextStyle(fontSize: 8)),
