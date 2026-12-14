@@ -183,3 +183,14 @@ La publicación automatizada no sustituye la última comprobación física entre
 - La sincronización de la salida incluye los indicadores inventory_only=true y billing_mode=INCLUDED_IN_QUOTE para distinguirla de una venta POS.
 - Los registros históricos que ya tenían precio en order_parts conservan sus importes y se muestran como registros anteriores; no se recalculan ni se alteran.
 - Publicación .0054: mismo package ID, certificado estable y canal oficial App Manager / GitHub Releases.
+
+
+## Búsqueda por código y reversión de refacciones (.0055)
+
+- El selector de refacciones permite filtrar por nombre, SKU o código de barras.
+- El botón de escáner abre el lector de cámara existente de eShokFix. Al reconocer un código, busca el artículo en inventario y lo selecciona si tiene existencias.
+- Si el código no existe o el artículo no tiene existencias, se informa al técnico sin modificar el expediente.
+- Cada refacción asignada tiene una acción para quitarla, disponible mientras el expediente no esté ENTREGADO ni CANCELADO y el usuario tenga permiso de gestión.
+- Al confirmar la eliminación, se borra la asignación, se devuelve la cantidad al inventario y se registra un movimiento IN de reversión.
+- La eliminación queda en auditoría y sync_outbox. No cambia parts_total, total, pagos ni caja, porque la refacción del expediente es solo consumo de inventario.
+- Publicación .0055: mismo package ID, certificado estable y canal oficial App Manager / GitHub Releases.
