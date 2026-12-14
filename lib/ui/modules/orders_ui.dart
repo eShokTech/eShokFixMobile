@@ -1580,6 +1580,31 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 },
               ),
             ],
+            if (_str(o['service_name']) == 'Diagnóstico' && const {'ESPERANDO_AUTORIZACION', 'LISTO'}.contains(status)) ...[
+              const SizedBox(height: 8),
+              FutureBuilder<Map<String, Object?>?>(
+                future: widget.store.latestDiagnosticReport(widget.orderId),
+                builder: (context, reportSnap) {
+                  final report = reportSnap.data;
+                  if (report == null) return const SizedBox.shrink();
+                  final repairable = _str(report['outcome']) == 'REPAIRABLE';
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(color: eShokCanvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: eShokBorder)),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(repairable ? 'Diagnóstico enviado para autorización' : 'Diagnóstico: reparación no viable',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: eShokPurple)),
+                      const SizedBox(height: 5),
+                      Text(_str(report['findings']), style: const TextStyle(fontSize: 11)),
+                      if (_str(report['recommendation']).isNotEmpty) Text(_str(report['recommendation']), style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                      if (repairable) Text('Cotización: ${_money(report['quote_total'])}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                      if (!repairable) const Text('El equipo está listo para recogerse. No se generó ningún cobro.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                    ]),
+                  );
+                },
+              ),
+            ],
             if (status == 'ESPERANDO_AUTORIZACION' && _can('orders.authorize')) ...[
               if (_str(o['authorization_status'], 'PENDING') == 'APPROVED') ...[
                 Container(
