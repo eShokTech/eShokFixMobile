@@ -1400,7 +1400,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 );
               }).toList(),
             ),
-          if (_str(o['service_name']) == 'Diagnóstico' && status == 'DIAGNOSTICO' && _can('orders.manage')) ...[
+          if (_str(o['service_name']) == 'Diagnóstico' && const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION', 'LISTO'}.contains(status) && _can('orders.manage')) ...[
             const SizedBox(height: 12),
             FutureBuilder<Map<String, Object?>?>(
               future: widget.store.latestDiagnosticReport(widget.orderId),
@@ -1418,18 +1418,20 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                           ? 'Cotización propuesta: ${_money(report['quote_total'])}'
                           : 'No reparable · Equipo listo para recoger',
                         style: const TextStyle(fontWeight: FontWeight.w800, color: eShokPurple)),
-                      Text(_str(report['report_status']) == 'SENT' ? 'WhatsApp abierto: ${_date(report['sent_at'])}' : 'Informe guardado, pendiente de envío',
+                      Text(_str(report['report_status']) == 'OPENED' ? 'WhatsApp abierto: ${_date(report['sent_at'])}' : 'Informe guardado, pendiente de envío',
                         style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                     ],
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: () => _sendDiagnosticReport(o),
-                        icon: const Icon(Icons.send),
-                        label: const Text('Enviar resultado del diagnóstico'),
+                    if (status == 'DIAGNOSTICO') ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () => _sendDiagnosticReport(o),
+                          icon: const Icon(Icons.send),
+                          label: const Text('Enviar resultado del diagnóstico'),
+                        ),
                       ),
-                    ),
+                    ],
                   ]),
                 );
               },
