@@ -327,6 +327,18 @@ void main() {
     expect(order!['status'], 'LISTO');
     expect(order['operational_stage'], '');
 
+    // .0059: service delivery is unlocked only after the remaining balance
+    // is settled and the workshop warranty is recorded.
+    await store.addOrderPayment(orderId, 350, 'EFECTIVO');
+    await store.activateOrderWarranty(
+      orderId,
+      days: 30,
+      terms: 'Garantía de prueba del taller',
+    );
+    order = await store.order(orderId);
+    expect((order!['paid'] as num).toDouble(), 500);
+    expect(await store.orderWarrantyRecordCount(orderId), 1);
+
     await store.setOrderStatus(orderId, 'ENTREGADO');
     order = await store.order(orderId);
     expect(order!['status'], 'ENTREGADO');
