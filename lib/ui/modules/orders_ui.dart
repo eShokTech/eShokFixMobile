@@ -1287,6 +1287,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             FilledButton(
               onPressed: () => Navigator.pop(ctx, {
                 'service': selected,
+                'warranty_days': _num(services.firstWhere((service) => _str(service['name']) == selected, orElse: () => <String, Object?>{})['warranty_days']).round(),
                 'total': _num(totalController.text),
                 'parts': _num(partsController.text),
                 'discount': _num(discountController.text),
@@ -1312,6 +1313,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         discount: _num(result['discount']),
         deposit: _num(result['deposit']),
         paymentMethod: 'EFECTIVO',
+        warrantyDays: _num(result['warranty_days']).round(),
       );
       if (mounted) {
         setState(_refresh);
