@@ -303,7 +303,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 18,
+      version: 19,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -337,6 +337,21 @@ class LocalStore {
         batch.execute('''CREATE TABLE evidences(
           id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL,
           file_path TEXT NOT NULL, caption TEXT DEFAULT '', kind TEXT DEFAULT 'photo', category TEXT NOT NULL DEFAULT 'GENERAL', created_at TEXT NOT NULL,
+          FOREIGN KEY(order_id) REFERENCES service_orders(id) ON DELETE CASCADE)''');
+        batch.execute('''CREATE TABLE extra_findings(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          order_id INTEGER NOT NULL,
+          description TEXT NOT NULL,
+          recommendation TEXT DEFAULT '',
+          labor REAL NOT NULL DEFAULT 0,
+          parts REAL NOT NULL DEFAULT 0,
+          discount REAL NOT NULL DEFAULT 0,
+          quote_total REAL NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'PENDING',
+          authorized_by TEXT DEFAULT '',
+          authorization_method TEXT DEFAULT '',
+          authorized_at TEXT,
+          created_at TEXT NOT NULL,
           FOREIGN KEY(order_id) REFERENCES service_orders(id) ON DELETE CASCADE)''');
         batch.execute('''CREATE TABLE diagnostic_reports(
           id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL,
@@ -504,6 +519,23 @@ class LocalStore {
         if (oldVersion < 16) {
           await db.execute("ALTER TABLE service_orders ADD COLUMN service_name TEXT NOT NULL DEFAULT 'Diagnóstico'");
         }
+        if (oldVersion < 19) {
+          await db.execute('''CREATE TABLE extra_findings(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            description TEXT NOT NULL,
+            recommendation TEXT DEFAULT '',
+            labor REAL NOT NULL DEFAULT 0,
+            parts REAL NOT NULL DEFAULT 0,
+            discount REAL NOT NULL DEFAULT 0,
+            quote_total REAL NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'PENDING',
+            authorized_by TEXT DEFAULT '',
+            authorization_method TEXT DEFAULT '',
+            authorized_at TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(order_id) REFERENCES service_orders(id) ON DELETE CASCADE)''');
+        }
         if (oldVersion < 18) {
           await db.execute("ALTER TABLE evidences ADD COLUMN category TEXT NOT NULL DEFAULT 'GENERAL'");
           await db.execute('''CREATE TABLE diagnostic_reports(
@@ -621,7 +653,7 @@ class LocalStore {
       if (check != 'ok') throw StateError('La copia no pasó la verificación de integridad de SQLite.');
       final versionRows = await verification.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
-      if (version < 1 || version > 18) {
+      if (version < 1 || version > 19) {
         throw StateError('La versión de la copia ($version) no es compatible con esta app.');
       }
       final requiredTables = await verification.rawQuery('''
