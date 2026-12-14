@@ -1014,6 +1014,12 @@ class LecturaSyncService {
         'order_events', where: 'order_id=?', whereArgs: [localId],
         orderBy: 'id ASC',
       );
+      final diagnosticReports = await db.query(
+        'diagnostic_reports',
+        where: 'order_id=?',
+        whereArgs: [localId],
+        orderBy: 'id ASC',
+      );
       final payments = await db.query(
         'payments', where: 'order_id=?', whereArgs: [localId],
         orderBy: 'id ASC',
@@ -1057,6 +1063,11 @@ class LecturaSyncService {
           value.remove('order_id');
           return value;
         }).toList(),
+        'diagnostic_reports': diagnosticReports.map((row) {
+          final value = Map<String, Object?>.from(row)..remove('id');
+          value.remove('order_id');
+          return value;
+        }).toList(),
         'payments': payments.map((row) {
           final value = Map<String, Object?>.from(row)..remove('id');
           value.remove('order_id');
@@ -1083,6 +1094,7 @@ class LecturaSyncService {
           return <String, Object?>{
             'caption': row['caption'] ?? '',
             'kind': row['kind'] ?? 'photo',
+            'category': row['category'] ?? 'GENERAL',
             'created_at': row['created_at'],
             'file_name': filePath.split(RegExp(r'[/\\]')).last,
             'has_file': filePath.isNotEmpty && File(filePath).existsSync(),
@@ -1311,6 +1323,7 @@ class LecturaSyncService {
       'order_remote_id': await _remoteIdFor(db, 'service_order', row['order_id']),
       'caption': row['caption'] ?? '',
       'kind': row['kind'] ?? 'photo',
+      'category': row['category'] ?? 'GENERAL',
       'created_at': row['created_at'],
       'file_name': hasFile ? p.basename(filePath) : '',
       'has_file': hasFile,
