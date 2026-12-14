@@ -1600,28 +1600,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     }
   }
 
-  Future<void> _printTicket(Map<String, Object?> o) async {
-    final business = await _ticketBusinessInfo(widget.store);
-    final doc = pw.Document();
-    doc.addPage(pw.Page(pageFormat: PdfPageFormat.roll80, margin: const pw.EdgeInsets.all(12), build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-      ..._ticketBusinessHeader(business),
-      pw.Center(child: pw.Text('Comprobante de servicio', style: const pw.TextStyle(fontSize: 9))), pw.SizedBox(height: 10), pw.Divider(),
-      pw.Text('Folio: ${o['folio']}'), pw.Text('Cliente: ${o['client_name']}'), pw.Text('Equipo: ${_str(o['brand'])} ${_str(o['model'])}'),
-      pw.Text('IMEI/Serie: ${_str(o['imei']).isEmpty ? _str(o['serial'], 'No registrado') : _str(o['imei'])}'),
-      pw.Text('Falla reportada: ${o['failure_description']}'), pw.Text('Diagnóstico: ${_str(o['diagnosis'], 'Pendiente')}'),
-      pw.Divider(), pw.Text('Servicio: ${_money(o['labor'])}'), pw.Text('Refacciones: ${_money(o['parts_total'])}'),
-      pw.Text('Descuento: ${_money(o['discount'])}'), pw.Text('TOTAL: ${_money(o['total'])}', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-      pw.Text('Pagado: ${_money(o['paid'])}'), pw.Text('Saldo: ${_money(_num(o['total']) - _num(o['paid']))}'),
-      pw.Divider(), pw.Text('Garantía: ${o['warranty_days']} días a partir de la entrega.'),
-      pw.SizedBox(height: 10), pw.Center(child: pw.Text('Gracias por confiar en nosotros', style: const pw.TextStyle(fontSize: 8))),
-    ])));
-    await ExternalActivitySessionGuard.run(
-      () => Printing.layoutPdf(
-        onLayout: (_) async => doc.save(),
-        name: 'eShokFix-${o['folio']}.pdf',
-      ),
-    );
-  }
   Widget _sectionLaunchButton(String title, IconData icon, Widget content) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: GlassCard(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
