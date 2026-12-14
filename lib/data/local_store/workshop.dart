@@ -708,10 +708,28 @@ extension LocalStoreWorkshopOperations on LocalStore {
         await tx.insert('whatsapp_events', {'order_id': id, 'event_type': 'READY', 'message': 'Tu equipo está listo para recoger. Folio ${current['folio']}.', 'created_at': now});
       }
       if (canonicalNext == 'ENTREGADO') {
-        final days = (current['warranty_days'] as int?) ?? 30;
-        final end = DateTime.parse(now).add(Duration(days: days)).toIso8601String();
-        await tx.insert('warranties', {'order_id': id, 'starts_at': now, 'ends_at': end, 'days': days, 'terms': 'Garantía conforme a las condiciones registradas en el expediente.', 'status': 'VIGENTE'}, conflictAlgorithm: ConflictAlgorithm.ignore);
-        await tx.insert('whatsapp_events', {'order_id': id, 'event_type': 'DELIVERED', 'message': 'Gracias por tu compra. Adjuntamos el comprobante y condiciones de garantía del folio ${current['folio']}.', 'created_at': now});
+        final reports = await tx.query(
+          'diagnostic_reports',
+          columns: ['outcome'],
+          where: 'order_id=?',
+          whereArgs: [id],
+          orderBy: 'id DESC',
+          limit: 1,
+        );
+        final noRepair = reports.isNotEmpty && reports.first['outcome'] == 'UNREPAIRABLE';
+        if (!noRepair) {
+          final days = (current['warranty_days'] as int?) ?? 30;
+          final end = DateTime.parse(now).add(Duration(days: days)).toIso8601String();
+          await tx.insert('warranties', {'order_id': id, 'starts_at': now, 'ends_at': end, 'days': days, 'terms': 'Garantía conforme a las condiciones registradas en el expediente.', 'status': 'VIGENTE'}, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+        await tx.insert('whatsapp_events', {
+          'order_id': id,
+          'event_type': noRepair ? 'PICKED_UP_NO_REPAIR' : 'DELIVERED',
+          'message': noRepair
+              ? 'El equipo del folio ${current['folio']} fue recogido después del diagnóstico. No se realizó reparación.'
+              : 'Gracias por tu compra. Adjuntamos el comprobante y condiciones de garantía del folio ${current['folio']}.',
+          'created_at': now,
+        });
       }
       await tx.insert('audit_log', {'entity': 'service_order', 'entity_id': id, 'action': 'STATUS_CHANGE', 'detail': '$old → $canonicalNext', 'created_at': now});
       await tx.insert('sync_outbox', {
