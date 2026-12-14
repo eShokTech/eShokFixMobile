@@ -319,6 +319,9 @@ void main() {
     expect(order!['status'], 'EN_REPARACION');
     expect(order['operational_stage'], 'PRUEBAS');
 
+    final deliveryPhoto = File(p.join(Directory.systemTemp.path, 'delivery-${orderId}.jpg'));
+    await deliveryPhoto.writeAsBytes([1, 2, 3, 4]);
+    await store.addEvidence(orderId, deliveryPhoto.path, 'Equipo terminado', category: 'ENTREGA');
     await store.setOrderStatus(orderId, 'LISTO');
     order = await store.order(orderId);
     expect(order!['status'], 'LISTO');
@@ -986,6 +989,9 @@ void main() {
     );
     await store.rejectExtraFinding(findingId, reason: 'Cliente no acepta el costo');
     expect((await store.extraFindings(orderId)).single['status'], 'REJECTED');
+    final deliveryPhoto = File(p.join(Directory.systemTemp.path, 'delivery-extra-${orderId}.jpg'));
+    await deliveryPhoto.writeAsBytes([1, 2, 3, 4]);
+    await store.addEvidence(orderId, deliveryPhoto.path, 'Equipo terminado', category: 'ENTREGA');
     await store.setOrderStatus(orderId, 'LISTO');
     expect((await store.order(orderId))!['status'], 'LISTO');
   });
