@@ -571,6 +571,199 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final result = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('Diagnóstico técnico'), content: SizedBox(width: 480, child: Column(mainAxisSize: MainAxisSize.min, children: [TextField(controller: d, maxLines: 4, decoration: const InputDecoration(labelText: 'Diagnóstico')), const SizedBox(height: 8), TextField(controller: n, maxLines: 3, decoration: const InputDecoration(labelText: 'Notas internas'))])), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar'))]));
     if (result == true) { await widget.store.updateDiagnosis(widget.orderId, d.text, n.text); if (mounted) setState(_refresh); }
   }
+  Future<void> _sendDiagnosticReport(Map<String, Object?> order) async {
+    final raw = await widget.store.setting('orders.services', fallback: '');
+    if (!mounted) return;
+    List<Map<String, Object?>> services = [];
+    try {
+      if (raw.isNotEmpty) {
+        services = (jsonDecode(raw) as List)
+            .map((entry) => Map<String, Object?>.from(entry as Map))
+            .where((service) => service['name'] != 'Diagnóstico')
+            .toList();
+      }
+    } catch (_) {}
+    if (services.isEmpty) {
+      services = [
+        {'name': 'Cambio de pantalla', 'charge': 'DEPOSIT', 'fixed': 0.0},
+        {'name': 'Cambio de batería', 'charge': 'DEPOSIT', 'fixed': 0.0},
+        {'name': 'Centro de carga', 'charge': 'DEPOSIT', 'fixed': 0.0},
+        {'name': 'Otro servicio', 'charge': 'DEPOSIT', 'fixed': 0.0},
+      ];
+    }
+    final findings = TextEditingController(text: _str(order['diagnosis']));
+    final recommendation = TextEditingController();
+    final labor = TextEditingController(text: '0');
+    final parts = TextEditingController(text: '0');
+    final discount = TextEditingController(text: '0');
+    var repairable = true;
+    var selectedService = _str(services.first['name']);
+    final result = await showDialog<Map<String, Object?>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Resultado del diagnóstico'),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text('Registra lo encontrado y prepara el mensaje para el cliente.', style: TextStyle(fontSize: 12, color: Color(0xFF81778D))),
+                const SizedBox(height: 12),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: true, label: Text('Tiene reparación'), icon: Icon(Icons.build_outlined)),
+                    ButtonSegment(value: false, label: Text('No reparable'), icon: Icon(Icons.block_outlined)),
+                  ],
+                  selected: {repairable},
+                  onSelectionChanged: (value) => setD(() => repairable = value.first),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: findings,
+                  maxLines: 4,
+                  decoration: const InputDecoration(labelText: 'Falla(s) encontrada(s)', hintText: 'Describe cada desperfecto detectado'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: recommendation,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: repairable ? 'Reparación recomendada' : 'Motivo por el que no es reparable',
+                    hintText: repairable ? 'Qué trabajo se propone realizar' : 'Explica por qué no conviene o no es posible repararlo',
+                  ),
+                ),
+                if (repairable) ...[
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedService,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Servicio propuesto'),
+                    items: services.map((service) => DropdownMenuItem(
+                      value: _str(service['name']),
+                      child: Text(_str(service['name'])),
+                    )).toList(),
+                    onChanged: (value) {
+                      final next = services.firstWhere((service) => service['name'] == value);
+                      setD(() {
+                        selectedService = value ?? selectedService;
+                        labor.text = _str(next['charge']) == 'FIXED'
+                            ? _num(next['fixed']).toStringAsFixed(2)
+                            : '0';
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: labor,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Mano de obra / servicio'),
+                    onChanged: (_) => setD(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: parts,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Refacciones'),
+                    onChanged: (_) => setD(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: discount,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Descuento'),
+                    onChanged: (_) => setD(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      'Cotización: ${_money(_num(labor.text) + _num(parts.text) - _num(discount.text))}',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: eShokPurple),
+                    ),
+                  ),
+                ] else
+                  const Padding(
+                    padding: EdgeInsets.only(top: 10),
+                    child: Text('El expediente pasará a LISTO para que el cliente pueda recoger el equipo. No se generará una reparación ni un cobro.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+                  ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(ctx, {
+                'repairable': repairable,
+                'findings': findings.text,
+                'recommendation': recommendation.text,
+                'service': selectedService,
+                'labor': _num(labor.text),
+                'parts': _num(parts.text),
+                'discount': _num(discount.text),
+              }),
+              icon: const Icon(Icons.send),
+              label: Text(repairable ? 'Enviar diagnóstico y cotización' : 'Notificar y solicitar recogida'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null || !mounted) {
+      findings.dispose(); recommendation.dispose(); labor.dispose(); parts.dispose(); discount.dispose();
+      return;
+    }
+    try {
+      final isRepairable = result['repairable'] == true;
+      await widget.store.saveDiagnosticReport(
+        widget.orderId,
+        repairable: isRepairable,
+        findings: _str(result['findings']),
+        recommendation: _str(result['recommendation']),
+        proposedService: _str(result['service']),
+        labor: _num(result['labor']),
+        parts: _num(result['parts']),
+        discount: _num(result['discount']),
+      );
+      final refreshed = await widget.store.order(widget.orderId);
+      final phone = _str(refreshed?['whatsapp']).isNotEmpty
+          ? _str(refreshed?['whatsapp'])
+          : _str(refreshed?['client_phone']);
+      final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+      final international = digits.length == 10 ? '52$digits' : digits;
+      final folio = _str(refreshed?['folio'], _str(order['folio']));
+      final device = '${_str(refreshed?['brand'], _str(order['brand']))} ${_str(refreshed?['model'], _str(order['model']))}'.trim();
+      final message = isRepairable
+          ? 'Hola ${_str(refreshed?['client_name'], _str(order['client_name']))}. Te compartimos el resultado del diagnóstico de tu equipo $device, folio $folio.\n\nFalla(s) encontrada(s):\n${_str(result['findings'])}\n\nReparación propuesta: ${_str(result['service'])}\n${_str(result['recommendation'])}\n\nCotización: ${_money(_num(result['labor']) + _num(result['parts']) - _num(result['discount']))}\n\n¿Nos autorizas realizar esta reparación? Responde a este mensaje para registrar tu autorización.'
+          : 'Hola ${_str(refreshed?['client_name'], _str(order['client_name']))}. Terminamos el diagnóstico de tu equipo $device, folio $folio.\n\nFalla(s) encontrada(s):\n${_str(result['findings'])}\n\nResultado: No es posible realizar una reparación viable.\nMotivo: ${_str(result['recommendation'])}\n\nTu equipo está disponible para recogerlo en el taller.';
+      final uri = Uri.https('wa.me', '/${international.isEmpty ? '' : international}', {'text': message});
+      final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(
+        () => launchUrl(uri, mode: LaunchMode.externalApplication),
+      );
+      if (launched) {
+        final report = await widget.store.latestDiagnosticReport(widget.orderId);
+        if (report != null) {
+          await widget.store.markDiagnosticReportSent(report['id'] as int);
+        }
+      }
+      if (mounted) {
+        setState(_refresh);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(launched
+              ? 'Se abrió WhatsApp con el informe listo para enviar.'
+              : 'El informe quedó guardado, pero no se pudo abrir WhatsApp.'),
+        ));
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(_refresh);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo preparar el informe: $error')));
+      }
+    } finally {
+      findings.dispose(); recommendation.dispose(); labor.dispose(); parts.dispose(); discount.dispose();
+    }
+  }
+
   Future<void> _addPart() async {
     final saved = await showDialog<bool>(
       context: context,
