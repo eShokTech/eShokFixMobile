@@ -1005,10 +1005,14 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }
     }
     if (canonicalNext == 'ENTREGADO') {
-      final balance = FinancialRules.money(((current['total'] as num?)?.toDouble() ?? 0) - ((current['paid'] as num?)?.toDouble() ?? 0));
-      if (balance > 0.01) throw StateError('Primero liquida el servicio antes de registrar la entrega física.');
-      final settled = await orderWarrantyRecordCount(id);
-      if (settled == 0) throw StateError('Primero finaliza la liquidación y registra la garantía del servicio.');
+      final total = (current['total'] as num?)?.toDouble() ?? 0;
+      final balance = FinancialRules.money(total - ((current['paid'] as num?)?.toDouble() ?? 0));
+      // A non-repairable diagnostic has no service charge and no warranty to activate.
+      if (total > 0.01) {
+        if (balance > 0.01) throw StateError('Primero liquida el servicio antes de registrar la entrega física.');
+        final settled = await orderWarrantyRecordCount(id);
+        if (settled == 0) throw StateError('Primero finaliza la liquidación y registra la garantía del servicio.');
+      }
     }
     if (canonicalNext == 'LISTO') {
       final deliveryEvidence = await db.query(
@@ -1449,11 +1453,14 @@ extension LocalStoreWorkshopOperations on LocalStore {
         where: 'id=?', whereArgs: [orderId], limit: 1,
       );
       if (rows.isEmpty) throw StateError('Orden no encontrada.');
-      if (rows.first['status'] != 'LISTO') throw StateError('La liquidación solo está disponible cuando el trabajo está marcado como Listo.');
+      if (const {'CANCELADO', 'ENTREGADO'}.contains(rows.first['status'])) {
+        throw StateError('No se pueden registrar pagos en una orden cerrada.');
+      }
       final paid = (rows.first['paid'] as num).toDouble();
       final total = (rows.first['total'] as num).toDouble();
-      final remaining = FinancialRules.money(total - paid);
-      if ((FinancialRules.money(amount) - remaining).abs() > 0.01) throw StateError('Debes liquidar exactamente el saldo pendiente: $remaining.');
+      if (FinancialRules.money(amount) > total - paid + 0.01) {
+        throw StateError('El pago supera el saldo pendiente.');
+      }
       final storedMethod = tender.length > 1 ? 'MIXTO' : tender.first['method'] as String;
       for (final part in tender) {
         final partMethod = part['method'] as String;
