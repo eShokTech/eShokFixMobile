@@ -2124,7 +2124,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             ],
             if (_can('orders.manage')) ...[
               const SizedBox(height: 6),
-              Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+              Center(child: TextButton.icon(
                 onPressed: () => _diagnosis(_str(o['diagnosis']), _str(o['notes'])),
                 icon: const Icon(Icons.edit_note, size: 17),
                 label: const Text('Editar notas y diagnóstico'),
