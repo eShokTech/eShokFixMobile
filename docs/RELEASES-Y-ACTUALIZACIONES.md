@@ -194,3 +194,11 @@ La publicación automatizada no sustituye la última comprobación física entre
 - Al confirmar la eliminación, se borra la asignación, se devuelve la cantidad al inventario y se registra un movimiento IN de reversión.
 - La eliminación queda en auditoría y sync_outbox. No cambia parts_total, total, pagos ni caja, porque la refacción del expediente es solo consumo de inventario.
 - Publicación .0055: mismo package ID, certificado estable y canal oficial App Manager / GitHub Releases.
+
+
+## Reversión segura de registros históricos de refacciones (.0056)
+
+- Al quitar una refacción antigua que tenía un importe facturable, el sistema resta ese importe de parts_total y recalcula el total de la orden.
+- La operación se rechaza si el nuevo total quedaría por debajo de los pagos ya registrados, evitando inconsistencias de saldo o caja.
+- Las refacciones nuevas de consumo interno tienen importe cero y su retiro únicamente devuelve existencias.
+- Publicación .0056: mismo package ID, certificado estable y canal oficial App Manager / GitHub Releases.
