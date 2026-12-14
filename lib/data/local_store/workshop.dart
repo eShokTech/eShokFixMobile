@@ -1074,7 +1074,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final now = _now();
     await db.transaction((tx) async {
       final rows = await tx.query('service_orders',
-        columns: ['folio', 'status', 'paid', 'refunded_total'],
+        columns: ['folio', 'status', 'paid', 'refunded_total', 'service_name'],
         where: 'id=?', whereArgs: [orderId], limit: 1);
       if (rows.isEmpty) throw StateError('Orden no encontrada.');
       final row = rows.first;
@@ -1100,10 +1100,29 @@ extension LocalStoreWorkshopOperations on LocalStore {
           'related_order_id': orderId, 'created_at': now,
         });
       }
+      final evidenceRows = await tx.query(
+        'evidences',
+        columns: ['category'],
+        where: 'order_id=?',
+        whereArgs: [orderId],
+      );
+      final categories = evidenceRows.map((row) => row['category']?.toString() ?? '').toSet();
+      final required = <String>{
+        'DAÑO_PREVIO',
+        if (row['service_name']?.toString() == 'Diagnóstico') 'DIAGNOSTICO',
+      };
+      final extraCount = Sqflite.firstIntValue(await tx.rawQuery(
+        'SELECT COUNT(*) FROM extra_findings WHERE order_id=?',
+        [orderId],
+      )) ?? 0;
+      if (extraCount > 0) required.add('HALLAZGO_ADICIONAL');
+      final missing = required.difference(categories).toList()..sort();
       await tx.update('service_orders', {
         'status': 'CANCELADO',
         'paid': FinancialRules.money((paid - refund).clamp(0.0, double.infinity).toDouble()),
         'refunded_total': previousRefunds + refund,
+        'evidence_missing_categories': jsonEncode(missing),
+        'evidence_locked_at': now,
       }, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
         'order_id': orderId, 'from_status': OrderWorkflow.legacyStatus(status), 'to_status': 'CANCELADO',
