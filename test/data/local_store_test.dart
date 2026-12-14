@@ -375,6 +375,66 @@ void main() {
     expect((order['paid'] as num).toDouble(), 150);
   });
 
+  test('preset service enters preauthorized repair without a working button', () async {
+    final clientId = await store.saveClient(name: 'Cliente servicio preautorizado');
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      serviceName: 'Cambio de pantalla',
+      initialStatus: 'REGISTRADO',
+      brand: 'Samsung',
+      model: 'A26',
+      failure: 'Pantalla rota',
+      condition: 'Daño en pantalla',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico',
+      labor: 650,
+      deposit: 150,
+    );
+    final order = await store.order(orderId);
+    expect(order!['status'], 'EN_REPARACION');
+    expect(order['authorization_status'], 'APPROVED');
+    expect(order['authorization_method'], 'SERVICIO_PREAUTORIZADO');
+    expect((order['total'] as num).toDouble(), 650);
+    expect((order['paid'] as num).toDouble(), 150);
+  });
+
+  test('extra finding does not affect total until customer authorizes it', () async {
+    final clientId = await store.saveClient(name: 'Cliente falla extra');
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      serviceName: 'Cambio de pantalla',
+      brand: 'Xiaomi',
+      model: 'Poco',
+      failure: 'Pantalla rota',
+      condition: 'Daño frontal',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico',
+      labor: 500,
+    );
+    final before = await store.order(orderId);
+    final findingId = await store.createExtraFinding(
+      orderId,
+      description: 'Flex de volumen dañado',
+      recommendation: 'Reemplazar flex lateral',
+      labor: 180,
+      parts: 120,
+    );
+    final pending = await store.order(orderId);
+    expect((pending!['total'] as num).toDouble(), (before!['total'] as num).toDouble());
+    final findings = await store.extraFindings(orderId);
+    expect(findings.single['status'], 'PENDING');
+    await store.authorizeExtraFinding(
+      findingId,
+      authorizedBy: 'Cliente',
+      method: 'WHATSAPP',
+    );
+    final approved = await store.order(orderId);
+    expect((approved!['total'] as num).toDouble(), 800);
+    expect((approved['labor'] as num).toDouble(), 680);
+    expect((approved['parts_total'] as num).toDouble(), 120);
+    expect((await store.extraFindings(orderId)).single['status'], 'APPROVED');
+  });
+
   test('repairable diagnostic report stores findings and proposed quote, then waits for authorization', () async {
     final clientId = await store.saveClient(name: 'Cliente diagnóstico reparable');
     final orderId = await store.createOrder(
