@@ -495,6 +495,119 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     ]),
   );
 
+  DateTime? _warrantyStart(Map<String, Object?> order) {
+    final deliveredAt = _str(order['delivered_at']).trim();
+    if (deliveredAt.isEmpty) return null;
+    return DateTime.tryParse(deliveredAt)?.toLocal();
+  }
+
+  Future<void> _showWarrantyRecord(Map<String, Object?> order) async {
+    final days = _num(order['warranty_days']).round();
+    final start = _warrantyStart(order);
+    final expires = start?.add(Duration(days: days));
+    final now = DateTime.now();
+    final expired = expires != null && now.isAfter(expires);
+    final status = days <= 0
+        ? 'Sin garantía registrada'
+        : start == null
+            ? 'Pendiente de entrega'
+            : expired
+                ? 'Garantía vencida'
+                : 'Garantía vigente';
+    final color = days <= 0
+        ? const Color(0xFF81778D)
+        : start == null
+            ? const Color(0xFFB17A2B)
+            : expired
+                ? const Color(0xFFB65E69)
+                : const Color(0xFF299B68);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Registro de garantía', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: eShokInk)),
+              const SizedBox(height: 4),
+              Text('Consulta del respaldo asociado a este expediente. Este registro no se edita desde aquí.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: color.withValues(alpha: .35)),
+                ),
+                child: Row(children: [
+                  Icon(Icons.verified_user_outlined, color: color, size: 25),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(status, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 15))),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              _warrantyDetailRow('Folio', _str(order['folio'])),
+              _warrantyDetailRow('Equipo', '${_str(order['brand'])} ${_str(order['model'])}'.trim()),
+              _warrantyDetailRow('Servicio', _str(order['service_name'], 'Diagnóstico')),
+              _warrantyDetailRow('Cliente', _str(order['client_name'])),
+              _warrantyDetailRow('Duración asignada', days > 0 ? '$days días' : 'No asignada'),
+              _warrantyDetailRow('Inicio de garantía', start == null ? (days > 0 ? 'Al entregar el equipo' : 'Sin registro') : _date(start.toIso8601String())),
+              _warrantyDetailRow('Vencimiento', expires == null ? 'Pendiente' : _date(expires.toIso8601String())),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.pop(sheetContext),
+                  icon: const Icon(Icons.check),
+                  label: const Text('Cerrar consulta'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _warrantyBadge(Map<String, Object?> order) {
+    final days = _num(order['warranty_days']).round();
+    final start = _warrantyStart(order);
+    final expires = start?.add(Duration(days: days));
+    final expired = expires != null && DateTime.now().isAfter(expires);
+    final pending = start == null;
+    final color = pending
+        ? const Color(0xFFB17A2B)
+        : expired
+            ? const Color(0xFFB65E69)
+            : const Color(0xFF299B68);
+    final label = pending ? 'Garantía por iniciar' : expired ? 'Garantía vencida' : 'Garantía vigente';
+    return OutlinedButton.icon(
+      onPressed: () => _showWarrantyRecord(order),
+      icon: Icon(Icons.verified_user_outlined, size: 15, color: color),
+      label: Text(label, style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w900)),
+      style: OutlinedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        side: BorderSide(color: color.withValues(alpha: .5)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  Widget _warrantyDetailRow(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF81778D), fontWeight: FontWeight.w700))),
+      const SizedBox(width: 12),
+      Flexible(child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w800))),
+    ]),
+  );
+
   Widget _orderMoneyMini(String label, double amount, {bool emphasize = false}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -1581,22 +1694,50 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             Text('${_str(o['brand'])} ${_str(o['model'])}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: eShokInk)),
             const SizedBox(height: 3),
             Text(_str(o['client_name']), style: const TextStyle(color: Color(0xFF70677E), fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
+            const SizedBox(height: 9),
+            Row(children: [
+              const Icon(Icons.assignment_turned_in_outlined, size: 15, color: Color(0xFF7952B5)),
+              const SizedBox(width: 6),
+              Expanded(child: Text('Registrado el ${_date(o['received_at'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF665C75), fontWeight: FontWeight.w800))),
+            ]),
+            const SizedBox(height: 11),
             Wrap(spacing: 7, runSpacing: 7, children: [
               _orderInfoPill(Icons.home_repair_service_outlined, _str(o['service_name'], 'Diagnóstico')),
               if (_str(o['technician']).trim().isNotEmpty)
-                _orderInfoPill(Icons.engineering_outlined, _str(o['technician'])),
+                _orderInfoPill(Icons.engineering_outlined, 'Técnico: ${_str(o['technician'])}'),
               if (_str(o['client_phone']).trim().isNotEmpty)
                 _orderInfoPill(Icons.phone_outlined, _str(o['client_phone'])),
               if (_str(o['estimated_delivery_at']).trim().isNotEmpty)
                 _orderInfoPill(Icons.event_available_outlined, 'Entrega estimada: ${_date(o['estimated_delivery_at'])}'),
             ]),
-            const SizedBox(height: 10),
-            Row(children: [
-              const Icon(Icons.assignment_turned_in_outlined, size: 14, color: Color(0xFF877D93)),
-              const SizedBox(width: 5),
-              Expanded(child: Text('Registrado: ${_date(o['received_at'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF877D93), fontWeight: FontWeight.w700))),
-            ]),
+            if (_str(o['failure_description']).trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8F5FC),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: const Color(0xFFE9E1F2)),
+                ),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(Icons.report_problem_outlined, size: 15, color: Color(0xFF7952B5)),
+                  const SizedBox(width: 7),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Falla reportada', style: TextStyle(fontSize: 9, color: Color(0xFF877D93), fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 2),
+                    Text(_str(o['failure_description']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: eShokInk, fontWeight: FontWeight.w700)),
+                  ])),
+                ]),
+              ),
+            ],
+            if (const {'LISTO', 'ENTREGADO'}.contains(status) && _num(o['warranty_days']) > 0) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: _warrantyBadge(o),
+              ),
+            ],
             if (_num(o['total']) > 0) ...[
               const SizedBox(height: 11),
               Container(
@@ -1632,7 +1773,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                           ? const Color(0xFF299B68)
                           : completed
                               ? const Color(0xFF7650B5)
-                              : const Color(0xFF8054C7);
+                              : working
+                                  ? const Color(0xFFB56BFF)
+                                  : const Color(0xFF9A91A8);
                   return Container(
                     width: 48,
                     height: 48,
@@ -1640,14 +1783,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                       color: accent.withValues(alpha: working ? .10 : .13),
                       borderRadius: BorderRadius.circular(15),
                       border: Border.all(
-                        color: accent.withValues(alpha: working ? .55 + pulse * .45 : .9),
+                        color: accent.withValues(alpha: working ? .68 + pulse * .32 : .95),
                         width: working ? 1.5 + pulse * .8 : 1.5,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: accent.withValues(alpha: working ? .18 + pulse * .28 : .12),
-                          blurRadius: working ? 7 + pulse * 10 : 5,
-                          spreadRadius: working ? pulse * 1.8 : 0,
+                          color: accent.withValues(alpha: working ? .30 + pulse * .42 : .16),
+                          blurRadius: working ? 10 + pulse * 13 : 5,
+                          spreadRadius: working ? .8 + pulse * 2.4 : 0,
                         ),
                       ],
                     ),
