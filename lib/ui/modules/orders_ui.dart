@@ -2882,3 +2882,358 @@ class _EvidenceExportPageState extends State<EvidenceExportPage> {
     ),
   );
 }
+
+
+class OrderSettlementPage extends StatefulWidget {
+  const OrderSettlementPage({super.key, required this.store, required this.order, required this.onSettled});
+  final LocalStore store;
+  final Map<String, Object?> order;
+  final VoidCallback onSettled;
+  @override
+  State<OrderSettlementPage> createState() => _OrderSettlementPageState();
+}
+
+class _OrderSettlementPageState extends State<OrderSettlementPage> {
+  final _received = TextEditingController();
+  final _rate = TextEditingController();
+  final _reference = TextEditingController();
+  final _warrantyDays = TextEditingController();
+  final _warrantyTerms = TextEditingController();
+  String _method = 'EFECTIVO';
+  String _currency = 'MXN';
+  bool _acceptUsd = false;
+  bool _whatsAppEnabled = false;
+  bool _noWarranty = false;
+  bool _saving = false;
+  bool _settled = false;
+  bool _printBusy = false;
+  bool _shareBusy = false;
+  int _presetWarrantyDays = 0;
+  String _presetWarrantyTerms = '';
+  Map<String, Object?>? _settledOrder;
+
+  double get _total => _num(widget.order['total']);
+  double get _paid => _num(widget.order['paid']);
+  double get _remaining => FinancialRules.money((_total - _paid).clamp(0.0, double.infinity).toDouble());
+  double _number(String value) => double.tryParse(value.trim().replaceAll(',', '.')) ?? 0;
+  double get _exchangeRate => _number(_rate.text);
+  double get _receivedInMxn => _currency == 'USD' ? _number(_received.text) * _exchangeRate : _number(_received.text);
+  bool get _isPresetWarranty => _presetWarrantyDays > 0;
+  int get _finalWarrantyDays => _isPresetWarranty ? _presetWarrantyDays : (_noWarranty ? 0 : int.tryParse(_warrantyDays.text.trim()) ?? 0);
+  String get _finalWarrantyTerms => _isPresetWarranty ? _presetWarrantyTerms : _warrantyTerms.text.trim();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  @override
+  void dispose() {
+    _received.dispose();
+    _rate.dispose();
+    _reference.dispose();
+    _warrantyDays.dispose();
+    _warrantyTerms.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final values = await Future.wait([
+        widget.store.setting('pos.usd_exchange_rate', fallback: ''),
+        widget.store.setting('pos.accept_usd_cash', fallback: '0'),
+        widget.store.setting('whatsapp.order_ticket_enabled', fallback: '0'),
+        widget.store.setting('orders.services', fallback: ''),
+      ]);
+      final raw = values[3] as String;
+      List<Map<String, Object?>> services = [];
+      if (raw.isNotEmpty) {
+        try { services = (jsonDecode(raw) as List).map((e) => Map<String, Object?>.from(e as Map)).toList(); } catch (_) {}
+      }
+      Map<String, Object?>? service;
+      for (final item in services) {
+        if (_str(item['name']) == _str(widget.order['service_name'])) { service = item; break; }
+      }
+      final presetDays = _num(widget.order['warranty_days']).round() > 0
+          ? _num(widget.order['warranty_days']).round()
+          : _num(service?['warranty_days']).round();
+      if (!mounted) return;
+      setState(() {
+        _rate.text = values[0] as String;
+        _acceptUsd = values[1] == '1';
+        _whatsAppEnabled = values[2] == '1';
+        _presetWarrantyDays = presetDays;
+        _presetWarrantyTerms = _str(service?['warranty_terms']);
+        _noWarranty = presetDays == 0;
+      });
+    } catch (_) {
+      if (mounted) setState(() { _noWarranty = true; });
+    }
+  }
+
+  Future<void> _complete({required bool printTicket}) async {
+    if (_saving || _settled) return;
+    if (_remaining > 0.01) {
+      if (_method == 'EFECTIVO') {
+        if (_currency == 'USD' && (_exchangeRate <= 0 || ! _exchangeRate.isFinite)) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indica un tipo de cambio válido.')));
+          return;
+        }
+        if (_number(_received.text) <= 0 || _receivedInMxn + 0.01 < _remaining) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El efectivo recibido no cubre el saldo pendiente.')));
+          return;
+        }
+      }
+      if (_method == 'TRANSFERENCIA' && _reference.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Captura la referencia de la transferencia.')));
+        return;
+      }
+    }
+    if (!_isPresetWarranty && !_noWarranty && (_finalWarrantyDays <= 0 || _finalWarrantyDays > 3650)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indica una garantía válida en días o selecciona Servicio sin garantía.')));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      String reference = _reference.text.trim();
+      String note = '';
+      if (_method == 'EFECTIVO') {
+        if (_currency == 'USD') {
+          reference = 'USD ${_number(_received.text).toStringAsFixed(2)} · TC ${_exchangeRate.toStringAsFixed(2)}';
+          note = 'Recibido USD ${_number(_received.text).toStringAsFixed(2)} · Tipo de cambio ${_exchangeRate.toStringAsFixed(2)} · Equivalente ${_money(_receivedInMxn)} · Cambio ${_money(_receivedInMxn - _remaining)}';
+        } else {
+          note = 'Efectivo recibido ${_money(_number(_received.text))} · Cambio ${_money(_number(_received.text) - _remaining)}';
+        }
+      } else if (_method == 'TRANSFERENCIA') {
+        note = 'Referencia de transferencia: $reference';
+      } else if (_method == 'TARJETA') {
+        note = reference.isEmpty ? 'Pago con tarjeta' : 'Referencia de tarjeta: $reference';
+      }
+      if (_remaining > 0.01) {
+        await widget.store.addOrderPayment(
+          widget.order['id'] as int,
+          _remaining,
+          _method,
+          reference: reference,
+          notes: note,
+          paymentBreakdown: [{'method': _method, 'amount': _remaining}],
+        );
+      }
+      await widget.store.activateOrderWarranty(
+        widget.order['id'] as int,
+        days: _finalWarrantyDays,
+        terms: _finalWarrantyTerms,
+      );
+      final refreshed = await widget.store.order(widget.order['id'] as int);
+      if (!mounted) return;
+      setState(() { _settled = true; _settledOrder = refreshed ?? widget.order; _saving = false; });
+      widget.onSettled();
+      if (printTicket) await _printTicket();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servicio liquidado. Garantía registrada.')));
+    } catch (error) {
+      if (mounted) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo finalizar la liquidación: $error')));
+      }
+    }
+  }
+
+  Future<List<int>> _ticketPdf() async {
+    final order = _settledOrder ?? widget.order;
+    final business = await _ticketBusinessInfo(widget.store);
+    final warrantyStart = DateTime.now();
+    final warrantyEnd = _finalWarrantyDays > 0 ? warrantyStart.add(Duration(days: _finalWarrantyDays)) : null;
+    final doc = pw.Document();
+    doc.addPage(pw.Page(
+      pageFormat: PdfPageFormat(80 * PdfPageFormat.mm, 250 * PdfPageFormat.mm),
+      margin: const pw.EdgeInsets.all(12),
+      build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        ..._ticketBusinessHeader(business),
+        pw.Center(child: pw.Text('COMPROBANTE DE SERVICIO', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))),
+        pw.SizedBox(height: 7),
+        pw.Divider(),
+        pw.Text('Folio: ${_str(order['folio'])}'),
+        pw.Text('Fecha: ${_date(DateTime.now().toIso8601String())}'),
+        pw.Text('Cliente: ${_str(order['client_name'])}'),
+        pw.Text('Equipo: ${_str(order['brand'])} ${_str(order['model'])}'),
+        pw.Text('IMEI/Serie: ${_str(order['imei']).isEmpty ? _str(order['serial'], 'No registrado') : _str(order['imei'])}'),
+        pw.Divider(),
+        pw.Text('Servicio: ${_str(order['service_name'])}'),
+        pw.Text('Mano de obra: ${_money(order['labor'])}'),
+        pw.Text('Refacciones: ${_money(order['parts_total'])}'),
+        pw.Text('Descuento: ${_money(order['discount'])}'),
+        pw.Text('TOTAL: ${_money(order['total'])}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+        pw.Text('Anticipos y pagos: ${_money(order['paid'])}'),
+        pw.Text('Saldo: ${_money(_num(order['total']) - _num(order['paid']))}'),
+        pw.Divider(),
+        pw.Text(_finalWarrantyDays > 0 ? 'GARANTÍA: $_finalWarrantyDays días' : 'SERVICIO SIN GARANTÍA', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+        if (_finalWarrantyDays > 0) ...[
+          pw.Text('Inicio: ${_date(warrantyStart.toIso8601String())}'),
+          pw.Text('Vence: ${_date(warrantyEnd!.toIso8601String())}'),
+          pw.SizedBox(height: 5),
+          pw.Text('Condiciones:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+          pw.Text(_finalWarrantyTerms.isEmpty ? 'Garantía conforme a las condiciones del taller.' : _finalWarrantyTerms, style: const pw.TextStyle(fontSize: 8)),
+        ] else
+          pw.Text('Este servicio no cuenta con cobertura de garantía.', style: const pw.TextStyle(fontSize: 8)),
+        pw.Divider(),
+        pw.Center(child: pw.Text('Gracias por confiar en nuestro taller.', style: const pw.TextStyle(fontSize: 8))),
+      ]),
+    ));
+    return doc.save();
+  }
+
+  Future<void> _printTicket() async {
+    if (_printBusy) return;
+    setState(() => _printBusy = true);
+    try {
+      final bytes = await _ticketPdf();
+      await ExternalActivitySessionGuard.run(() => Printing.layoutPdf(
+        onLayout: (_) async => bytes,
+        name: 'eShokFix-${_str(widget.order['folio'])}-garantia.pdf',
+      ));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('El cobro quedó registrado, pero no se pudo imprimir: $error')));
+    } finally {
+      if (mounted) setState(() => _printBusy = false);
+    }
+  }
+
+  Future<void> _shareWhatsAppTicket() async {
+    if (_shareBusy) return;
+    setState(() => _shareBusy = true);
+    try {
+      final bytes = await _ticketPdf();
+      PdfRaster? raster;
+      await for (final page in Printing.raster(bytes, pages: const [0], dpi: 180)) { raster = page; break; }
+      if (raster == null) throw StateError('No se pudo generar la imagen del ticket.');
+      final png = await raster.toPng();
+      final directory = await getTemporaryDirectory();
+      final file = File('${directory.path}/ticket-${_str(widget.order['folio'])}.png');
+      await file.writeAsBytes(png, flush: true);
+      final client = _str(widget.order['client_name'], 'cliente');
+      final message = 'Hola $client. Te compartimos tu comprobante de servicio y las condiciones de garantía. ¡Gracias por confiar en nuestro taller!';
+      await ExternalActivitySessionGuard.run(() => SharePlus.instance.share(ShareParams(
+        files: [XFile(file.path)],
+        text: message,
+        subject: 'Comprobante y garantía ${_str(widget.order['folio'])}',
+      )));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo compartir el ticket: $error')));
+    } finally {
+      if (mounted) setState(() => _shareBusy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final due = _remaining;
+    final preset = _isPresetWarranty;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Liquidar servicio')),
+      body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Folio ${_str(widget.order['folio'])}', style: const TextStyle(color: eShokPurple, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 5),
+          Text(_str(widget.order['client_name']), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+          Text('${_str(widget.order['brand'])} ${_str(widget.order['model'])} · ${_str(widget.order['service_name'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+          const Divider(height: 20),
+          _settlementLine('Total del servicio', _money(_total)),
+          _settlementLine('Anticipos registrados', _money(_paid)),
+          _settlementLine('Saldo a liquidar', _money(due), strong: true),
+        ])),
+        const SizedBox(height: 14),
+        if (!_settled && due > 0.01) ...[
+          const SectionHeading('Forma de pago', subtitle: 'Se liquida el saldo completo, igual que en el POS.'),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'EFECTIVO', label: Text('Efectivo'), icon: Icon(Icons.payments_outlined)),
+              ButtonSegment(value: 'TRANSFERENCIA', label: Text('Transferencia'), icon: Icon(Icons.account_balance_outlined)),
+              ButtonSegment(value: 'TARJETA', label: Text('Tarjeta'), icon: Icon(Icons.credit_card_outlined)),
+            ],
+            selected: {_method},
+            onSelectionChanged: (v) => setState(() { _method = v.first; _received.clear(); _reference.clear(); }),
+          ),
+          if (_method == 'EFECTIVO') ...[
+            const SizedBox(height: 10),
+            const Text('Moneda recibida', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              segments: [const ButtonSegment(value: 'MXN', label: Text('Pesos MXN')), if (_acceptUsd) const ButtonSegment(value: 'USD', label: Text('Dólares USD'))],
+              selected: {_acceptUsd ? _currency : 'MXN'},
+              onSelectionChanged: (v) => setState(() { _currency = v.first; _received.clear(); }),
+            ),
+            if (_currency == 'USD') ...[
+              const SizedBox(height: 8),
+              TextField(controller: _rate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Tipo de cambio (MXN por USD)'), onChanged: (_) => setState(() {})),
+            ],
+            const SizedBox(height: 8),
+            TextField(controller: _received, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: _currency == 'USD' ? 'Dólares recibidos' : 'Efectivo recibido', prefixText: _currency == 'USD' ? r'US$ ' : r'$ '), onChanged: (_) => setState(() {})),
+            const SizedBox(height: 6),
+            Text('Equivalente: ${_money(_receivedInMxn)} · Cambio: ${_money((_receivedInMxn - due).clamp(0.0, double.infinity).toDouble())}', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+          ],
+          if (_method == 'TRANSFERENCIA' || _method == 'TARJETA') ...[
+            const SizedBox(height: 10),
+            TextField(controller: _reference, decoration: InputDecoration(labelText: _method == 'TRANSFERENCIA' ? 'Referencia de transferencia' : 'Referencia de tarjeta (opcional)')),
+          ],
+        ],
+        const SizedBox(height: 14),
+        const SectionHeading('Garantía del servicio'),
+        const SizedBox(height: 8),
+        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (preset) ...[
+            Row(children: [const Icon(Icons.verified_outlined, color: Color(0xFF258A62)), const SizedBox(width: 8), Expanded(child: Text('Garantía predefinida del servicio: $_presetWarrantyDays días', style: const TextStyle(fontWeight: FontWeight.w900)))]),
+            const SizedBox(height: 6),
+            Text(_presetWarrantyTerms.isEmpty ? 'Se aplican las condiciones generales del taller.' : _presetWarrantyTerms, style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+          ] else ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _noWarranty,
+              onChanged: (v) => setState(() => _noWarranty = v),
+              title: const Text('Este servicio no lleva garantía', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+            ),
+            if (!_noWarranty) ...[
+              TextField(controller: _warrantyDays, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Duración de garantía (días)', hintText: 'Ej. 30')),
+              const SizedBox(height: 8),
+              TextField(controller: _warrantyTerms, minLines: 2, maxLines: 4, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Condiciones de garantía', hintText: 'Describe qué cubre y qué queda excluido.')),
+            ],
+          ],
+        ])),
+        const SizedBox(height: 16),
+        if (!_settled) ...[
+          SizedBox(width: double.infinity, child: OutlinedButton.icon(
+            onPressed: _saving ? null : () => _complete(printTicket: false),
+            icon: const Icon(Icons.check_circle_outline),
+            label: Text(_saving ? 'Procesando…' : 'COBRAR SIN TICKET'),
+          )),
+          const SizedBox(height: 9),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            onPressed: _saving ? null : () => _complete(printTicket: true),
+            icon: const Icon(Icons.print_outlined),
+            label: const Text('COBRAR CON TICKET'),
+          )),
+        ] else ...[
+          const GlassCard(child: Row(children: [Icon(Icons.check_circle, color: Color(0xFF258A62)), SizedBox(width: 9), Expanded(child: Text('Liquidación registrada y garantía activada.', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF258A62))))])),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _printBusy ? null : _printTicket, icon: const Icon(Icons.print_outlined), label: Text(_printBusy ? 'Preparando ticket…' : 'Imprimir ticket'))),
+          if (_whatsAppEnabled) ...[
+            const SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: _shareBusy ? null : _shareWhatsAppTicket, icon: const Icon(Icons.chat_outlined), label: Text(_shareBusy ? 'Preparando imagen…' : 'Enviar ticket por WhatsApp'))),
+          ],
+          const SizedBox(height: 8),
+          TextButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back), label: const Text('Volver al expediente')),
+        ],
+      ])),
+    );
+  }
+}
+
+Widget _settlementLine(String label, String value, {bool strong = false}) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 4),
+  child: Row(children: [
+    Expanded(child: Text(label, style: TextStyle(fontSize: 11, fontWeight: strong ? FontWeight.w900 : FontWeight.w600))),
+    Text(value, style: TextStyle(fontSize: strong ? 17 : 12, fontWeight: FontWeight.w900, color: strong ? eShokPurple : eShokInk)),
+  ]),
+);
+
