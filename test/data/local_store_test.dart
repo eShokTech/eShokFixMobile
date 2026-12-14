@@ -319,7 +319,7 @@ void main() {
     expect(order!['status'], 'EN_REPARACION');
     expect(order['operational_stage'], 'PRUEBAS');
 
-    final deliveryPhoto = File(p.join(Directory.systemTemp.path, 'delivery-${orderId}.jpg'));
+    final deliveryPhoto = File(p.join(Directory.systemTemp.path, 'delivery-$orderId.jpg'));
     await deliveryPhoto.writeAsBytes([1, 2, 3, 4]);
     await store.addEvidence(orderId, deliveryPhoto.path, 'Equipo terminado', category: 'ENTREGA');
     await store.setOrderStatus(orderId, 'LISTO');
@@ -504,7 +504,7 @@ void main() {
       accessories: 'Equipo solamente',
       technician: 'Técnico',
     );
-    final pickupPhoto = File(p.join(Directory.systemTemp.path, 'pickup-${orderId}.jpg'));
+    final pickupPhoto = File(p.join(Directory.systemTemp.path, 'pickup-$orderId.jpg'));
     await pickupPhoto.writeAsBytes([1, 2, 3, 4]);
     await store.addEvidence(orderId, pickupPhoto.path, 'Condición de equipo no reparable', category: 'ENTREGA');
     await store.saveDiagnosticReport(
@@ -1005,7 +1005,7 @@ void main() {
       labor: 100,
       parts: 150,
     );
-    final deliveryPhoto = File(p.join(Directory.systemTemp.path, 'delivery-extra-${orderId}.jpg'));
+    final deliveryPhoto = File(p.join(Directory.systemTemp.path, 'delivery-extra-$orderId.jpg'));
     await deliveryPhoto.writeAsBytes([1, 2, 3, 4]);
     await store.addEvidence(orderId, deliveryPhoto.path, 'Equipo terminado', category: 'ENTREGA');
     await expectLater(
