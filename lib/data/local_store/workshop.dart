@@ -340,6 +340,176 @@ extension LocalStoreWorkshopOperations on LocalStore {
 
   Future<List<Map<String, Object?>>> orderParts(int orderId) {
     requirePermission('orders.view'); return db.query('order_parts', where: 'order_id=?', whereArgs: [orderId], orderBy: 'id DESC'); }
+  Future<List<Map<String, Object?>>> extraFindings(int orderId) async {
+    requirePermission('orders.view');
+    return db.query('extra_findings', where: 'order_id=?', whereArgs: [orderId], orderBy: 'id DESC');
+  }
+
+  Future<int> createExtraFinding(
+    int orderId, {
+    required String description,
+    required String recommendation,
+    required double labor,
+    required double parts,
+    double discount = 0,
+  }) async {
+    requirePermission('orders.manage');
+    final values = [labor, parts, discount];
+    if (values.any((value) => !value.isFinite || value < 0)) {
+      throw ArgumentError('Los importes de la falla extra deben ser válidos y no negativos.');
+    }
+    if (description.trim().isEmpty) throw ArgumentError('Describe la falla adicional encontrada.');
+    if (discount > labor + parts) throw ArgumentError('El descuento supera la cotización adicional.');
+    final quote = FinancialRules.money(labor + parts - discount);
+    if (quote <= 0) throw ArgumentError('La cotización adicional debe ser mayor a cero.');
+    final now = _now();
+    late int findingId;
+    await db.transaction((tx) async {
+      final rows = await tx.query(
+        'service_orders',
+        columns: ['folio', 'status', 'authorization_status'],
+        where: 'id=?',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('Orden no encontrada.');
+      if (OrderWorkflow.normalizeStatus(rows.first['status']?.toString() ?? '') != 'EN_REPARACION') {
+        throw StateError('Las fallas extra solo se registran durante una reparación en curso.');
+      }
+      if (rows.first['authorization_status'] != 'APPROVED') {
+        throw StateError('El servicio principal debe estar autorizado.');
+      }
+      findingId = await tx.insert('extra_findings', {
+        'order_id': orderId,
+        'description': description.trim(),
+        'recommendation': recommendation.trim(),
+        'labor': FinancialRules.money(labor),
+        'parts': FinancialRules.money(parts),
+        'discount': FinancialRules.money(discount),
+        'quote_total': quote,
+        'status': 'PENDING',
+        'created_at': now,
+      });
+      await tx.insert('order_events', {
+        'order_id': orderId,
+        'from_status': 'REPARACION',
+        'to_status': 'REPARACION',
+        'description': 'Falla extra detectada y enviada para autorización · cotización $quote.',
+        'created_at': now,
+      });
+      await tx.insert('audit_log', {
+        'entity': 'extra_finding',
+        'entity_id': findingId,
+        'action': 'PROPOSED',
+        'detail': '${description.trim()} · $quote',
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order',
+        'entity_id': orderId,
+        'operation': 'UPDATE',
+        'payload': jsonEncode({
+          'extra_finding': {
+            'id': findingId,
+            'description': description.trim(),
+            'recommendation': recommendation.trim(),
+            'labor': FinancialRules.money(labor),
+            'parts': FinancialRules.money(parts),
+            'discount': FinancialRules.money(discount),
+            'quote_total': quote,
+            'status': 'PENDING',
+            'created_at': now,
+          },
+        }),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+    return findingId;
+  }
+
+  Future<void> authorizeExtraFinding(
+    int findingId, {
+    required String authorizedBy,
+    required String method,
+  }) async {
+    requirePermission('orders.authorize');
+    if (authorizedBy.trim().isEmpty) throw ArgumentError('Indica quién autorizó la reparación adicional.');
+    const methods = {'PRESENCIAL', 'LLAMADA', 'WHATSAPP', 'OTRO'};
+    final normalizedMethod = method.trim().toUpperCase();
+    if (!methods.contains(normalizedMethod)) throw ArgumentError('Medio de autorización no válido.');
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query('extra_findings', where: 'id=?', whereArgs: [findingId], limit: 1);
+      if (rows.isEmpty) throw StateError('No se encontró la falla adicional.');
+      final finding = rows.first;
+      if (finding['status'] != 'PENDING') throw StateError('Esta falla adicional ya fue resuelta.');
+      final orderId = finding['order_id'] as int;
+      final orderRows = await tx.query(
+        'service_orders',
+        columns: ['folio', 'status', 'labor', 'parts_total', 'discount', 'total', 'paid'],
+        where: 'id=?',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      if (orderRows.isEmpty) throw StateError('Orden no encontrada.');
+      final order = orderRows.first;
+      if (OrderWorkflow.normalizeStatus(order['status']?.toString() ?? '') != 'EN_REPARACION') {
+        throw StateError('La reparación principal ya no está en curso.');
+      }
+      final newLabor = FinancialRules.money((order['labor'] as num).toDouble() + (finding['labor'] as num).toDouble());
+      final newParts = FinancialRules.money((order['parts_total'] as num).toDouble() + (finding['parts'] as num).toDouble());
+      final newDiscount = FinancialRules.money((order['discount'] as num).toDouble() + (finding['discount'] as num).toDouble());
+      final newTotal = FinancialRules.money(newLabor + newParts - newDiscount);
+      if (newTotal + 0.01 < (order['paid'] as num).toDouble()) {
+        throw StateError('La cotización adicional no puede reducir el total por debajo de los pagos recibidos.');
+      }
+      await tx.update('extra_findings', {
+        'status': 'APPROVED',
+        'authorized_by': authorizedBy.trim(),
+        'authorization_method': normalizedMethod,
+        'authorized_at': now,
+      }, where: 'id=?', whereArgs: [findingId]);
+      await tx.update('service_orders', {
+        'labor': newLabor,
+        'parts_total': newParts,
+        'discount': newDiscount,
+        'total': newTotal,
+      }, where: 'id=?', whereArgs: [orderId]);
+      await tx.insert('order_events', {
+        'order_id': orderId,
+        'from_status': 'REPARACION',
+        'to_status': 'REPARACION',
+        'description': 'Cliente autorizó falla extra · $authorizedBy · nuevo total $newTotal.',
+        'created_at': now,
+      });
+      await tx.insert('audit_log', {
+        'entity': 'extra_finding',
+        'entity_id': findingId,
+        'action': 'AUTHORIZED',
+        'detail': '$authorizedBy · $normalizedMethod · total $newTotal',
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order',
+        'entity_id': orderId,
+        'operation': 'UPDATE',
+        'payload': jsonEncode({
+          'extra_finding_authorized': findingId,
+          'authorized_by': authorizedBy.trim(),
+          'authorization_method': normalizedMethod,
+          'authorized_at': now,
+          'labor': newLabor,
+          'parts_total': newParts,
+          'discount': newDiscount,
+          'total': newTotal,
+        }),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+  }
+
   Future<void> addOrderPart(
     int orderId,
     int itemId,
