@@ -1726,7 +1726,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       ),
     );
   }
-  @override
   Widget _sectionLaunchButton(String title, IconData icon, Widget content) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: GlassCard(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -1739,6 +1738,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       ]))),
   );
 
+  @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: eShokCanvas,
     appBar: AppBar(
