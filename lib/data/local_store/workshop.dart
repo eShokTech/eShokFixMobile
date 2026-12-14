@@ -296,6 +296,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       if (!const {'DIAGNOSTICO','ESPERANDO_AUTORIZACION'}.contains(OrderWorkflow.normalizeStatus(order['status']?.toString() ?? ''))) throw StateError('Este cambio solo está disponible para órdenes de diagnóstico.');
       final newPaid = (order['paid'] as num).toDouble() + paid;
       if (newPaid > total + 0.01) throw StateError('El total cotizado no puede quedar por debajo de los pagos ya registrados.');
+      await tx.update('diagnostic_reports', {'report_status': 'AUTHORIZED'}, where: 'order_id=? AND report_status IN (?,?)', whereArgs: [orderId, 'READY', 'OPENED']);
       await tx.update('service_orders', {
         'service_name': serviceName, 'labor': FinancialRules.money(labor),
         'parts_total': FinancialRules.money(parts), 'discount': FinancialRules.money(discount),
@@ -592,7 +593,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       await tx.insert('sync_outbox', {
         'entity': 'service_order',
         'entity_id': orderId,
-        'operation': 'DIAGNOSTIC_REPORT',
+        'operation': 'UPDATE',
         'payload': jsonEncode({
           'status': OrderWorkflow.legacyStatus(nextStatus),
           'workflow_status': nextStatus,
@@ -622,7 +623,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       if (rows.isEmpty) throw StateError('No se encontró el informe de diagnóstico.');
       await tx.update('diagnostic_reports', {'report_status': 'OPENED', 'sent_at': now}, where: 'id=?', whereArgs: [reportId]);
       await tx.insert('audit_log', {'entity': 'diagnostic_report', 'entity_id': reportId, 'action': 'WHATSAPP_OPENED', 'detail': 'Se abrió WhatsApp para enviar el informe.', 'created_at': now});
-      await tx.insert('sync_outbox', {'entity': 'diagnostic_report', 'entity_id': reportId, 'operation': 'UPDATE', 'payload': jsonEncode({'report_status': 'OPENED', 'sent_at': now}), 'created_at': now});
+      // Report handoff metadata remains local; the complete report travels in the service-order snapshot.
     });
     notifyDataChanged();
   }
