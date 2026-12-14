@@ -2305,6 +2305,7 @@ class LecturaSyncService {
                   ? caption
                   : '$caption · Archivo pendiente de transferir: $fileName',
               'kind': evidence['kind'] ?? 'photo',
+              'category': evidence['category'] ?? 'GENERAL',
               'created_at': createdAt,
             });
           }
