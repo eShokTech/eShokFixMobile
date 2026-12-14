@@ -303,7 +303,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 19,
+      version: 20,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -329,6 +329,8 @@ class LocalStore {
           warranty_days INTEGER NOT NULL DEFAULT 30, notes TEXT DEFAULT '', is_demo INTEGER NOT NULL DEFAULT 0,
           authorization_status TEXT NOT NULL DEFAULT 'PENDING', authorized_at TEXT,
           authorized_by TEXT DEFAULT '', authorization_method TEXT DEFAULT '', authorization_note TEXT DEFAULT '',
+          evidence_missing_categories TEXT NOT NULL DEFAULT '[]',
+          evidence_notice_deleted_at TEXT, evidence_notice_deleted_by TEXT DEFAULT '', evidence_locked_at TEXT,
           FOREIGN KEY(client_id) REFERENCES clients(id), FOREIGN KEY(device_id) REFERENCES devices(id))''');
         batch.execute('''CREATE TABLE order_events(
           id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL,
@@ -518,6 +520,12 @@ class LocalStore {
         }
         if (oldVersion < 16) {
           await db.execute("ALTER TABLE service_orders ADD COLUMN service_name TEXT NOT NULL DEFAULT 'Diagnóstico'");
+        }
+        if (oldVersion < 20) {
+          await db.execute("ALTER TABLE service_orders ADD COLUMN evidence_missing_categories TEXT NOT NULL DEFAULT '[]'");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN evidence_notice_deleted_at TEXT");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN evidence_notice_deleted_by TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN evidence_locked_at TEXT");
         }
         if (oldVersion < 19) {
           await db.execute('''CREATE TABLE extra_findings(
