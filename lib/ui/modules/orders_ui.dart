@@ -203,7 +203,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     try {
       await widget.store.createOrder(
         clientId: _clientId!, serviceName: _serviceName,
-        initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : 'REGISTRADO',
+        initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : 'EN_REPARACION',
         brand: _brand.text, model: _model.text,
         failure: _failure.text, condition: _condition.text, accessories: _accessories.text,
         technician: _technician.text,
