@@ -1,5 +1,7 @@
 part of '../app.dart';
 
+import 'dart:math' as math;
+
 class OrdersPage extends StatefulWidget {
   const OrdersPage({super.key, required this.store, required this.open});
   final LocalStore store;
@@ -61,6 +63,42 @@ class _OrdersPageState extends State<OrdersPage> {
   Widget _filterChip(String label, String value) => Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(label), selected: _status == value, onSelected: (_) => setState(() { _status = value; _refresh(); }), labelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: _status == value ? eShokPurple : const Color(0xFF766D81)), selectedColor: eShokPurpleLight.withValues(alpha: .35), backgroundColor: Colors.white, side: const BorderSide(color: eShokBorder)));
 }
 
+class PatternLockPad extends StatefulWidget {
+  const PatternLockPad({super.key, required this.onChanged});
+  final ValueChanged<List<int>> onChanged;
+  @override
+  State<PatternLockPad> createState() => _PatternLockPadState();
+}
+class _PatternLockPadState extends State<PatternLockPad> {
+  final List<int> _nodes = [];
+  int? _hit(Offset p, Size s) {
+    final w=s.width/3, h=s.height/3, c=(p.dx/w).floor().clamp(0,2), r=(p.dy/h).floor().clamp(0,2);
+    return (Offset((c+.5)*w,(r+.5)*h)-p).distance < w*.48 ? r*3+c : null;
+  }
+  void _add(Offset p, Size s) { final n=_hit(p,s); if(n!=null&&!_nodes.contains(n)){setState(()=>_nodes.add(n));widget.onChanged(List.unmodifiable(_nodes));} }
+  @override
+  Widget build(BuildContext context)=>Column(children:[
+    const Text('Dibuja el patrón deslizando sobre los puntos',style:TextStyle(fontSize:10,color:Color(0xFF81768D))),
+    const SizedBox(height:8),
+    SizedBox(width:270,height:270,child:LayoutBuilder(builder:(context,c){
+      final size=Size(c.maxWidth,c.maxHeight);
+      return GestureDetector(onPanStart:(d){_nodes.clear();_add(d.localPosition,size);},onPanUpdate:(d)=>_add(d.localPosition,size),onPanEnd:(_)=>widget.onChanged(List.unmodifiable(_nodes)),child:CustomPaint(size:size,painter:_PatternLockPainter(List.unmodifiable(_nodes))));
+    })),
+    Text(_nodes.length<4?'Selecciona al menos 4 puntos.':'${_nodes.length} puntos seleccionados',style:const TextStyle(fontSize:10,color:eShokPurple,fontWeight:FontWeight.w700)),
+  ]);
+}
+class _PatternLockPainter extends CustomPainter {
+  _PatternLockPainter(this.nodes); final List<int> nodes;
+  @override void paint(Canvas canvas,Size size){
+    final w=size.width/3,h=size.height/3;
+    Offset at(int n)=>Offset((n%3+.5)*w,(n~/3+.5)*h);
+    final line=Paint()..color=eShokPurpleLight..strokeWidth=5..strokeCap=StrokeCap.round;
+    for(var i=1;i<nodes.length;i++){final a=at(nodes[i-1]),b=at(nodes[i]);canvas.drawLine(a,b,line);final d=b-a,u=d/d.distance,n=Offset(-u.dy,u.dx),tip=b-u*16;final p=Path()..moveTo(tip.dx,tip.dy)..lineTo(tip.dx-u.dx*9+n.dx*5,tip.dy-u.dy*9+n.dy*5)..lineTo(tip.dx-u.dx*9-n.dx*5,tip.dy-u.dy*9-n.dy*5)..close();canvas.drawPath(p,Paint()..color=eShokPurple);}
+    for(var i=0;i<9;i++){final c=at(i),selected=nodes.contains(i);canvas.drawCircle(c,14,Paint()..color=selected?eShokPurpleLight:const Color(0xFFE2DCEB));canvas.drawCircle(c,6,Paint()..color=eShokInk);if(nodes.isNotEmpty&&nodes.first==i){canvas.drawCircle(c,19,Paint()..color=const Color(0xFFFFD76A)..style=PaintingStyle.stroke..strokeWidth=3);canvas.drawCircle(c,4,Paint()..color=const Color(0xFFFFD76A));}if(nodes.isNotEmpty&&nodes.last==i){canvas.drawCircle(c,20,Paint()..color=const Color(0xFF65D9C8)..style=PaintingStyle.stroke..strokeWidth=3);canvas.drawArc(Rect.fromCircle(center:c,radius:24),math.pi,math.pi, false,Paint()..color=const Color(0xFF65D9C8)..strokeWidth=2..style=PaintingStyle.stroke);}}
+  }
+  @override bool shouldRepaint(covariant _PatternLockPainter old)=>old.nodes!=nodes;
+}
+
 class NewOrderPage extends StatefulWidget {
   const NewOrderPage({super.key, required this.store, required this.onBack, required this.onCreated});
   final LocalStore store;
@@ -87,6 +125,10 @@ class _NewOrderPageState extends State<NewOrderPage> {
   final _deposit = TextEditingController(text: '0');
   final _notes = TextEditingController();
   final _warranty = TextEditingController(text: '30');
+  final _accessValue = TextEditingController();
+  String _accessType = 'none';
+  List<int> _patternNodes = [];
+  int _patternReset = 0;
   List<Map<String, Object?>> _clients = [];
   List<Map<String, Object?>> _services = [];
   int? _clientId;
@@ -167,7 +209,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
   @override
   void dispose() {
     for (final c in [_brand,_model,_failure,_condition,_accessories,_technician,_imei,
-      _serial,_labor,_parts,_discount,_deposit,_notes,_warranty]) {
+      _serial,_labor,_parts,_discount,_deposit,_notes,_warranty,_accessValue]) {
       c.dispose();
     }
     super.dispose();
@@ -193,6 +235,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
       );
       return;
     }
+    if ((_accessType == 'password' || _accessType == 'pin') && _accessValue.text.trim().isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Captura el acceso o selecciona Sin acceso.'))); return; }
+    if (_accessType == 'pattern' && _patternNodes.length < 4) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El patrón debe contener al menos 4 puntos.'))); return; }
     if (_v(_labor) < 0 || _v(_parts) < 0 || _v(_discount) < 0 || _v(_deposit) < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Los importes no pueden ser negativos.')),
@@ -201,7 +245,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     }
     setState(() => _saving = true);
     try {
-      await widget.store.createOrder(
+      final orderId = await widget.store.createOrder(
         clientId: _clientId!, serviceName: _serviceName,
         initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : 'EN_REPARACION',
         brand: _brand.text, model: _model.text,
@@ -213,6 +257,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
         depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text,
         serial: _serial.text, warrantyDays: int.tryParse(_warranty.text) ?? 30,
       );
+      final credential = _accessType == 'pattern' ? jsonEncode(_patternNodes) : _accessValue.text;
+      await widget.store.saveOrderAccess(orderId, _accessType, credential);
       if (mounted) widget.onCreated();
     } catch (error) {
       if (mounted) {
@@ -342,6 +388,12 @@ class _NewOrderPageState extends State<NewOrderPage> {
           _gap(),
           _twoFields(_field(_technician, 'Técnico asignado'), _field(_warranty, 'Garantía (días)', number: true)),
           _gap(), _field(_notes, 'Notas internas', lines: 2),
+          _gap(),
+          const Text('ACCESO DEL EQUIPO (OPCIONAL)', style: TextStyle(fontSize:10,letterSpacing:.7,fontWeight:FontWeight.w900,color:eShokPurple)),
+          _gap(7),
+          DropdownButtonFormField<String>(initialValue:_accessType,isExpanded:true,decoration:const InputDecoration(labelText:'El cliente proporciona'),items:const [DropdownMenuItem(value:'none',child:Text('Sin acceso')),DropdownMenuItem(value:'password',child:Text('Contraseña')),DropdownMenuItem(value:'pin',child:Text('PIN')),DropdownMenuItem(value:'pattern',child:Text('Patrón'))],onChanged:(v)=>setState(()=>{_accessType=v??'none';_accessValue.clear();_patternNodes.clear();_patternReset++;})),
+          if(_accessType=='password'||_accessType=='pin') ...[_gap(),TextFormField(controller:_accessValue,obscureText:true,keyboardType:_accessType=='pin'?TextInputType.number:TextInputType.visiblePassword,decoration:InputDecoration(labelText:_accessType=='pin'?'PIN del equipo':'Contraseña del equipo'))],
+          if(_accessType=='pattern') ...[_gap(),PatternLockPad(key:ValueKey(_patternReset),onChanged:(v)=>_patternNodes=v),Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(()=>{_patternNodes.clear();_patternReset++;}),icon:const Icon(Icons.refresh),label:const Text('Borrar patrón')))],
         ]),
         _gap(),
         ExpansionTile(
