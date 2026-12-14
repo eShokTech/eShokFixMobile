@@ -619,11 +619,17 @@ extension LocalStoreWorkshopOperations on LocalStore {
     requirePermission('orders.manage');
     final now = _now();
     await db.transaction((tx) async {
-      final rows = await tx.query('diagnostic_reports', where: 'id=?', whereArgs: [reportId], limit: 1);
+      final rows = await tx.query('diagnostic_reports', columns: ['order_id'], where: 'id=?', whereArgs: [reportId], limit: 1);
       if (rows.isEmpty) throw StateError('No se encontró el informe de diagnóstico.');
       await tx.update('diagnostic_reports', {'report_status': 'OPENED', 'sent_at': now}, where: 'id=?', whereArgs: [reportId]);
       await tx.insert('audit_log', {'entity': 'diagnostic_report', 'entity_id': reportId, 'action': 'WHATSAPP_OPENED', 'detail': 'Se abrió WhatsApp para enviar el informe.', 'created_at': now});
-      // Report handoff metadata remains local; the complete report travels in the service-order snapshot.
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order',
+        'entity_id': rows.first['order_id'],
+        'operation': 'UPDATE',
+        'payload': jsonEncode({'diagnostic_report_opened_at': now}),
+        'created_at': now,
+      });
     });
     notifyDataChanged();
   }
