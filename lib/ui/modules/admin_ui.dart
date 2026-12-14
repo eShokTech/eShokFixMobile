@@ -763,6 +763,9 @@ class _SettingsPageState extends State<SettingsPage> {
       ]));
     }),
     _settingsRow(context, Icons.people_outline, 'Usuarios y roles', 'Catálogo local de perfiles', () => widget.open('usuarios')),
+    _settingsRow(context, Icons.chat_outlined, 'Conectividad de WhatsApp', 'Activar o desactivar el envío de tickets de servicio', () {
+      _openSection('Conectividad de WhatsApp', WhatsAppTicketConnectivitySettings(store: widget.store));
+    }),
     _settingsRow(context, Icons.notifications_active_outlined, 'Eventos de WhatsApp', 'Solo recepción, listo y entrega', () => widget.open('whatsapp')),
     _settingsRow(context, Icons.vpn_key_outlined, 'Mi licencia', 'Clave, vigencia, dispositivo y recuperación', () => widget.open('licencias')),
     _settingsRow(context, Icons.policy_outlined, 'Política de comunicación', 'Reglas de mensajes automáticos', () => widget.open('politica')),
@@ -1140,6 +1143,40 @@ Widget _settingsRow(
     ),
   ),
 );
+
+
+class WhatsAppTicketConnectivitySettings extends StatefulWidget {
+  const WhatsAppTicketConnectivitySettings({super.key, required this.store});
+  final LocalStore store;
+  @override
+  State<WhatsAppTicketConnectivitySettings> createState() => _WhatsAppTicketConnectivitySettingsState();
+}
+class _WhatsAppTicketConnectivitySettingsState extends State<WhatsAppTicketConnectivitySettings> {
+  bool _enabled = false;
+  bool _loading = true;
+  Future<void> _load() async {
+    final value = await widget.store.setting('whatsapp.order_ticket_enabled', fallback: '0');
+    if (mounted) setState(() { _enabled = value == '1'; _loading = false; });
+  }
+  @override void initState() { super.initState(); _load(); }
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    const SectionHeading('Ticket de servicio por WhatsApp', subtitle: 'Esta opción es independiente de los avisos de recepción y listo.'),
+    const SizedBox(height: 10),
+    GlassCard(child: SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: _enabled,
+      onChanged: _loading ? null : (value) async {
+        setState(() => _enabled = value);
+        await widget.store.saveSetting('whatsapp.order_ticket_enabled', value ? '1' : '0');
+      },
+      title: const Text('Permitir compartir ticket por WhatsApp', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+      subtitle: const Text('Al liquidar un servicio aparecerá la opción para compartir el ticket como imagen. El taller elige si la usa.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+    )),
+    const SizedBox(height: 8),
+    const Text('Se abrirá el menú de compartir del teléfono. Selecciona WhatsApp y el chat del cliente. No se enviarán mensajes automáticamente.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+  ]);
+}
 
 class WhatsAppEventsPage extends StatefulWidget { const WhatsAppEventsPage({super.key, required this.store}); final LocalStore store; @override State<WhatsAppEventsPage> createState() => _WhatsAppEventsPageState(); }
 class _WhatsAppEventsPageState extends State<WhatsAppEventsPage> { late Future<List<Map<String, Object?>>> _future; @override void initState() { super.initState(); _future = widget.store.whatsappEvents(); } @override Widget build(BuildContext context) => PageFrame(child: Column(children: [const SectionHeading('Eventos de WhatsApp', subtitle: 'Registro local de los tres avisos autorizados'), const SizedBox(height: 10), const GlassCard(child: Text('Estos registros todavía no envían mensajes. La integración con WhatsApp Business Platform requiere configurar un número, credenciales, consentimiento y plantillas; la conversación normal del técnico permanece fuera de eShokFix.', style: TextStyle(fontSize: 10, color: Color(0xFF7D7389), height: 1.4))), const SizedBox(height: 10), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) { if (!snap.hasData) return const Center(child: CircularProgressIndicator()); final rows = snap.data!; if (rows.isEmpty) return const EmptyState(title: 'Sin eventos', message: 'Al recibir, marcar listo o entregar un expediente aparecerán aquí.'); return ListView.builder(itemCount: rows.length, itemBuilder: (_, i) { final e = rows[i]; return Padding(padding: const EdgeInsets.only(top: 8), child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [const Icon(Icons.chat_bubble_outline, color: eShokPurple), const SizedBox(width: 8), Expanded(child: Text(_str(e['event_type']), style: const TextStyle(fontWeight: FontWeight.w800))), const Text('PENDIENTE', style: TextStyle(fontSize: 8, color: Color(0xFFB47A2C), fontWeight: FontWeight.w900))]), const SizedBox(height: 5), Text('${_str(e['folio'])} · ${_str(e['client_name'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))), const SizedBox(height: 7), Text(_str(e['message']), style: const TextStyle(fontSize: 11))]))); }); }))])); }
@@ -1709,6 +1746,10 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
           TextField(controller:fixed,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Importe fijo',prefixText:r'$ ')),
         ],
         const SizedBox(height:8),
+        TextField(controller:warrantyDays,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Garantía predefinida (días)',hintText:'0 = capturar manualmente al liquidar')),
+        const SizedBox(height:8),
+        TextField(controller:warrantyTerms,maxLines:3,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(labelText:'Condiciones de garantía',hintText:'Ej. No cubre golpes, humedad ni manipulación externa.')),
+        const SizedBox(height:8),
         const Text('Diagnóstico no requiere anticipo. En reparación siempre se captura Total y Anticipo; una tarifa fija solo propone el Total y puede ajustarse.',style:TextStyle(fontSize:10,color:Color(0xFF81778D))),
       ]),
       actions:[
@@ -1722,6 +1763,8 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
       result['charge'] = 'NONE';
       result['initial'] = 'DIAGNOSTICO';
       result['fixed'] = 0.0;
+      result['warranty_days'] = 0;
+      result['warranty_terms'] = '';
     }
     setState((){
       final i=_services.indexWhere((s)=>s['name']==item?['name']);
