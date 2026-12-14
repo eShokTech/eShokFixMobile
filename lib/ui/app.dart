@@ -373,6 +373,83 @@ class _OrdersPageState extends State<OrdersPage> {
   Widget _filterChip(String label, String value) => Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(label), selected: _status == value, onSelected: (_) => setState(() { _status = value; _refresh(); }), labelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: _status == value ? eShokPurple : const Color(0xFF766D81)), selectedColor: eShokPurpleLight.withValues(alpha: .35), backgroundColor: Colors.white, side: const BorderSide(color: eShokBorder)));
 }
 
+
+class PatternLockPad extends StatefulWidget {
+  const PatternLockPad({super.key, required this.onChanged});
+  final ValueChanged<List<int>> onChanged;
+  @override
+  State<PatternLockPad> createState() => _PatternLockPadState();
+}
+class _PatternLockPadState extends State<PatternLockPad> {
+  final List<int> _nodes = [];
+  int? _nodeAt(Offset local, Size size) {
+    final w = size.width / 3, h = size.height / 3;
+    final col = (local.dx / w).floor().clamp(0, 2);
+    final row = (local.dy / h).floor().clamp(0, 2);
+    final center = Offset((col + .5) * w, (row + .5) * h);
+    return (center - local).distance <= w * .48 ? row * 3 + col : null;
+  }
+  void _track(Offset local, Size size) {
+    final n = _nodeAt(local, size);
+    if (n != null && !_nodes.contains(n)) {
+      setState(() => _nodes.add(n));
+      widget.onChanged(List.unmodifiable(_nodes));
+    }
+  }
+  @override
+  Widget build(BuildContext context) => Column(children: [
+    const Text('Dibuja el patrón deslizando sobre los puntos', style: TextStyle(fontSize: 10, color: Color(0xFF81768D))),
+    const SizedBox(height: 8),
+    Center(child: SizedBox(width: 270, height: 270, child: LayoutBuilder(builder: (context, c) {
+      final size = Size(c.maxWidth, c.maxHeight);
+      return GestureDetector(
+        onPanStart: (d) { _nodes.clear(); _track(d.localPosition, size); },
+        onPanUpdate: (d) => _track(d.localPosition, size),
+        onPanEnd: (_) => widget.onChanged(List.unmodifiable(_nodes)),
+        child: CustomPaint(size: size, painter: _PatternPainter(List.unmodifiable(_nodes))),
+      );
+    }))),
+    Row(mainAxisAlignment: MainAxisAlignment.center, children: const [
+      Icon(Icons.star, size: 14, color: Color(0xFFD7A83E)), SizedBox(width: 4), Text('Inicio', style: TextStyle(fontSize: 9)),
+      SizedBox(width: 14), Icon(Icons.waves, size: 14, color: Color(0xFF61CDBD)), SizedBox(width: 4), Text('Final', style: TextStyle(fontSize: 9)),
+    ]),
+    Text(_nodes.length < 4 ? 'Selecciona al menos 4 puntos.' : '${_nodes.length} puntos seleccionados', style: const TextStyle(fontSize: 10, color: eShokPurple, fontWeight: FontWeight.w700)),
+  ]);
+}
+class _PatternPainter extends CustomPainter {
+  _PatternPainter(this.nodes);
+  final List<int> nodes;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width / 3, h = size.height / 3;
+    Offset center(int n) => Offset((n % 3 + .5) * w, (n ~/ 3 + .5) * h);
+    final line = Paint()..color = const Color(0xFF9E8BD5)..strokeWidth = 5..strokeCap = StrokeCap.round;
+    for (var i = 1; i < nodes.length; i++) {
+      final a = center(nodes[i-1]), b = center(nodes[i]);
+      canvas.drawLine(a, b, line);
+      final d = b-a, u = d / d.distance, normal = Offset(-u.dy, u.dx), tip = b-u*17;
+      final arrow = Path()..moveTo(tip.dx,tip.dy)..lineTo(tip.dx-u.dx*10+normal.dx*6,tip.dy-u.dy*10+normal.dy*6)..lineTo(tip.dx-u.dx*10-normal.dx*6,tip.dy-u.dy*10-normal.dy*6)..close();
+      canvas.drawPath(arrow, Paint()..color = const Color(0xFFBDA9F0));
+    }
+    for (var i=0; i<9; i++) {
+      final c=center(i), selected=nodes.contains(i), first=nodes.isNotEmpty&&nodes.first==i, last=nodes.isNotEmpty&&nodes.last==i;
+      canvas.drawCircle(c, 15, Paint()..color = selected ? const Color(0xFFBDA9F0) : const Color(0xFFDED8EA));
+      canvas.drawCircle(c, 7, Paint()..color = const Color(0xFF44365E));
+      if (first) {
+        final star=Path();
+        for(var k=0;k<10;k++){final r=k.isEven?12.0:5.0, angle=-math.pi/2+k*math.pi/5, p=Offset(c.dx+math.cos(angle)*r,c.dy+math.sin(angle)*r);if(k==0)star.moveTo(p.dx,p.dy);else star.lineTo(p.dx,p.dy);}
+        star.close(); canvas.drawPath(star, Paint()..color=const Color(0xFFFFD76A));
+      }
+      if (last) {
+        canvas.drawCircle(c, 19, Paint()..color=const Color(0xFF65D9C8)..style=PaintingStyle.stroke..strokeWidth=3);
+        canvas.drawArc(Rect.fromCircle(center:c,radius:10),math.pi,math.pi,false,Paint()..color=const Color(0xFF65D9C8)..strokeWidth=3..style=PaintingStyle.stroke);
+      }
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _PatternPainter oldDelegate) => oldDelegate.nodes != nodes;
+}
+
 class NewOrderDialog extends StatefulWidget {
   const NewOrderDialog({super.key, required this.store});
   final LocalStore store;
