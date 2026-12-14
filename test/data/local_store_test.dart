@@ -336,6 +336,16 @@ void main() {
       store.addEvidence(orderId, deliveryPhoto.path, 'Intento posterior', category: 'DAÑO_PREVIO'),
       throwsA(isA<StateError>()),
     );
+    final closedEvidence = await store.orderEvidence(orderId);
+    expect(closedEvidence, hasLength(1));
+    store.setAuthenticatedUser(const AuthUser(id: 2, username: 'technician', displayName: 'Técnico', role: 'TECNICO'));
+    await expectLater(
+      store.orderEvidence(orderId),
+      throwsA(isA<StateError>()),
+    );
+    store.setAuthenticatedUser(const AuthUser(id: 1, username: 'test-admin', displayName: 'Administrador de pruebas', role: 'ADMIN'));
+    await store.deleteOrderEvidence(closedEvidence.single['id'] as int);
+    expect(await store.orderEvidence(orderId), isEmpty);
     await store.deleteEvidenceComplianceNotice(orderId);
     order = await store.order(orderId);
     expect((order!['evidence_notice_deleted_at'] as String).isNotEmpty, isTrue);
