@@ -140,3 +140,13 @@ La publicación automatizada no sustituye la última comprobación física entre
 - El permiso exclusivo orders.evidence.admin, reservado a ADMIN, permite consultar evidencias de expedientes cerrados, eliminar evidencias o borrar el aviso de faltantes. Cada acción administrativa se registra en auditoría y la eliminación se replica mediante el snapshot del expediente.
 - Migración SQLite 19 a 20 agrega los campos de cumplimiento y bloqueo. Se conservan las evidencias existentes.
 - Publicación .0050: mismo package ID, certificado estable y canal de actualización GitHub Releases / App Manager.
+
+
+## Resumen operativo del expediente y estado visual (.0051)
+
+- La fecha de ingreso se muestra con la etiqueta «Registrado» en todos los estados.
+- El encabezado prioriza folio, estado, marca/modelo, cliente, servicio, técnico, teléfono de contacto y fecha estimada de entrega cuando existe.
+- Cuando hay importe cotizado, el encabezado presenta total, anticipo pagado y restante en una franja compacta.
+- El icono del flujo de trabajo tiene un aro con resplandor lila animado durante diagnóstico y reparación; verde en LISTO; morado fijo en ENTREGADO; rojo fijo en CANCELADO.
+- Se mantiene el apartado de piezas para una siguiente definición funcional, sin alterar su lógica ni el POS.
+- Publicación .0051: mismo identificador de paquete, certificado estable y canal oficial App Manager / GitHub Releases.
