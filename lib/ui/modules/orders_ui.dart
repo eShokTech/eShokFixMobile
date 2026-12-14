@@ -1209,7 +1209,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     ref.dispose();
   }
   Future<bool> _evidence({String? requiredCategory}) async {
-    if (_evidenceInProgress) return;
+    if (_evidenceInProgress) return false;
     setState(() => _evidenceInProgress = true);
 
     final stagedFiles = <File>[];
@@ -1271,7 +1271,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         );
         savedPaths.add(stagedFiles[index].path);
       }
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(_refresh);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
