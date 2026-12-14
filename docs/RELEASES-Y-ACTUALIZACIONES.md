@@ -115,3 +115,16 @@ La publicación automatizada no sustituye la última comprobación física entre
 - Ambos resultados preparan un mensaje personalizado de WhatsApp usando el número del cliente. La aplicación registra que abrió WhatsApp, no que el mensaje fue enviado.
 - Las evidencias se clasifican por lote como DAÑO_PREVIO, DIAGNOSTICO, HALLAZGO_ADICIONAL, PROCESO o ENTREGA. La categoría y descripción viajan en los metadatos de sincronización.
 - Se conservan applicationId, certificado estable, nombre del APK release y canal de App Manager / GitHub Releases. .0049 debe usar versionCode superior a 958.
+
+
+## Flujo integral de recepción, diagnóstico y fallas extra (.0049)
+
+- Recepción: cuando el servicio elegido es Diagnóstico, el expediente entra en DIAGNOSTICO. Cualquier servicio preestablecido entra directamente en EN_REPARACION y queda marcado como preautorizado por el servicio seleccionado. En recepción se captura Total y Anticipo; Restante se calcula y se guarda con el historial de pagos y caja.
+- Expedientes heredados: migración SQLite 18 a 19 convierte órdenes antiguas RECIBIDO/REGISTRADO con servicios distintos de Diagnóstico en EN_REPARACION y registra la preautorización en los campos de autorización. Los estados antiguos de reparación conservan su trabajo y reciben la marca de autorización cuando faltaba.
+- Pantalla de expediente: se reemplaza la cuadrícula de estados por una tarjeta de progreso con acciones contextuales. Un servicio preautorizado no requiere un botón de inicio. En reparación se puede notificar terminado; en LISTO se finaliza la entrega. CANCELADO sigue siendo terminal.
+- Diagnóstico reparable: el técnico registra fallas, recomendación, servicio propuesto y cotización. El informe abre WhatsApp para pedir autorización; el total de la reparación no se incorpora hasta que se registre la autorización y se confirme el servicio.
+- Diagnóstico no reparable: registra fallas y motivo, abre WhatsApp para solicitar recogida y pasa a LISTO sin crear cargos ni garantía de reparación. El resultado se conserva visible en el expediente.
+- Falla extra durante reparación: el técnico registra descripción, recomendación y cotización, y abre WhatsApp para pedir aprobación. La cotización queda pendiente y no altera el total. La autorización agrega mano de obra, refacciones y descuento al expediente original; el rechazo queda auditado. No se permite finalizar mientras existan fallas extra pendientes.
+- Evidencias: clasificación por lote en DAÑO_PREVIO, DIAGNOSTICO, HALLAZGO_ADICIONAL, PROCESO o ENTREGA. Categoría y descripción se replican con Lectura eShok.
+- Sincronización: los snapshots de órdenes incluyen informes de diagnóstico, fallas extra, autorizaciones y categorías de evidencia. Se mantiene la traducción de status legado para compatibilidad PC.
+- Publicación: mismo applicationId com.eshokfix.mobile, certificado estable y canal GitHub Releases / App Manager. Solo se considera completa después de análisis, pruebas, compilación release firmada, validación del certificado y publicación in-app.
