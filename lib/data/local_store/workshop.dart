@@ -578,7 +578,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
 
       final inventoryRows = await tx.query(
         'inventory_items',
-        columns: ['name', 'stock', 'cost', 'price'],
+        columns: ['name', 'stock', 'cost'],
         where: 'id=?',
         whereArgs: [itemId],
         limit: 1,
@@ -588,21 +588,11 @@ extension LocalStoreWorkshopOperations on LocalStore {
       final stock = (inventoryItem['stock'] as num).toDouble();
       if (stock + 0.000001 < quantity) throw StateError('Existencia insuficiente para esta refacción.');
 
+      // A workshop part is an inventory issue only. Its value is already
+      // included in the technician's quote and must never be billed twice.
       final cost = (inventoryItem['cost'] as num).toDouble();
-      final price = unitPrice ?? (inventoryItem['price'] as num).toDouble();
-      if (!price.isFinite || price < 0) throw ArgumentError('El precio de venta debe ser válido y no negativo.');
-      final normalizedPrice = FinancialRules.money(price);
-      final lineTotal = FinancialRules.money(OrderPartAccounting.lineTotal(quantity, normalizedPrice));
-      final newPartsTotal = (orderRow['parts_total'] as num).toDouble() + lineTotal;
-      final labor = (orderRow['labor'] as num).toDouble();
-      final discount = (orderRow['discount'] as num).toDouble();
-      final newTotal = OrderPartAccounting.orderTotal(
-        labor: labor, parts: newPartsTotal, discount: discount,
-      );
-      final alreadyPaid = (orderRow['paid'] as num).toDouble();
-      if (newTotal + 0.01 < alreadyPaid) {
-        throw StateError('El nuevo total no puede quedar por debajo de lo que ya se cobró.');
-      }
+      const normalizedPrice = 0.0;
+      const lineTotal = 0.0;
 
       await tx.insert('order_parts', {
         'order_id': orderId,
@@ -619,24 +609,28 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }, where: 'id=?', whereArgs: [itemId]);
       await _recordInventoryMovement(
         tx, itemId, quantity, 'OUT',
-        'Refacción en orden ${orderRow['folio']}', now,
+        'Refacción utilizada en expediente ${orderRow['folio']} · incluida en cotización',
+        now,
       );
-      await tx.update('service_orders', {
-        'parts_total': FinancialRules.money(newPartsTotal), 'total': FinancialRules.money(newTotal),
-      }, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('audit_log', {
         'entity': 'service_order', 'entity_id': orderId,
         'action': 'PART_ADDED',
-        'detail': '${inventoryItem['name']} · $quantity · $lineTotal',
+        'detail': '${inventoryItem['name']} · ${quantity.toString()} · solo salida de inventario; sin cargo adicional',
         'created_at': now,
       });
       await tx.insert('sync_outbox', {
         'entity': 'order_part', 'entity_id': orderId,
         'operation': 'CREATE',
         'payload': jsonEncode({
-          'order_id': orderId, 'item_id': itemId,
-          'quantity': quantity, 'unit_cost': cost,
-          'unit_price': normalizedPrice, 'line_total': lineTotal,
+          'order_id': orderId,
+          'item_id': itemId,
+          'description': inventoryItem['name'],
+          'quantity': quantity,
+          'unit_cost': cost,
+          'unit_price': 0,
+          'line_total': 0,
+          'inventory_only': true,
+          'billing_mode': 'INCLUDED_IN_QUOTE',
         }),
         'created_at': now,
       });
