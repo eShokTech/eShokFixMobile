@@ -1159,12 +1159,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
     );
     if (current.isEmpty) throw StateError('No se encontró el expediente.');
     final closed = const {'ENTREGADO', 'CANCELADO'}.contains(current.first['status']);
-    if (closed) requirePermission('settings.manage');
+    if (closed) requirePermission('orders.evidence.admin');
     return db.query('evidences', where: 'order_id=?', whereArgs: [id], orderBy: 'id DESC');
   }
 
   Future<void> deleteOrderEvidence(int evidenceId) async {
-    requirePermission('settings.manage');
+    requirePermission('orders.evidence.admin');
     await db.transaction((tx) async {
       final rows = await tx.rawQuery('''
         SELECT e.id, e.order_id, e.file_path, o.status
@@ -1195,7 +1195,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
   }
 
   Future<void> deleteEvidenceComplianceNotice(int orderId) async {
-    requirePermission('settings.manage');
+    requirePermission('orders.evidence.admin');
     final now = _now();
     final rows = await db.query(
       'service_orders',
