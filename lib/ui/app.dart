@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:convert';
+import 'dart:math' as math;
 import 'package:eshok_license_client/eshok_license_client.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -393,6 +395,9 @@ class _NewOrderDialogState extends State<NewOrderDialog> {
   final _deposit = TextEditingController(text: '0');
   final _notes = TextEditingController();
   final _warranty = TextEditingController(text: '30');
+  final _accessValue = TextEditingController();
+  String _accessType = 'none';
+  List<int> _patternNodes = [];
   List<Map<String, Object?>> _clients = [];
   int? _clientId;
   bool _saving = false;
@@ -400,13 +405,15 @@ class _NewOrderDialogState extends State<NewOrderDialog> {
   void initState() { super.initState(); _loadClients(); }
   Future<void> _loadClients() async { final rows = await widget.store.clients(); if (mounted) setState(() { _clients = rows; _clientId ??= rows.isNotEmpty ? rows.first['id'] as int : null; }); }
   @override
-  void dispose() { for (final c in [_brand,_model,_failure,_condition,_accessories,_technician,_imei,_serial,_labor,_parts,_discount,_deposit,_notes,_warranty]) { c.dispose(); } super.dispose(); }
+  void dispose() { for (final c in [_brand,_model,_failure,_condition,_accessories,_technician,_imei,_serial,_labor,_parts,_discount,_deposit,_notes,_warranty,_accessValue]) { c.dispose(); } super.dispose(); }
   double _v(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
   Future<void> _save() async {
     if (!_form.currentState!.validate() || _clientId == null) return;
     setState(() => _saving = true);
     try {
-      await widget.store.createOrder(clientId: _clientId!, brand: _brand.text, model: _model.text, failure: _failure.text, condition: _condition.text, accessories: _accessories.text, technician: _technician.text, labor: _v(_labor), parts: _v(_parts), discount: _v(_discount), deposit: _v(_deposit), notes: _notes.text, imei: _imei.text, serial: _serial.text, warrantyDays: int.tryParse(_warranty.text) ?? 30);
+      final orderId = await widget.store.createOrder(clientId: _clientId!, brand: _brand.text, model: _model.text, failure: _failure.text, condition: _condition.text, accessories: _accessories.text, technician: _technician.text, labor: _v(_labor), parts: _v(_parts), discount: _v(_discount), deposit: _v(_deposit), notes: _notes.text, imei: _imei.text, serial: _serial.text, warrantyDays: int.tryParse(_warranty.text) ?? 30);
+      final accessValue = _accessType == 'pattern' ? jsonEncode(_patternNodes) : _accessValue.text;
+      await widget.store.saveOrderAccess(orderId, _accessType, accessValue);
       if (mounted) Navigator.pop(context, true);
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $e'))); }
     if (mounted) setState(() => _saving = false);
@@ -430,6 +437,29 @@ class _NewOrderDialogState extends State<NewOrderDialog> {
       const SizedBox(height: 9), Row(children: [Expanded(child: _field(_labor, 'Mano de obra', number: true)), const SizedBox(width: 8), Expanded(child: _field(_parts, 'Refacciones', number: true))]),
       const SizedBox(height: 9), Row(children: [Expanded(child: _field(_discount, 'Descuento', number: true)), const SizedBox(width: 8), Expanded(child: _field(_deposit, 'Anticipo', number: true))]),
       const SizedBox(height: 9), Row(children: [Expanded(child: _field(_technician, 'Técnico')), const SizedBox(width: 8), SizedBox(width: 92, child: _field(_warranty, 'Garantía días', number: true))]),
+      const SizedBox(height: 12),
+      const Align(alignment: Alignment.centerLeft, child: Text('ACCESO DEL EQUIPO (OPCIONAL)', style: TextStyle(fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w900, color: eShokPurple))),
+      const SizedBox(height: 7),
+      DropdownButtonFormField<String>(
+        value: _accessType,
+        decoration: const InputDecoration(labelText: 'El cliente proporciona'),
+        items: const [
+          DropdownMenuItem(value: 'none', child: Text('Sin acceso')),
+          DropdownMenuItem(value: 'password', child: Text('Contraseña')),
+          DropdownMenuItem(value: 'pin', child: Text('PIN')),
+          DropdownMenuItem(value: 'pattern', child: Text('Patrón')),
+        ],
+        onChanged: (v) => setState(() { _accessType = v ?? 'none'; _accessValue.clear(); _patternNodes.clear(); }),
+      ),
+      if (_accessType == 'password' || _accessType == 'pin') ...[
+        const SizedBox(height: 8),
+        TextFormField(controller: _accessValue, obscureText: true, keyboardType: _accessType == 'pin' ? TextInputType.number : TextInputType.visiblePassword, decoration: InputDecoration(labelText: _accessType == 'pin' ? 'PIN del equipo' : 'Contraseña del equipo')),
+      ],
+      if (_accessType == 'pattern') ...[
+        const SizedBox(height: 8),
+        PatternLockPad(onChanged: (nodes) => _patternNodes = nodes),
+        Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => setState(() => _patternNodes.clear()), icon: const Icon(Icons.refresh), label: const Text('Borrar patrón'))),
+      ],
       const SizedBox(height: 9), _field(_notes, 'Notas internas', lines: 2),
       if (_clientId != null) Align(alignment: Alignment.centerLeft, child: Text('El registro genera folio, historial y evento de recepción.', style: TextStyle(fontSize: 10, color: Colors.grey.shade600))),
     ])))),
