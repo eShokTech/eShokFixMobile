@@ -1,19 +1,26 @@
 import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../domain/workflow.dart';
 
 class LocalStore {
   LocalStore._(this.db);
   final Database db;
   static LocalStore? _instance;
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
 
   static Future<LocalStore> open() async {
     if (_instance != null) return _instance!;
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, 'eshokfix_mobile_v1.db'),
-      version: 1,
+      version: 2,
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute("ALTER TABLE service_orders ADD COLUMN access_type TEXT NOT NULL DEFAULT 'none'");
+        }
+      },
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -223,6 +230,24 @@ class LocalStore {
       d.brand, d.model, d.color, d.imei, d.serial, d.accessories, d.condition_note
       FROM service_orders o JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id WHERE o.id=?''', [id]);
     return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> saveOrderAccess(int orderId, String type, String value) async {
+    final normalized = type == 'pattern' ? jsonEncode(jsonDecode(value)) : value;
+    if (type == 'none' || normalized.trim().isEmpty) {
+      await _secureStorage.delete(key: 'order_access_$orderId');
+      await db.update('service_orders', {'access_type': 'none'}, where: 'id=?', whereArgs: [orderId]);
+      return;
+    }
+    await _secureStorage.write(key: 'order_access_$orderId', value: '$type:$normalized');
+    await db.update('service_orders', {'access_type': type}, where: 'id=?', whereArgs: [orderId]);
+  }
+
+  Future<Map<String, String>> orderAccess(int orderId) async {
+    final stored = await _secureStorage.read(key: 'order_access_$orderId');
+    if (stored == null || !stored.contains(':')) return {'type': 'none', 'value': ''};
+    final split = stored.indexOf(':');
+    return {'type': stored.substring(0, split), 'value': stored.substring(split + 1)};
   }
 
   Future<int> createOrder({required int clientId, required String brand, required String model, required String failure, required String condition, required String accessories, required String technician, double labor = 0, double parts = 0, double discount = 0, double deposit = 0, String notes = '', String imei = '', String serial = '', int warrantyDays = 30}) async {
