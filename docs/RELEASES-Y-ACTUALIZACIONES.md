@@ -171,3 +171,15 @@ La publicación automatizada no sustituye la última comprobación física entre
 - El acceso a la garantía se presenta como texto interactivo, sin icono ni contorno.
 - Se conservan el indicador de estado, su animación por estado, el resumen económico y la consulta de garantía.
 - Publicación .0053: mismo package ID, certificado estable y canal oficial App Manager / GitHub Releases.
+
+
+## Refacciones de taller separadas del cobro POS (.0054)
+
+- El inventario es un catálogo único de artículos disponibles para venta en POS y para consumo interno en expedientes.
+- En POS, agregar el artículo al carrito conserva su precio de venta, genera una venta normal y registra el ingreso correspondiente.
+- En un expediente, el botón «Agregar refacción» solo solicita artículo y cantidad. No solicita ni muestra precio al cliente.
+- Al confirmar una refacción, se valida existencia suficiente, se descuenta el stock y se registra el movimiento OUT vinculado al folio del expediente.
+- La refacción queda registrada con importe facturable cero: no modifica parts_total, total, saldo, pagos ni caja. Su importe ya está incluido en la cotización del técnico y no debe cobrarse dos veces.
+- La sincronización de la salida incluye los indicadores inventory_only=true y billing_mode=INCLUDED_IN_QUOTE para distinguirla de una venta POS.
+- Los registros históricos que ya tenían precio en order_parts conservan sus importes y se muestran como registros anteriores; no se recalculan ni se alteran.
+- Publicación .0054: mismo package ID, certificado estable y canal oficial App Manager / GitHub Releases.
