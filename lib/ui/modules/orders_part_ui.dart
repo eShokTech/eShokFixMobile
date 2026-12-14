@@ -12,7 +12,6 @@ class _OrderPartDialogState extends State<OrderPartDialog> {
   List<Map<String, Object?>> _items = [];
   int? _itemId;
   final quantity = TextEditingController(text: '1');
-  final price = TextEditingController(text: '0');
   bool loading = true;
   bool saving = false;
 
@@ -29,7 +28,6 @@ class _OrderPartDialogState extends State<OrderPartDialog> {
       _items = items.where((item) => _num(item['stock']) > 0).toList();
       if (_items.isNotEmpty) {
         _itemId = _items.first['id'] as int;
-        price.text = _num(_items.first['price']).toStringAsFixed(2);
       }
       loading = false;
     });
@@ -38,22 +36,20 @@ class _OrderPartDialogState extends State<OrderPartDialog> {
   @override
   void dispose() {
     quantity.dispose();
-    price.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final qty = double.tryParse(quantity.text.trim());
-    final unitPrice = double.tryParse(price.text.trim());
-    if (_itemId == null || qty == null || unitPrice == null) {
+    if (_itemId == null || qty == null || !qty.isFinite || qty <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Selecciona una refacción e indica cantidad y precio válidos.'),
+        content: Text('Selecciona una refacción e indica una cantidad válida.'),
       ));
       return;
     }
     setState(() => saving = true);
     try {
-      await widget.store.addOrderPart(widget.orderId, _itemId!, qty, unitPrice: unitPrice);
+      await widget.store.addOrderPart(widget.orderId, _itemId!, qty);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -93,15 +89,14 @@ class _OrderPartDialogState extends State<OrderPartDialog> {
             if (selected != null) {
               setState(() {
               _itemId = value;
-              price.text = _num(selected!['price']).toStringAsFixed(2);
             });
             }
           },
         ),
         const SizedBox(height: 9),
         _field(quantity, 'Cantidad', required: true, number: true),
-        const SizedBox(height: 8),
-        _field(price, 'Precio unitario al cliente', required: true, number: true),
+        const SizedBox(height: 10),
+        const Text('La refacción solo descuenta existencias. Su importe ya está incluido en la cotización del técnico y no genera otro cargo.', style: TextStyle(fontSize: 12, color: Color(0xFF746A80))),
       ])),
       actions: [
         TextButton(onPressed: saving ? null : () => Navigator.pop(context, false), child: const Text('Cancelar')),
