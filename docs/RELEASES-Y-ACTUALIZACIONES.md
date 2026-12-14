@@ -150,3 +150,15 @@ La publicación automatizada no sustituye la última comprobación física entre
 - El icono del flujo de trabajo tiene un aro con resplandor lila animado durante diagnóstico y reparación; verde en LISTO; morado fijo en ENTREGADO; rojo fijo en CANCELADO.
 - Se mantiene el apartado de piezas para una siguiente definición funcional, sin alterar su lógica ni el POS.
 - Publicación .0051: mismo identificador de paquete, certificado estable y canal oficial App Manager / GitHub Releases.
+
+
+## Encabezado de expediente y consulta de garantía (.0052)
+
+- La fecha de ingreso se presenta con la etiqueta «Registrado» en todos los expedientes, incluidos los históricos que se muestran con la misma fecha de recepción.
+- El encabezado mantiene folio, estado, marca/modelo y cliente; prioriza servicio, técnico asignado, contacto, entrega estimada y falla reportada.
+- El resumen económico existente se conserva: total, anticipo y restante.
+- El icono de estado del flujo de trabajo tiene resplandor neón lila animado durante diagnóstico y reparación, verde fijo en LISTO, morado fijo en ENTREGADO y rojo fijo en CANCELADO.
+- Al terminar la reparación, si el expediente tiene días de garantía asignados, aparece un botón en la esquina inferior derecha del encabezado. En LISTO indica que el periodo inicia al entregar el equipo. Después de la entrega muestra garantía vigente o vencida.
+- El botón abre un registro de solo consulta con folio, equipo, servicio, cliente, duración, fecha de inicio y vencimiento. El inicio se calcula desde delivered_at para no consumir garantía antes de que el cliente reciba el equipo.
+- No se altera el apartado de piezas ni el POS; quedan para una definición funcional posterior.
+- Publicación .0052: mismo package ID, certificado estable y canal oficial App Manager / GitHub Releases.
