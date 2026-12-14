@@ -497,6 +497,135 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
     });
   }
+  Future<Map<String, Object?>?> latestDiagnosticReport(int orderId) async {
+    requirePermission('orders.view');
+    final rows = await db.query(
+      'diagnostic_reports',
+      where: 'order_id=?',
+      whereArgs: [orderId],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> saveDiagnosticReport(
+    int orderId, {
+    required bool repairable,
+    required String findings,
+    required String recommendation,
+    String proposedService = '',
+    double labor = 0,
+    double parts = 0,
+    double discount = 0,
+  }) async {
+    requirePermission('orders.manage');
+    final values = [labor, parts, discount];
+    if (values.any((value) => !value.isFinite || value < 0)) {
+      throw ArgumentError('La cotización contiene importes no válidos.');
+    }
+    if (findings.trim().isEmpty) {
+      throw ArgumentError('Describe al menos una falla encontrada.');
+    }
+    if (repairable && proposedService.trim().isEmpty) {
+      throw ArgumentError('Selecciona el servicio que se propone realizar.');
+    }
+    final total = FinancialRules.money(labor + parts - discount);
+    if (discount > labor + parts) {
+      throw ArgumentError('El descuento no puede superar la cotización.');
+    }
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query(
+        'service_orders',
+        columns: ['folio', 'status', 'service_name'],
+        where: 'id=?',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('Orden no encontrada.');
+      final status = OrderWorkflow.normalizeStatus(rows.first['status']?.toString() ?? '');
+      if (status != 'DIAGNOSTICO' && status != 'ESPERANDO_AUTORIZACION') {
+        throw StateError('El informe solo se puede emitir desde Diagnóstico o Esperando autorización.');
+      }
+      final outcome = repairable ? 'REPAIRABLE' : 'UNREPAIRABLE';
+      final nextStatus = repairable ? 'ESPERANDO_AUTORIZACION' : 'LISTO';
+      final reportId = await tx.insert('diagnostic_reports', {
+        'order_id': orderId,
+        'outcome': outcome,
+        'findings': findings.trim(),
+        'recommendation': recommendation.trim(),
+        'proposed_service': repairable ? proposedService.trim() : '',
+        'quote_labor': repairable ? FinancialRules.money(labor) : 0,
+        'quote_parts': repairable ? FinancialRules.money(parts) : 0,
+        'quote_discount': repairable ? FinancialRules.money(discount) : 0,
+        'quote_total': repairable ? total : 0,
+        'report_status': 'READY',
+        'created_at': now,
+      });
+      await tx.update('service_orders', {
+        'diagnosis': findings.trim(),
+        'status': nextStatus,
+        'authorization_status': 'PENDING',
+        'authorized_at': null,
+        'authorized_by': '',
+        'authorization_method': '',
+        'authorization_note': '',
+      }, where: 'id=?', whereArgs: [orderId]);
+      await tx.insert('order_events', {
+        'order_id': orderId,
+        'from_status': OrderWorkflow.legacyStatus(status),
+        'to_status': OrderWorkflow.legacyStatus(nextStatus),
+        'description': repairable
+            ? 'Diagnóstico enviado para autorización · Cotización ${FinancialRules.money(total)}'
+            : 'Diagnóstico sin reparación viable · Se notificó al cliente para recoger el equipo.',
+        'created_at': now,
+      });
+      await tx.insert('audit_log', {
+        'entity': 'diagnostic_report',
+        'entity_id': reportId,
+        'action': 'CREATE',
+        'detail': '${repairable ? 'REPARABLE' : 'NO_REPARABLE'} · ${findings.trim()}',
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order',
+        'entity_id': orderId,
+        'operation': 'DIAGNOSTIC_REPORT',
+        'payload': jsonEncode({
+          'status': OrderWorkflow.legacyStatus(nextStatus),
+          'workflow_status': nextStatus,
+          'diagnostic_report': {
+            'id': reportId,
+            'outcome': outcome,
+            'findings': findings.trim(),
+            'recommendation': recommendation.trim(),
+            'proposed_service': repairable ? proposedService.trim() : '',
+            'quote_labor': repairable ? FinancialRules.money(labor) : 0,
+            'quote_parts': repairable ? FinancialRules.money(parts) : 0,
+            'quote_discount': repairable ? FinancialRules.money(discount) : 0,
+            'quote_total': repairable ? total : 0,
+          },
+        }),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+  }
+
+  Future<void> markDiagnosticReportSent(int reportId) async {
+    requirePermission('orders.manage');
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query('diagnostic_reports', where: 'id=?', whereArgs: [reportId], limit: 1);
+      if (rows.isEmpty) throw StateError('No se encontró el informe de diagnóstico.');
+      await tx.update('diagnostic_reports', {'report_status': 'SENT', 'sent_at': now}, where: 'id=?', whereArgs: [reportId]);
+      await tx.insert('audit_log', {'entity': 'diagnostic_report', 'entity_id': reportId, 'action': 'WHATSAPP_OPENED', 'detail': 'Se abrió WhatsApp para enviar el informe.', 'created_at': now});
+      await tx.insert('sync_outbox', {'entity': 'diagnostic_report', 'entity_id': reportId, 'operation': 'UPDATE', 'payload': jsonEncode({'report_status': 'SENT', 'sent_at': now}), 'created_at': now});
+    });
+    notifyDataChanged();
+  }
+
   Future<void> updateDiagnosis(int id, String diagnosis, String notes) async {
     requirePermission('orders.manage');
     
@@ -698,7 +827,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     requirePermission('orders.view'); return db.query('order_events', where: 'order_id=?', whereArgs: [id], orderBy: 'id DESC'); }
   Future<List<Map<String, Object?>>> orderEvidence(int id) {
     requirePermission('orders.view'); return db.query('evidences', where: 'order_id=?', whereArgs: [id], orderBy: 'id DESC'); }
-  Future<void> addEvidence(int orderId, String path, String caption) async {
+  Future<void> addEvidence(int orderId, String path, String caption, {String category = 'GENERAL'}) async {
     requirePermission('orders.manage');
     if (path.trim().isEmpty) {
       throw ArgumentError('Selecciona una fotografía para guardar.');
@@ -720,6 +849,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'file_path': path,
         'caption': caption.trim(),
         'kind': 'photo',
+        'category': category,
         'created_at': now,
       });
       await tx.insert('audit_log', {
@@ -735,7 +865,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'entity': 'service_order',
         'entity_id': orderId,
         'operation': 'UPDATE',
-        'payload': jsonEncode({'evidence_added': id}),
+        'payload': jsonEncode({'evidence_added': id, 'category': category}),
         'created_at': now,
       });
       await tx.insert('sync_outbox', {
