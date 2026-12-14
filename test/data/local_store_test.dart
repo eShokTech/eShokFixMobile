@@ -449,7 +449,7 @@ void main() {
       accessories: 'Equipo solamente',
       technician: 'Técnico',
     );
-    final file = File('${databasePath}.evidence.jpg');
+    final file = File("$databasePath.evidence.jpg");
     await file.writeAsBytes([1, 2, 3, 4, 5]);
     addTearDown(() async { if (await file.exists()) await file.delete(); });
     await store.addEvidence(
