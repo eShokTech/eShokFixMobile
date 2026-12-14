@@ -601,17 +601,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
   }
 
-  Future<void> _operationalStage(String stage) async {
-    try {
-      await widget.store.setOrderOperationalStage(widget.orderId, stage: stage);
-      if (mounted) setState(_refresh);
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
-      }
-    }
-  }
-
   Future<void> _diagnosis(String current, String notes) async {
     final d = TextEditingController(text: current), n = TextEditingController(text: notes);
     final result = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('Diagnóstico técnico'), content: SizedBox(width: 480, child: Column(mainAxisSize: MainAxisSize.min, children: [TextField(controller: d, maxLines: 4, decoration: const InputDecoration(labelText: 'Diagnóstico')), const SizedBox(height: 8), TextField(controller: n, maxLines: 3, decoration: const InputDecoration(labelText: 'Notas internas'))])), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar'))]));
@@ -1794,11 +1783,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     IconButton(
                       tooltip: 'Eliminar aviso (administrador)',
                       onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(context);
                         try {
                           await widget.store.deleteEvidenceComplianceNotice(widget.orderId);
                           if (mounted) setState(_refresh);
                         } catch (error) {
-                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+                          messenger.showSnackBar(SnackBar(content: Text('$error')));
                         }
                       },
                       icon: const Icon(Icons.delete_outline, color: Color(0xFF9A6415)),
