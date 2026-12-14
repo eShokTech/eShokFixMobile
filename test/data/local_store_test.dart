@@ -943,4 +943,35 @@ void main() {
   });
 
 
+ 
+  test('pending extra repair must be authorized or rejected before marking order ready', () async {
+    final clientId = await store.saveClient(name: 'Cliente extra pendiente');
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      serviceName: 'Cambio de batería',
+      brand: 'Motorola',
+      model: 'G',
+      failure: 'Batería dañada',
+      condition: 'Equipo íntegro',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico',
+      labor: 450,
+    );
+    final findingId = await store.createExtraFinding(
+      orderId,
+      description: 'Marco deformado',
+      recommendation: 'Sustituir marco',
+      labor: 100,
+      parts: 150,
+    );
+    await expectLater(
+      store.setOrderStatus(orderId, 'LISTO'),
+      throwsA(isA<StateError>()),
+    );
+    await store.rejectExtraFinding(findingId, reason: 'Cliente no acepta el costo');
+    expect((await store.extraFindings(orderId)).single['status'], 'REJECTED');
+    await store.setOrderStatus(orderId, 'LISTO');
+    expect((await store.order(orderId))!['status'], 'LISTO');
+  });
+
 }
