@@ -2143,9 +2143,23 @@ class LecturaSyncService {
         await tx.delete('payments', where: 'order_id=?', whereArgs: [orderId]);
         await tx.delete('order_refunds', where: 'order_id=?', whereArgs: [orderId]);
         await tx.delete('order_events', where: 'order_id=?', whereArgs: [orderId]);
+        await tx.delete('diagnostic_reports', where: 'order_id=?', whereArgs: [orderId]);
         await tx.delete('order_parts', where: 'order_id=?', whereArgs: [orderId]);
         await tx.delete('warranties', where: 'order_id=?', whereArgs: [orderId]);
         await tx.delete('cash_movements', where: 'related_order_id=?', whereArgs: [orderId]);
+        final rawDiagnosticReports = data['diagnostic_reports'];
+        if (rawDiagnosticReports is List) {
+          for (final raw in rawDiagnosticReports) {
+            if (raw is! Map) continue;
+            final report = Map<String, Object?>.from(
+              raw.map((key, value) => MapEntry(key.toString(), value)),
+            )..remove('id');
+            await tx.insert('diagnostic_reports', {
+              ...report,
+              'order_id': orderId,
+            });
+          }
+        }
         final rawEvents = data['events'];
         if (rawEvents is List) {
           for (final raw in rawEvents) {
