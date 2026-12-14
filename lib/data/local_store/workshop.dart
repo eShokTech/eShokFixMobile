@@ -760,6 +760,18 @@ extension LocalStoreWorkshopOperations on LocalStore {
       if (status != 'DIAGNOSTICO' && status != 'ESPERANDO_AUTORIZACION') {
         throw StateError('El informe solo se puede emitir desde Diagnóstico o Esperando autorización.');
       }
+      if (!repairable) {
+        final deliveryEvidence = await tx.query(
+          'evidences',
+          columns: ['id'],
+          where: 'order_id=? AND category=?',
+          whereArgs: [orderId, 'ENTREGA'],
+          limit: 1,
+        );
+        if (deliveryEvidence.isEmpty) {
+          throw StateError('Antes de notificar un diagnóstico no reparable, registra una fotografía de cómo se entrega el equipo.');
+        }
+      }
       final outcome = repairable ? 'REPAIRABLE' : 'UNREPAIRABLE';
       final nextStatus = repairable ? 'ESPERANDO_AUTORIZACION' : 'LISTO';
       final reportId = await tx.insert('diagnostic_reports', {
