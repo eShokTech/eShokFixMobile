@@ -475,6 +475,7 @@ class _NewOrderDialogState extends State<NewOrderDialog> {
   final _accessValue = TextEditingController();
   String _accessType = 'none';
   List<int> _patternNodes = [];
+  int _patternReset = 0;
   List<Map<String, Object?>> _clients = [];
   int? _clientId;
   bool _saving = false;
@@ -486,6 +487,10 @@ class _NewOrderDialogState extends State<NewOrderDialog> {
   double _v(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
   Future<void> _save() async {
     if (!_form.currentState!.validate() || _clientId == null) return;
+    if ((_accessType == 'password' || _accessType == 'pin') && _accessValue.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Captura el acceso o selecciona Sin acceso.')));
+      return;
+    }
     if (_accessType == 'pattern' && _patternNodes.length < 4) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El patrón debe contener al menos 4 puntos.')));
       return;
@@ -530,7 +535,7 @@ class _NewOrderDialogState extends State<NewOrderDialog> {
           DropdownMenuItem(value: 'pin', child: Text('PIN')),
           DropdownMenuItem(value: 'pattern', child: Text('Patrón')),
         ],
-        onChanged: (v) => setState(() { _accessType = v ?? 'none'; _accessValue.clear(); _patternNodes.clear(); }),
+        onChanged: (v) => setState(() { _accessType = v ?? 'none'; _accessValue.clear(); _patternNodes.clear(); _patternReset++; }),
       ),
       if (_accessType == 'password' || _accessType == 'pin') ...[
         const SizedBox(height: 8),
@@ -538,8 +543,8 @@ class _NewOrderDialogState extends State<NewOrderDialog> {
       ],
       if (_accessType == 'pattern') ...[
         const SizedBox(height: 8),
-        PatternLockPad(onChanged: (nodes) => _patternNodes = nodes),
-        Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => setState(() => _patternNodes.clear()), icon: const Icon(Icons.refresh), label: const Text('Borrar patrón'))),
+        PatternLockPad(key: ValueKey(_patternReset), onChanged: (nodes) => _patternNodes = nodes),
+        Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => setState(() { _patternNodes.clear(); _patternReset++; }), icon: const Icon(Icons.refresh), label: const Text('Borrar patrón'))),
       ],
       const SizedBox(height: 9), _field(_notes, 'Notas internas', lines: 2),
       if (_clientId != null) Align(alignment: Alignment.centerLeft, child: Text('El registro genera folio, historial y evento de recepción.', style: TextStyle(fontSize: 10, color: Colors.grey.shade600))),
