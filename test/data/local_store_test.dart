@@ -636,7 +636,18 @@ void main() {
     var order = await store.order(orderId);
     expect((order!['parts_total'] as num).toDouble(), 0);
     expect((order['total'] as num).toDouble(), 150);
+    var assignedParts = await store.orderParts(orderId);
+    expect(assignedParts, hasLength(1));
 
+    await store.removeOrderPart(orderId, assignedParts.single['id'] as int);
+    inventory = await store.inventory(query: 'TEST-CHARGE');
+    expect(inventory.single['stock'], 2);
+    order = await store.order(orderId);
+    expect((order!['parts_total'] as num).toDouble(), 0);
+    expect((order['total'] as num).toDouble(), 150);
+    expect(await store.orderParts(orderId), isEmpty);
+
+    await store.addOrderPart(orderId, itemId, 1);
     await expectLater(
       store.addOrderPart(orderId, itemId, 2),
       throwsA(isA<StateError>()),
