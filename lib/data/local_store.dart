@@ -6,6 +6,7 @@ import 'database_backup_service.dart';
 import 'enterprise_identity_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../domain/workflow.dart';
 import '../domain/financial_rules.dart';
 
@@ -256,6 +257,19 @@ class LocalStore {
   DateTime? _lastActivityAt;
   EnterpriseIdentityService? _enterpriseIdentity;
   final ValueNotifier<int> dataRevision = ValueNotifier<int>(0);
+  static const FlutterSecureStorage _orderCredentialStorage = FlutterSecureStorage();
+
+  Future<void> saveOrderAccess(int orderId, String type, String value) async {
+    if (type == 'none' || value.isEmpty) { await _orderCredentialStorage.delete(key: 'order_access_$orderId'); return; }
+    await _orderCredentialStorage.write(key: 'order_access_$orderId', value: '$type:$value');
+  }
+
+  Future<Map<String,String>> orderAccess(int orderId) async {
+    final raw = await _orderCredentialStorage.read(key: 'order_access_$orderId');
+    if (raw == null || !raw.contains(':')) return {'type':'none','value':''};
+    final split = raw.indexOf(':');
+    return {'type':raw.substring(0,split),'value':raw.substring(split+1)};
+  }
 
   void notifyDataChanged() => dataRevision.value++;
 
