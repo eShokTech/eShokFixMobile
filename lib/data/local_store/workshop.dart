@@ -642,7 +642,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     await db.transaction((tx) async {
       final orders = await tx.query(
         'service_orders',
-        columns: ['folio', 'status'],
+        columns: ['folio', 'status', 'labor', 'parts_total', 'discount', 'paid'],
         where: 'id=?',
         whereArgs: [orderId],
         limit: 1,
@@ -660,6 +660,25 @@ extension LocalStoreWorkshopOperations on LocalStore {
       );
       if (parts.isEmpty) throw StateError('La refacción ya no existe en este expediente.');
       final part = parts.first;
+      final order = orders.first;
+      final previousLineTotal = (part['line_total'] as num?)?.toDouble() ?? 0;
+      final oldPartsTotal = (order['parts_total'] as num).toDouble();
+      final newPartsTotal = FinancialRules.money((oldPartsTotal - previousLineTotal).clamp(0, double.infinity));
+      final newTotal = OrderPartAccounting.orderTotal(
+        labor: (order['labor'] as num).toDouble(),
+        parts: newPartsTotal,
+        discount: (order['discount'] as num).toDouble(),
+      );
+      final alreadyPaid = (order['paid'] as num).toDouble();
+      if (newTotal + 0.01 < alreadyPaid) {
+        throw StateError('No se puede quitar esta refacción porque el nuevo total quedaría por debajo de lo ya cobrado.');
+      }
+      if (previousLineTotal > 0) {
+        await tx.update('service_orders', {
+          'parts_total': newPartsTotal,
+          'total': newTotal,
+        }, where: 'id=?', whereArgs: [orderId]);
+      }
       final itemId = part['item_id'] as int?;
       final quantity = (part['quantity'] as num).toDouble();
       if (itemId != null) {
@@ -705,6 +724,9 @@ extension LocalStoreWorkshopOperations on LocalStore {
           'item_id': itemId,
           'quantity': quantity,
           'inventory_restore': true,
+          'removed_line_total': previousLineTotal,
+          'parts_total': newPartsTotal,
+          'total': newTotal,
         }),
         'created_at': now,
       });
