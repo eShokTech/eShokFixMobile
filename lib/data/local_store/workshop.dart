@@ -856,6 +856,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
       throw StateError('No se permite pasar de ${OrderWorkflow.label(old)} a ${OrderWorkflow.label(canonicalNext)}.');
     }
     if (old == canonicalNext) return;
+    if (canonicalNext == 'ESPERANDO_AUTORIZACION') {
+      final report = await latestDiagnosticReport(id);
+      if (report == null || !const {'READY', 'OPENED'}.contains(report['report_status'])) {
+        throw StateError('Primero finaliza el diagnóstico y guarda el informe para el cliente.');
+      }
+    }
     if (canonicalNext == 'EN_REPARACION' && current['authorization_status'] != 'APPROVED') {
       throw StateError('Primero registra la autorización del cliente.');
     }
