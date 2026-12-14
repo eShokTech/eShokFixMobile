@@ -556,6 +556,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
   }
   Future<void> _notifyReady(Map<String, Object?> order) async {
+    final saved = await _evidence(requiredCategory: 'ENTREGA');
+    if (!saved || !mounted) return;
     try {
       await widget.store.setOrderStatus(widget.orderId, 'LISTO');
       final refreshed = await widget.store.order(widget.orderId);
@@ -567,7 +569,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(() => launchUrl(uri, mode: LaunchMode.externalApplication));
       if (mounted) {
         setState(_refresh);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(launched ? 'Orden lista y WhatsApp abierto para notificar al cliente.' : 'Orden marcada como lista. No se pudo abrir WhatsApp.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(launched ? 'Evidencia de entrega guardada. Orden lista y WhatsApp abierto.' : 'Orden lista. No se pudo abrir WhatsApp.')));
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
@@ -1206,7 +1208,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     secondAmount.dispose();
     ref.dispose();
   }
-  Future<void> _evidence() async {
+  Future<bool> _evidence({String? requiredCategory}) async {
     if (_evidenceInProgress) return;
     setState(() => _evidenceInProgress = true);
 
@@ -1220,7 +1222,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           builder: (_) => const OrderEvidenceCameraPage(),
         ),
       );
-      if (!mounted || captured == null || captured.isEmpty) return;
+      if (!mounted || captured == null || captured.isEmpty) return false;
 
       final docs = await getApplicationDocumentsDirectory();
       final evidenceDir = Directory(p.join(docs.path, 'evidence'));
@@ -1249,14 +1251,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           throw StateError('No se pudo copiar completa la fotografía ${index + 1}.');
         }
       }
-      if (!mounted) return;
+      if (!mounted) return false;
 
       final review = await showDialog<Map<String, Object?>>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => EvidenceBatchReviewDialog(files: stagedFiles),
+        builder: (_) => EvidenceBatchReviewDialog(files: stagedFiles, requiredCategory: requiredCategory),
       );
-      if (!mounted || review == null) return;
+      if (!mounted || review == null) return false;
       final captions = (review['captions'] as List).cast<String>();
       final category = _str(review['category'], 'GENERAL');
 
@@ -1280,6 +1282,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           ),
         ),
       );
+      return true;
     } catch (error) {
       if (mounted) {
         final partial = savedPaths.isEmpty
@@ -1290,6 +1293,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         );
         if (savedPaths.isNotEmpty) setState(_refresh);
       }
+      return false;
     } finally {
       for (final file in stagedFiles) {
         if (savedPaths.contains(file.path)) continue;
@@ -2339,8 +2343,13 @@ class _OrderEvidenceCameraPageState extends State<OrderEvidenceCameraPage>
 }
 
 class EvidenceBatchReviewDialog extends StatefulWidget {
-  const EvidenceBatchReviewDialog({super.key, required this.files});
+  const EvidenceBatchReviewDialog({
+    super.key,
+    required this.files,
+    this.requiredCategory,
+  });
   final List<File> files;
+  final String? requiredCategory;
 
   @override
   State<EvidenceBatchReviewDialog> createState() => _EvidenceBatchReviewDialogState();
@@ -2353,6 +2362,7 @@ class _EvidenceBatchReviewDialogState extends State<EvidenceBatchReviewDialog> {
   @override
   void initState() {
     super.initState();
+    _category = widget.requiredCategory ?? 'DAÑO_PREVIO';
     _captions = List.generate(widget.files.length, (_) => TextEditingController());
   }
 
@@ -2391,6 +2401,9 @@ class _EvidenceBatchReviewDialogState extends State<EvidenceBatchReviewDialog> {
               DropdownButtonFormField<String>(
                 initialValue: _category,
                 decoration: const InputDecoration(labelText: 'Tipo de evidencia'),
+                onChanged: widget.requiredCategory == null
+                    ? (value) => setState(() => _category = value ?? _category)
+                    : null,
                 items: const [
                   DropdownMenuItem(value: 'DAÑO_PREVIO', child: Text('Daño previo al ingreso')),
                   DropdownMenuItem(value: 'DIAGNOSTICO', child: Text('Hallazgos del diagnóstico')),
@@ -2398,7 +2411,6 @@ class _EvidenceBatchReviewDialogState extends State<EvidenceBatchReviewDialog> {
                   DropdownMenuItem(value: 'PROCESO', child: Text('Proceso de reparación')),
                   DropdownMenuItem(value: 'ENTREGA', child: Text('Condición al entregar')),
                 ],
-                onChanged: (value) => setState(() => _category = value ?? _category),
               ),
               const SizedBox(height: 12),
               Flexible(
