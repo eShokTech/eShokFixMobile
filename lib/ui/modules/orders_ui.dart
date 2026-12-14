@@ -3050,7 +3050,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         pw.Text('Anticipos y pagos: ${_money(order['paid'])}'),
         pw.Text('Saldo: ${_money(_num(order['total']) - _num(order['paid']))}'),
         pw.Divider(),
-        pw.Text(_finalWarrantyDays > 0 ? 'GARANTÍA: $_finalWarrantyDays días' : 'SERVICIO SIN GARANTÍA', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+        pw.Text(_finalWarrantyDays > 0 ? 'GARANTÍA: $_finalWarrantyDays días' : 'SERVICIO SIN GARANTÍA', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
         if (_finalWarrantyDays > 0) ...[
           pw.Text('Inicio: ${_date(warrantyStart.toIso8601String())}'),
           pw.Text('Vence: ${_date(warrantyEnd!.toIso8601String())}'),
