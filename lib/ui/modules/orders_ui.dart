@@ -764,6 +764,108 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
   }
 
+  Future<void> _createExtraFinding(Map<String, Object?> order) async {
+    final description = TextEditingController();
+    final recommendation = TextEditingController();
+    final labor = TextEditingController(text: '0');
+    final parts = TextEditingController(text: '0');
+    final discount = TextEditingController(text: '0');
+    final result = await showDialog<Map<String, Object?>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Falla extra encontrada'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Registra el desperfecto no reportado al ingresar. Se enviará al cliente para autorización y no se sumará al total hasta que acepte.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+                const SizedBox(height: 12),
+                TextField(controller: description, maxLines: 3, decoration: const InputDecoration(labelText: 'Falla encontrada', hintText: 'Describe el daño adicional')),
+                const SizedBox(height: 8),
+                TextField(controller: recommendation, maxLines: 2, decoration: const InputDecoration(labelText: 'Trabajo recomendado')),
+                const SizedBox(height: 8),
+                TextField(controller: labor, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Mano de obra'), onChanged: (_) => setD(() {})),
+                const SizedBox(height: 8),
+                TextField(controller: parts, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Refacciones'), onChanged: (_) => setD(() {})),
+                const SizedBox(height: 8),
+                TextField(controller: discount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Descuento'), onChanged: (_) => setD(() {})),
+                const SizedBox(height: 8),
+                Align(alignment: Alignment.centerRight, child: Text('Cotización adicional: ${_money(_num(labor.text) + _num(parts.text) - _num(discount.text))}', style: const TextStyle(fontWeight: FontWeight.w900, color: eShokPurple))),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(ctx, {
+                'description': description.text,
+                'recommendation': recommendation.text,
+                'labor': _num(labor.text),
+                'parts': _num(parts.text),
+                'discount': _num(discount.text),
+              }),
+              icon: const Icon(Icons.send),
+              label: const Text('Guardar y notificar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null || !mounted) {
+      description.dispose(); recommendation.dispose(); labor.dispose(); parts.dispose(); discount.dispose();
+      return;
+    }
+    try {
+      final id = await widget.store.createExtraFinding(
+        widget.orderId,
+        description: _str(result['description']),
+        recommendation: _str(result['recommendation']),
+        labor: _num(result['labor']),
+        parts: _num(result['parts']),
+        discount: _num(result['discount']),
+      );
+      final refreshed = await widget.store.order(widget.orderId);
+      final phone = _str(refreshed?['whatsapp']).isNotEmpty ? _str(refreshed?['whatsapp']) : _str(refreshed?['client_phone']);
+      final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+      final international = digits.length == 10 ? '52$digits' : digits;
+      final message = 'Hola ${_str(refreshed?['client_name'], _str(order['client_name']))}. Durante la reparación del equipo ${_str(refreshed?['brand'])} ${_str(refreshed?['model'])}, folio ${_str(refreshed?['folio'])}, encontramos una falla adicional:\n\n${_str(result['description'])}\n\nTrabajo recomendado: ${_str(result['recommendation'])}\n\nCotización adicional: ${_money(_num(result['labor']) + _num(result['parts']) - _num(result['discount']))}\n\n¿Autorizas que realicemos este trabajo? El importe solo se agregará al total si nos confirmas.';
+      final uri = Uri.https('wa.me', '/$international', {'text': message});
+      final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(() => launchUrl(uri, mode: LaunchMode.externalApplication));
+      if (mounted) {
+        setState(_refresh);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(launched ? 'Se abrió WhatsApp. La falla extra quedó pendiente de autorización.' : 'La falla extra quedó guardada, pero no se pudo abrir WhatsApp.')));
+      }
+      if (id < 1) throw StateError('No se pudo guardar la falla adicional.');
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo registrar la falla extra: $error')));
+    } finally {
+      description.dispose(); recommendation.dispose(); labor.dispose(); parts.dispose(); discount.dispose();
+    }
+  }
+
+  Future<void> _authorizeExtraFinding(int findingId) async {
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => const CustomerAuthorizationDialog(),
+    );
+    if (result == null) return;
+    try {
+      await widget.store.authorizeExtraFinding(
+        findingId,
+        authorizedBy: result['authorizedBy'] ?? '',
+        method: result['method'] ?? 'PRESENCIAL',
+      );
+      if (mounted) {
+        setState(_refresh);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Falla extra autorizada y agregada al total del expediente.')));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   Future<void> _addPart() async {
     final saved = await showDialog<bool>(
       context: context,
