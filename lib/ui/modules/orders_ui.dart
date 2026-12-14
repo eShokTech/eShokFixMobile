@@ -761,6 +761,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
     try {
       final isRepairable = result['repairable'] == true;
+      if (!isRepairable) {
+        final evidenceSaved = await _evidence(requiredCategory: 'ENTREGA');
+        if (!evidenceSaved || !mounted) return;
+      }
       await widget.store.saveDiagnosticReport(
         widget.orderId,
         repairable: isRepairable,
