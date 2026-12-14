@@ -2067,7 +2067,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             if (rows.isEmpty) {
               return const EmptyState(
               title: 'Sin refacciones asignadas',
-              message: 'Las piezas agregadas aquí descuentan existencias y se suman al total de la orden.',
+              message: 'Las refacciones agregadas aquí solo descuentan existencias. Su importe ya está incluido en la cotización y no genera otro cargo.',
             );
             }
             return GlassCard(child: Column(children: rows.map((part) => ListTile(
@@ -2075,8 +2075,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.build_circle_outlined, color: eShokPurple),
               title: Text(_str(part['description']), style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: Text('${_num(part['quantity'])} × ${_money(part['unit_price'])}'),
-              trailing: Text(_money(part['line_total']), style: const TextStyle(fontWeight: FontWeight.w900)),
+              subtitle: Text('Cantidad: ${_num(part['quantity'])} · Salida de inventario'),
+              trailing: const Text('Incluida en cotización', style: TextStyle(fontSize: 10, color: Color(0xFF746A80), fontWeight: FontWeight.w700)),
             )).toList()));
           },
         ),
