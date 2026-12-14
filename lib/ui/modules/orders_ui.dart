@@ -586,16 +586,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             ? const Color(0xFFB65E69)
             : const Color(0xFF299B68);
     final label = pending ? 'Garantía por iniciar' : expired ? 'Garantía vencida' : 'Garantía vigente';
-    return OutlinedButton.icon(
+    return TextButton(
       onPressed: () => _showWarrantyRecord(order),
-      icon: Icon(Icons.verified_user_outlined, size: 15, color: color),
-      label: Text(label, style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w900)),
-      style: OutlinedButton.styleFrom(
+      style: TextButton.styleFrom(
         visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        side: BorderSide(color: color.withValues(alpha: .5)),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        foregroundColor: color,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
+      child: Text(label, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w800)),
     );
   }
 
@@ -1694,42 +1693,30 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             Text('${_str(o['brand'])} ${_str(o['model'])}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: eShokInk)),
             const SizedBox(height: 3),
             Text(_str(o['client_name']), style: const TextStyle(color: Color(0xFF70677E), fontWeight: FontWeight.w800)),
-            const SizedBox(height: 9),
-            Row(children: [
-              const Icon(Icons.assignment_turned_in_outlined, size: 15, color: Color(0xFF7952B5)),
-              const SizedBox(width: 6),
-              Expanded(child: Text('Registrado el ${_date(o['received_at'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF665C75), fontWeight: FontWeight.w800))),
-            ]),
-            const SizedBox(height: 11),
-            Wrap(spacing: 7, runSpacing: 7, children: [
-              _orderInfoPill(Icons.home_repair_service_outlined, _str(o['service_name'], 'Diagnóstico')),
-              if (_str(o['technician']).trim().isNotEmpty)
-                _orderInfoPill(Icons.engineering_outlined, 'Técnico: ${_str(o['technician'])}'),
-              if (_str(o['client_phone']).trim().isNotEmpty)
-                _orderInfoPill(Icons.phone_outlined, _str(o['client_phone'])),
-              if (_str(o['estimated_delivery_at']).trim().isNotEmpty)
-                _orderInfoPill(Icons.event_available_outlined, 'Entrega estimada: ${_date(o['estimated_delivery_at'])}'),
-            ]),
-            if (_str(o['failure_description']).trim().isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8F5FC),
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(color: const Color(0xFFE9E1F2)),
-                ),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Icon(Icons.report_problem_outlined, size: 15, color: Color(0xFF7952B5)),
-                  const SizedBox(width: 7),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Falla reportada', style: TextStyle(fontSize: 9, color: Color(0xFF877D93), fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 2),
-                    Text(_str(o['failure_description']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: eShokInk, fontWeight: FontWeight.w700)),
-                  ])),
-                ]),
+            const SizedBox(height: 8),
+            Text('Registrado: ${_date(o['received_at'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF877D93), fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            Text('Servicio: ${_str(o['service_name'], 'Diagnóstico')}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w700)),
+            if (_str(o['technician']).trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('Técnico: ${_str(o['technician'])}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w600)),
               ),
+            if (_str(o['client_phone']).trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('Contacto: ${_str(o['client_phone'])}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w600)),
+              ),
+            if (_str(o['estimated_delivery_at']).trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('Entrega estimada: ${_date(o['estimated_delivery_at'])}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w600)),
+              ),
+            if (_str(o['failure_description']).trim().isNotEmpty) ...[
+              const SizedBox(height: 9),
+              const Text('Falla reportada', style: TextStyle(fontSize: 10, color: Color(0xFF877D93), fontWeight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              Text(_str(o['failure_description']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w600)),
             ],
             if (const {'LISTO', 'ENTREGADO'}.contains(status) && _num(o['warranty_days']) > 0) ...[
               const SizedBox(height: 10),
