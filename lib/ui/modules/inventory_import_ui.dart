@@ -18,7 +18,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
   Future<void> _downloadTemplate() async {
     try {
       final workbook = Excel.createExcel();
-      final sheet = workbook['Inventario eShokFix'];
+      final sheet = workbook['Sheet1'];
       sheet.appendRow([
         TextCellValue('SKU'), TextCellValue('Código de barras'),
         TextCellValue('Nombre'), TextCellValue('Categoría'),
@@ -26,25 +26,14 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
         TextCellValue('Costo'), TextCellValue('Precio venta'),
         TextCellValue('Ubicación'),
       ]);
-      sheet.appendRow([
-        TextCellValue('REF-001'), TextCellValue('750000000001'),
-        TextCellValue('Pantalla OLED Samsung A15'), TextCellValue('Refacciones'),
-        IntCellValue(3), IntCellValue(1), DoubleCellValue(350),
-        DoubleCellValue(650), TextCellValue('Vitrina A'),
-      ]);
-      sheet.appendRow([
-        TextCellValue('ACC-001'), TextCellValue('750000000002'),
-        TextCellValue('Funda Samsung A15'), TextCellValue('Accesorios'),
-        IntCellValue(10), IntCellValue(2), DoubleCellValue(25),
-        DoubleCellValue(80), TextCellValue('Vitrina B'),
-      ]);
       final bytes = workbook.encode();
       if (bytes == null) throw StateError('No se pudo generar la plantilla Excel.');
-      await Share.shareXFiles([
-        XFile.fromData(bytes,
+      await SharePlus.instance.share(ShareParams(
+        files: [XFile.fromData(bytes,
           name: 'Plantilla_Inventario_eShokFix.xlsx',
-          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-      ], text: 'Plantilla oficial de inventario eShokFix. Edita las filas y vuelve a importarla.');
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
+        text: 'Plantilla oficial de inventario eShokFix. Agrega tus artículos debajo de los encabezados y vuelve a importarla.',
+      ));
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo generar la plantilla: $error')));
     }
