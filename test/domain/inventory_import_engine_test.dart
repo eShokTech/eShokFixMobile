@@ -75,7 +75,7 @@ void main() {
 
     test('uses the detected delimiter and preserves other punctuation', () {
       final rows = InventoryImportEngine.parseCsv(
-        'SKU;Nombre;Costo;Precio\\n'
+        'SKU;Nombre;Costo;Precio\n'
         'A1;Pantalla, Samsung A15;250,50;499,90',
       );
       expect(rows, hasLength(2));
@@ -84,8 +84,8 @@ void main() {
 
     test('detects tab-delimited exports', () {
       final rows = InventoryImportEngine.parseCsv(
-        'SKU\\tNombre\\tExistencia\\n'
-        'A1\\tCentro de carga\\t4',
+        'SKU\tNombre\tExistencia\n'
+        'A1\tCentro de carga\t4',
       );
       expect(rows, hasLength(2));
       expect(rows[1], ['A1', 'Centro de carga', '4']);
