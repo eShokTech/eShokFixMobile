@@ -15,19 +15,40 @@ class AuthUser {
     required this.username,
     required this.displayName,
     required this.role,
+    this.permissions = const <String>{},
   });
 
   final int id;
   final String username;
   final String displayName;
   final String role;
+  final Set<String> permissions;
 
-  factory AuthUser.fromRow(Map<String, Object?> row) => AuthUser(
-    id: row['id'] as int,
-    username: row['username'] as String,
-    displayName: row['display_name'] as String,
-    role: (row['role'] as String).toUpperCase(),
-  );
+  factory AuthUser.fromRow(Map<String, Object?> row) {
+    final raw = row['permissions_json'] as String? ?? '';
+    Set<String> permissions = <String>{};
+    if (raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) permissions = decoded.whereType<String>().toSet();
+      } catch (_) {}
+    }
+    if (permissions.isEmpty) {
+      permissions = rolePermissionsForLegacy((row['role'] as String).toUpperCase());
+    }
+    return AuthUser(
+      id: row['id'] as int,
+      username: row['username'] as String,
+      displayName: row['display_name'] as String,
+      role: (row['role'] as String).toUpperCase(),
+      permissions: permissions,
+    );
+  }
+
+  static Set<String> rolePermissionsForLegacy(String role) =>
+      AuthService.rolePermissions[role] ??
+      AuthService.legacyRolePermissions[role] ??
+      <String>{};
 }
 
 class AuthService {
