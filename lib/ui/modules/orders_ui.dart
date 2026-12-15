@@ -1975,12 +1975,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 },
               ),
             ],
-            if (status == 'LISTO' && balance <= 0.01 && _can('orders.manage'))
-              SizedBox(width: double.infinity, child: OutlinedButton.icon(
-                onPressed: () => _status('ENTREGADO'),
-                icon: const Icon(Icons.check_circle_outline),
-                label: const Text('Registrar entrega física del equipo'),
-              )),
             if (status == 'ENTREGADO')
               const Text('Este expediente ya fue entregado y está cerrado.', style: TextStyle(fontSize: 11, color: Color(0xFF258A62), fontWeight: FontWeight.w700)),
             if (evidenceNoticeActive) ...[
@@ -3007,13 +3001,20 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         days: _finalWarrantyDays,
         terms: _finalWarrantyTerms,
       );
+      // In the workshop's normal flow, payment is when the technician hands
+      // the repaired device back to the customer. Close delivery automatically.
+      await widget.store.setOrderStatus(
+        widget.order['id'] as int,
+        'ENTREGADO',
+        note: 'Servicio liquidado, garantía registrada y equipo entregado al cliente.',
+      );
       final refreshed = await widget.store.order(widget.order['id'] as int);
       if (!mounted) return;
       setState(() { _settled = true; _settledOrder = refreshed ?? widget.order; _saving = false; });
       widget.onSettled();
       if (printTicket) await _printTicket();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servicio liquidado. Garantía registrada.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servicio cobrado. Garantía activada y equipo marcado como entregado.')));
     } catch (error) {
       if (mounted) {
         setState(() => _saving = false);
@@ -3140,19 +3141,66 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
           ),
           if (_method == 'EFECTIVO') ...[
             const SizedBox(height: 10),
-            const Text('Moneda recibida', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            SegmentedButton<String>(
-              segments: [const ButtonSegment(value: 'MXN', label: Text('Pesos MXN')), if (_acceptUsd) const ButtonSegment(value: 'USD', label: Text('Dólares USD'))],
-              selected: {_acceptUsd ? _currency : 'MXN'},
-              onSelectionChanged: (v) => setState(() { _currency = v.first; _received.clear(); }),
+            const Text('Moneda', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 7),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: [
+                    const ButtonSegment(value: 'MXN', label: Text('Pesos MXN')),
+                    if (_acceptUsd) const ButtonSegment(value: 'USD', label: Text('Dólares USD')),
+                  ],
+                  selected: {_acceptUsd ? _currency : 'MXN'},
+                  onSelectionChanged: (v) => setState(() { _currency = v.first; _received.clear(); }),
+                ),
+              ),
             ),
             if (_currency == 'USD') ...[
-              const SizedBox(height: 8),
-              TextField(controller: _rate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Tipo de cambio (MXN por USD)'), onChanged: (_) => setState(() {})),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  child: TextField(
+                    controller: _rate,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Tipo de cambio (MXN por USD)'),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ),
             ],
-            const SizedBox(height: 8),
-            TextField(controller: _received, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: _currency == 'USD' ? 'Dólares recibidos' : 'Efectivo recibido', prefixText: _currency == 'USD' ? r'US$ ' : r'$ '), onChanged: (_) => setState(() {})),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: GlassCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_currency == 'USD' ? 'Dólares recibidos' : 'Efectivo recibido',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 7),
+                      TextField(
+                        controller: _received,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
+                        decoration: InputDecoration(
+                          prefixText: _currency == 'USD' ? r'US$ ' : r'$ ',
+                          hintText: '0.00',
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 6),
             Text('Equivalente: ${_money(_receivedInMxn)} · Cambio: ${_money((_receivedInMxn - due).clamp(0.0, double.infinity).toDouble())}', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
           ],
