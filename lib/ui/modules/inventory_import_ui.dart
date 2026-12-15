@@ -189,19 +189,20 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
       // Android opens the system document picker as a separate Activity.
       // Keep the authenticated workshop session alive until the picker returns;
       // otherwise MainActivity.onStop marks the session for logout.
-      final pickedFiles = await ExternalActivitySessionGuard.run(
+      final picked = await ExternalActivitySessionGuard.run(
         () => FilePicker.pickFiles(
           type: FileType.custom,
           allowedExtensions: ['xlsx', 'csv'],
+          withData: true,
         ),
       );
-      if (pickedFiles.isEmpty) {
+      if (picked == null || picked.files.isEmpty) {
         if (mounted) setState(() => _busy = false);
         return;
       }
-      final file = pickedFiles.single;
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) throw StateError('El archivo está vacío o no se pudo leer.');
+      final file = picked.files.single;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) throw StateError('El archivo está vacío o no se pudo leer.');
       final extension = (file.extension ?? '').toLowerCase();
       late final List<List<String>> rows;
       if (extension == 'csv') {
