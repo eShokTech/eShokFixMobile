@@ -307,6 +307,13 @@ class LocalStore {
         AuthService.can(user.role, permission);
   }
 
+  bool canAccess(String permission) {
+    final user = _authenticatedUser;
+    if (user == null) return false;
+    if (user.role == 'ADMIN') return true;
+    return user.permissions.contains(permission) || AuthService.can(user.role, permission);
+  }
+
   void requirePermission(String permission) {
     final user = _authenticatedUser;
     final last = _lastActivityAt;
