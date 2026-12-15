@@ -83,7 +83,7 @@ class InventoryImportEngine {
         } else {
           quoted = !quoted;
         }
-      } else if (!quoted && (ch == ',' || ch == ';' || ch == '\t')) {
+      } else if (!quoted && ch == delimiter) {
         row.add(cell.toString());
         cell.clear();
       } else if (!quoted && (ch == '\n' || ch == '\r')) {
@@ -159,7 +159,6 @@ class InventoryImportEngine {
   }
 
   static ({String kind, bool review, String reason}) classify(String name, String rowText) {
-    final n = normalize(name);
     final all = normalize('$name $rowText');
     const serviceTerms = [
       'cambio de', 'cambio pantalla', 'reemplazo de', 'reparacion', 'servicio', 'mano de obra',
