@@ -18,7 +18,6 @@ import '../data/local_store.dart';
 import '../data/auth_service.dart';
 import '../data/database_backup_service.dart';
 import '../data/app_update_service.dart';
-import '../data/multibranch_transfer_service.dart';
 import '../data/multibranch_license_service.dart';
 import '../data/lectura_sync_service.dart';
 import '../data/license_key_formatter.dart';
