@@ -783,12 +783,44 @@ class WarrantySettingsSection extends StatefulWidget {
 }
 
 class _WarrantySettingsSectionState extends State<WarrantySettingsSection> {
+  static const String _defaultWarrantyName = 'Garantía Estándar';
+  static const int _defaultWarrantyDays = 30;
+  static const String _defaultWarrantyCoverage = 'Piezas defectuosas de fabrica.';
+  static const String _defaultWarrantyClaim = 'Debe traer el ticket de su servicio/compra para poder hacer válida su garantía dentro de los días que está, este disponible para utilizarse';
+  static const String _defaultWarrantyResolution = 'Está garantía aplica en el cambio de la pieza defectuosa.';
+  static const String _defaultWarrantyConditions = '''No cubre desperfectos ocasionados por el cliente post reparación. Tampoco daños por humedad, sumergimiento indebido, caídas, rayones o marcas en la pieza, intervención de otros técnicos/talleres en el equipo. La garantía es exclusiva de la pieza y el trabajo que se realizaron, no incluye desperfectos que el equipo presentará antes de la reparación o durante la misma siendo notificado el dueño o solicitante de la reparación. La garantía en equipos con humedad o sumergimiento previo es efecto y causa de posibles desperfectos en el equipo en el futuro cercano o lejano, el cliente acepta de antemano y con conocimiento del mismo, los riesgos de las reparaciones en los equipos que presenten humedad o sumergimiento previo a la reparación.
+
+Aclaraciones complementarias:
+
+- La garantía únicamente podrá hacerse válida cuando la falla reportada corresponda directamente con un defecto de fabricación de la pieza instalada o con el trabajo realizado por el taller, según corresponda.
+
+- Cualquier daño ocasionado por manipulación, intervención o reparación realizada por terceros quedará fuera de cobertura cuando dicha intervención haya afectado la pieza o el trabajo originalmente garantizado.
+
+- La garantía no cubre daños físicos, eléctricos o funcionales ocasionados por factores externos posteriores a la reparación, ni fallas independientes de la pieza o servicio garantizado.
+
+- El taller podrá realizar una revisión técnica del equipo para determinar si la falla presentada corresponde a una situación cubierta por esta garantía. La aplicación de la garantía estará sujeta al resultado de dicha revisión.
+
+- Cuando proceda la garantía, el taller realizará el cambio de la pieza defectuosa conforme a las condiciones aquí establecidas, sin que ello implique la cobertura de daños adicionales ajenos a la reparación original.
+
+- La garantía comienza a contar a partir de la fecha de liquidación y entrega del servicio, y su vigencia corresponde al plazo indicado en el ticket.
+
+- Las condiciones y exclusiones aquí descritas no eliminan los derechos que correspondan al consumidor conforme a la legislación aplicable.''';
   List<Map<String, Object?>> _types = [];
   bool _loading = true;
   bool _saving = false;
 
   @override
   void initState() { super.initState(); _load(); }
+
+  Map<String, Object?> _defaultWarrantyType() => <String, Object?>{
+    'id': 'wty_standard_default',
+    'name': _defaultWarrantyName,
+    'days': _defaultWarrantyDays,
+    'coverage': _defaultWarrantyCoverage,
+    'claim_process': _defaultWarrantyClaim,
+    'resolution': _defaultWarrantyResolution,
+    'conditions': _defaultWarrantyConditions,
+  };
 
   Future<void> _load() async {
     try {
@@ -798,17 +830,24 @@ class _WarrantySettingsSectionState extends State<WarrantySettingsSection> {
         _types = decoded.whereType<Map>()
             .map((item) => Map<String, Object?>.from(item)).toList();
       }
+      // Seed the editable workshop standard only when no warranty types exist.
+      // Existing catalog entries and already-issued warranty snapshots are untouched.
+      if (_types.isEmpty) {
+        _types = [_defaultWarrantyType()];
+        await widget.store.saveSetting('warranty.types', jsonEncode(_types));
+      }
     } catch (_) { _types = []; }
     if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _edit([Map<String, Object?>? current]) async {
-    final name = TextEditingController(text: _str(current?['name']));
-    final days = TextEditingController(text: _num(current?['days']).round().toString());
-    final coverage = TextEditingController(text: _str(current?['coverage']));
-    final claim = TextEditingController(text: _str(current?['claim_process']));
-    final resolution = TextEditingController(text: _str(current?['resolution']));
-    final conditions = TextEditingController(text: _str(current?['conditions']));
+    final defaults = _defaultWarrantyType();
+    final name = TextEditingController(text: _str(current?['name'], _str(defaults['name'])));
+    final days = TextEditingController(text: _num(current?['days'], _defaultWarrantyDays.toDouble()).round().toString());
+    final coverage = TextEditingController(text: _str(current?['coverage'], _defaultWarrantyCoverage));
+    final claim = TextEditingController(text: _str(current?['claim_process'], _defaultWarrantyClaim));
+    final resolution = TextEditingController(text: _str(current?['resolution'], _defaultWarrantyResolution));
+    final conditions = TextEditingController(text: _str(current?['conditions'], _defaultWarrantyConditions));
     final result = await showDialog<Map<String, Object?>>(
       context: context,
       builder: (ctx) => AlertDialog(
