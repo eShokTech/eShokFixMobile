@@ -1711,6 +1711,11 @@ extension LocalStoreWorkshopOperations on LocalStore {
         where: "entity IN ('service_order','payment','order_part') AND entity_id=?",
         whereArgs: [orderId],
       );
+      await tx.delete(
+        'lectura_entity_map',
+        where: "entity IN ('payment','order_part') AND local_id=?",
+        whereArgs: [orderId],
+      );
       await tx.delete('service_orders', where: 'id=?', whereArgs: [orderId]);
 
       final deviceId = orderRow['device_id'];
@@ -1721,6 +1726,9 @@ extension LocalStoreWorkshopOperations on LocalStore {
         )) ?? 0;
         if (references == 0) {
           await tx.delete('devices', where: 'id=?', whereArgs: [deviceId]);
+          await tx.delete('lectura_entity_map',
+            where: "entity='device' AND local_id=?",
+            whereArgs: [deviceId]);
         }
       }
 
