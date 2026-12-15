@@ -363,7 +363,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Future<void> _rotateDashboardQuote() async {
     try {
       const key = 'eshokfix.dashboard.quote.id';
-      const storage = FlutterSecureStorage();
+      const storage = FlutterSecureStorage(aOptions: const AndroidOptions(migrateWithBackup: true));
       final raw = await rootBundle.loadString('assets/data/daily_quotes.json');
       final catalog = (jsonDecode(raw) as List<dynamic>)
           .cast<Map<String, dynamic>>();
