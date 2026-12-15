@@ -1975,13 +1975,19 @@ class LecturaSyncService {
 
             final evidenceRows = await tx.query(
               'evidences',
-              columns: ['file_path'],
+              columns: ['id', 'file_path'],
               where: 'order_id=?',
               whereArgs: [localOrderId],
             );
             evidencePaths.addAll(evidenceRows
                 .map((row) => row['file_path']?.toString() ?? '')
                 .where((path) => path.isNotEmpty));
+            for (final evidence in evidenceRows) {
+              final evidenceId = (evidence['id'] as num).toInt();
+              await tx.delete('lectura_entity_map',
+                where: "entity='evidence' AND local_id=?",
+                whereArgs: [evidenceId]);
+            }
 
             // Keep each branch's stock correct when a centrally deleted order
             // had consumed local inventory parts.
