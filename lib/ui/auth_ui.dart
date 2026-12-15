@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../data/secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../data/auth_service.dart';
@@ -104,7 +104,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _showPassword = false;
   String? _error;
   final _biometric = LocalAuthentication();
-  final _secure = const FlutterSecureStorage(aOptions: AndroidOptions(migrateWithBackup: true));
+  final _secure = appSecureStorage;
   bool _biometricAvailable = false;
   String? _biometricUsername;
   bool _selectedIsPrimaryAdmin = false;
