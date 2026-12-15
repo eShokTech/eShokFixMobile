@@ -62,7 +62,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
         rows = workbook.tables.values.first.rows
           .map((row) => row.map((cell) {
             final value = cell?.value;
-            if (value is TextCellValue) return value.value.text;
+            if (value is TextCellValue) return value.value.text ?? '';
             if (value is IntCellValue) return value.value.toString();
             if (value is DoubleCellValue) return value.value.toString();
             if (value is BoolCellValue) return value.value.toString();
