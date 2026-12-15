@@ -328,7 +328,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 21,
+      version: 22,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -551,6 +551,48 @@ class LocalStore {
         }
         if (oldVersion < 16) {
           await db.execute("ALTER TABLE service_orders ADD COLUMN service_name TEXT NOT NULL DEFAULT 'Diagnóstico'");
+        }
+        if (oldVersion < 22) {
+          await db.execute("ALTER TABLE users ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '[]'");
+          final legacyUsers = await db.query('users', columns: ['id', 'role']);
+          for (final user in legacyUsers) {
+            final role = (user['role'] as String? ?? '').toUpperCase();
+            final perms = role == 'ADMIN'
+                ? <String>['*']
+                : role == 'CAJA'
+                    ? <String>[
+                        'dashboard.view', 'clients.view', 'settings.read',
+                        'orders.view', 'orders.pay', 'orders.payments.view',
+                        'inventory.view', 'sales.view', 'sales.manage',
+                        'cash.view', 'cash.manage', 'warranties.view',
+                        'reports.view', 'reports.overview.view',
+                        'reports.sales.view', 'reports.finance.view',
+                      ]
+                    : role == 'ENCARGADO'
+                        ? <String>[
+                            'dashboard.view', 'clients.view', 'clients.manage',
+                            'clients.delete', 'orders.cancel', 'orders.view',
+                            'orders.manage', 'orders.authorize', 'orders.pay',
+                            'orders.payments.view', 'inventory.view',
+                            'inventory.manage', 'inventory.cost.view',
+                            'sales.view', 'sales.manage', 'cash.view',
+                            'cash.manage', 'purchases.view', 'purchases.manage',
+                            'warranties.view', 'reports.view', 'settings.read',
+                            'settings.view', 'settings.manage', 'users.manage',
+                          ]
+                        : role == 'TECNICO'
+                            ? <String>[
+                                'dashboard.view', 'clients.view', 'clients.manage',
+                                'settings.read', 'orders.view', 'orders.manage',
+                                'orders.authorize', 'orders.payments.view',
+                                'inventory.view', 'warranties.view',
+                              ]
+                            : <String>[];
+            await db.update('users', {
+              'permissions_json': jsonEncode(perms),
+              if (role == 'ENCARGADO' || role == 'TECNICO') 'role': 'PERSONALIZADO',
+            }, where: 'id=?', whereArgs: [user['id']]);
+          }
         }
         if (oldVersion < 21) {
           await db.delete('settings', where: 'key=?', whereArgs: ['default_warranty_days']);
