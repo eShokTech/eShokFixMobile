@@ -1984,6 +1984,9 @@ class LecturaSyncService {
                 .where((path) => path.isNotEmpty));
             for (final evidence in evidenceRows) {
               final evidenceId = (evidence['id'] as num).toInt();
+              await tx.delete('sync_outbox',
+                where: "entity='evidence' AND entity_id=?",
+                whereArgs: [evidenceId]);
               await tx.delete('lectura_entity_map',
                 where: "entity='evidence' AND local_id=?",
                 whereArgs: [evidenceId]);
