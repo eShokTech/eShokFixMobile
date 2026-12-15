@@ -159,12 +159,12 @@ class InventoryImportEngine {
       'formateo', 'mantenimiento', 'reballing', 'microsoldadura',
     ];
     const partTerms = [
-      'pantalla', 'display', 'lcd', 'oled', 'amoled', 'modulo',
-      'centro de carga', 'pin de carga', 'puerto usb', 'conector tipo c',
-      'flex de carga', 'tapa trasera', 'back cover', 'carcasa trasera',
-      'tapa de bateria', 'bateria', 'battery', 'camara frontal',
-      'camara trasera', 'modulo de camara', 'lente de camara',
-      'bocina', 'altavoz', 'auricular', 'speaker', 'microfono',
+      'pantalla', 'pntalla', 'pantla', 'display', 'displey', 'lcd', 'oled', 'amoled', 'modulo',
+      'centro de carga', 'centro carga', 'centro de caraga', 'pin de carga', 'puerto usb', 'conector tipo c',
+      'flex de carga', 'flex carga', 'flex centro carga', 'tapa', 'tapa trasera', 'back cover', 'backcover', 'carcasa trasera',
+      'tapa de bateria', 'bateria', 'bateria', 'battery', 'batt', 'camara frontal',
+      'camara trasera', 'cam frontal', 'cam trasera', 'modulo de camara', 'lente de camara',
+      'bocina', 'boc', 'altavoz', 'auricular', 'speaker', 'microfono',
       'flex de encendido', 'flex de volumen', 'boton power', 'boton home',
       'marco', 'chasis', 'housing', 'subplaca', 'placa de carga',
       'vibrador', 'antena', 'lector sim', 'lector de huella',
