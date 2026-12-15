@@ -2037,7 +2037,8 @@ class LecturaSyncService {
             await tx.delete('warranties', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('whatsapp_events', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('payments', where: 'order_id=?', whereArgs: [localOrderId]);
-            await tx.delete('cash_movements', where: 'related_order_id=?', whereArgs: [localOrderId]);
+            // Preserve the cash ledger and cuts; only detach the deleted order.
+            await tx.update('cash_movements', {'related_order_id': null}, where: 'related_order_id=?', whereArgs: [localOrderId]);
             await tx.delete('order_events', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('evidences', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('diagnostic_reports', where: 'order_id=?', whereArgs: [localOrderId]);
