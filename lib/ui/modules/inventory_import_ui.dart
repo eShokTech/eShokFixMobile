@@ -186,8 +186,16 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
   Future<void> _pickFile() async {
     setState(() { _busy = true; _error = null; _result = null; });
     try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom, allowedExtensions: ['xlsx', 'csv'], withData: true);
+      // Android opens the system document picker as a separate Activity.
+      // Keep the authenticated workshop session alive until the picker returns;
+      // otherwise MainActivity.onStop marks the session for logout.
+      final picked = await ExternalActivitySessionGuard.run(
+        () => FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['xlsx', 'csv'],
+          withData: true,
+        ),
+      );
       if (picked == null || picked.files.isEmpty) {
         if (mounted) setState(() => _busy = false);
         return;
