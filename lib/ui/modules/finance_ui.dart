@@ -80,7 +80,223 @@ class _CashMovementDialogState extends State<CashMovementDialog> {
 class WarrantiesPage extends StatefulWidget { const WarrantiesPage({super.key, required this.store}); final LocalStore store; @override State<WarrantiesPage> createState() => _WarrantiesPageState(); }
 class _WarrantiesPageState extends State<WarrantiesPage> { late Future<List<Map<String, Object?>>> _future; @override void initState() { super.initState(); _future = widget.store.warranties(); } @override Widget build(BuildContext context) => PageFrame(child: Column(children: [const SectionHeading('Centro de garantías', subtitle: 'Las garantías se generan al registrar la entrega'), const SizedBox(height: 12), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) { if (!snap.hasData) return const Center(child: CircularProgressIndicator()); final rows = snap.data!; if (rows.isEmpty) return const EmptyState(title: 'Todavía no hay garantías', message: 'Al entregar una orden se generará su garantía automáticamente.'); return ListView.builder(itemCount: rows.length, itemBuilder: (_, i) { final w = rows[i]; final end = DateTime.tryParse(_str(w['ends_at'])); final valid = end != null && end.isAfter(DateTime.now()); return Padding(padding: const EdgeInsets.only(top: 8), child: GlassCard(child: Row(children: [Icon(valid ? Icons.verified_user_outlined : Icons.warning_amber_outlined, color: valid ? const Color(0xFF258A62) : const Color(0xFFB65E69), size: 28), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_str(w['folio']), style: const TextStyle(fontWeight: FontWeight.w800)), Text('${_str(w['client_name'])} · ${_str(w['brand'])} ${_str(w['model'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))), Text('Vence: ${_day(w['ends_at'])}', style: const TextStyle(fontSize: 10))])), Text(valid ? 'VIGENTE' : 'VENCIDA', style: TextStyle(fontSize: 9, color: valid ? const Color(0xFF258A62) : const Color(0xFFB65E69), fontWeight: FontWeight.w900))]))); }); }))])); }
 
-class ReportsPage extends StatefulWidget { const ReportsPage({super.key, required this.store}); final LocalStore store; @override State<ReportsPage> createState() => _ReportsPageState(); }
-class _ReportsPageState extends State<ReportsPage> { late Future<Map<String, double>> _future; @override void initState() { super.initState(); _future = widget.store.reportTotals(); } @override Widget build(BuildContext context) => PageFrame(child: FutureBuilder<Map<String, double>>(future: _future, builder: (context, snap) { if (!snap.hasData) return const Center(child: CircularProgressIndicator()); final r = snap.data!; return ListView(children: [const SectionHeading('Reportes', subtitle: 'Resumen acumulado de la base local'), const SizedBox(height: 14), GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2, childAspectRatio: 1.18, mainAxisSpacing: 10, crossAxisSpacing: 10, children: [MetricCard(title: 'Órdenes', value: r['orders_count']!.toStringAsFixed(0), icon: Icons.assignment_outlined), MetricCard(title: 'Ventas POS', value: r['sales_count']!.toStringAsFixed(0), icon: Icons.point_of_sale_outlined, tint: const Color(0xFF4D8CBE)), MetricCard(title: 'Valor órdenes', value: _money(r['orders_total']), icon: Icons.build_outlined), MetricCard(title: 'Pagos a órdenes', value: _money(r['orders_paid']), icon: Icons.payments_outlined, tint: const Color(0xFF29966F))]), const SizedBox(height: 12), GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Indicadores financieros', style: TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 12), _reportLine('Ventas registradas', _money(r['sales_total'])), _reportLine('Saldo de caja desde el último corte', _money(r['cash_balance'])),
-_reportLine('Saldo electrónico desde el último corte', _money(r['digital_balance'])), _reportLine('Pendiente por cobrar en servicios', _money(r['orders_total']! - r['orders_paid']!)), const SizedBox(height: 10), const Text('Este primer corte usa datos locales acumulados. Los filtros por periodo, exportación y conciliación con escritorio se incorporarán a la integración financiera.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4))]))]); })); }
+class ReportsPage extends StatefulWidget {
+  const ReportsPage({super.key, required this.store});
+  final LocalStore store;
+  @override
+  State<ReportsPage> createState() => _ReportsPageState();
+}
+
+class _ReportsPageState extends State<ReportsPage> {
+  late Future<Map<String, double>> _future;
+  int _section = 0;
+  static const _sections = <String>[
+    'Resumen general', 'Órdenes y servicios', 'Ventas',
+    'Finanzas y caja', 'Inventario', 'Clientes y garantías',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.store.reportTotals();
+  }
+
+  void _refresh() => setState(() => _future = widget.store.reportTotals());
+
+  @override
+  Widget build(BuildContext context) => PageFrame(
+    child: FutureBuilder<Map<String, double>>(
+      future: _future,
+      builder: (context, snap) {
+        if (snap.hasError) return Center(child: Text('No se pudieron cargar los reportes: ${snap.error}'));
+        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+        final r = snap.data!;
+        final totalOrders = r['orders_count'] ?? 0;
+        final totalSales = r['sales_count'] ?? 0;
+        final pending = (r['orders_total'] ?? 0) - (r['orders_paid'] ?? 0);
+        final content = <Widget>[
+          _overviewReport(r),
+          _ordersReport(r, pending),
+          _salesReport(r),
+          _financeReport(r, pending),
+          _inventoryReport(r),
+          _customersReport(r),
+        ];
+        return Column(children: [
+          SectionHeading('Reportes', subtitle: 'Indicadores del taller · datos locales', trailing: IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh, color: eShokPurple))),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 42,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _sections.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 7),
+              itemBuilder: (context, index) => ChoiceChip(
+                label: Text(_sections[index], style: const TextStyle(fontSize: 11)),
+                selected: _section == index,
+                onSelected: (_) => setState(() => _section = index),
+                selectedColor: const Color(0xFFEAE2F6),
+                labelStyle: TextStyle(color: _section == index ? eShokPurple : eShokInk, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Expanded(child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: KeyedSubtree(key: ValueKey(_section), child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: content[_section],
+            )),
+          )),
+        ]);
+      },
+    ),
+  );
+
+  Widget _overviewReport(Map<String, double> r) => Column(children: [
+    GridView.count(
+      shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+      crossAxisCount: 2, childAspectRatio: 1.25,
+      mainAxisSpacing: 9, crossAxisSpacing: 9,
+      children: [
+        MetricCard(title: 'Órdenes', value: (r['orders_count'] ?? 0).toStringAsFixed(0), icon: Icons.assignment_outlined),
+        MetricCard(title: 'Ventas POS', value: (r['sales_count'] ?? 0).toStringAsFixed(0), icon: Icons.point_of_sale_outlined, tint: const Color(0xFF4D8CBE)),
+        MetricCard(title: 'Valor órdenes', value: _money(r['orders_total']), icon: Icons.build_outlined),
+        MetricCard(title: 'Cobrado en órdenes', value: _money(r['orders_paid']), icon: Icons.payments_outlined, tint: const Color(0xFF29966F)),
+      ],
+    ),
+    const SizedBox(height: 10),
+    GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Pulso del taller', style: TextStyle(fontWeight: FontWeight.w800)),
+      const SizedBox(height: 14),
+      Row(children: [
+        SizedBox(width: 94, height: 94, child: Stack(alignment: Alignment.center, children: [
+          const SizedBox.expand(child: CircularProgressIndicator(value: 1, strokeWidth: 9, backgroundColor: Color(0xFFECE7F3), valueColor: AlwaysStoppedAnimation(eShokPurple))),
+          Text((r['orders_count'] ?? 0).toStringAsFixed(0), style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+        ])),
+        const SizedBox(width: 16),
+        Expanded(child: Column(children: [
+          _reportLine('Pendiente por cobrar', _money((r['orders_total'] ?? 0) - (r['orders_paid'] ?? 0))),
+          _reportLine('Ventas registradas', _money(r['sales_total'])),
+          _reportLine('Saldo efectivo', _money(r['cash_balance'])),
+        ])),
+      ]),
+    ])),
+  ]);
+
+  Widget _ordersReport(Map<String, double> r, double pending) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    const Text('Órdenes y servicios', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+    const SizedBox(height: 5),
+    const Text('Volumen de órdenes y recuperación de servicios', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+    const SizedBox(height: 18),
+    _horizontalBar('Valor registrado', r['orders_total'] ?? 0, (r['orders_total'] ?? 0) + pending, eShokPurple),
+    _horizontalBar('Importe cobrado', r['orders_paid'] ?? 0, r['orders_total'] ?? 0, const Color(0xFF29966F)),
+    _horizontalBar('Saldo pendiente', pending, r['orders_total'] ?? 0, const Color(0xFFE0A34B)),
+    const Divider(height: 24),
+    _reportLine('Órdenes registradas', (r['orders_count'] ?? 0).toStringAsFixed(0)),
+    _reportLine('Ticket promedio', _money((r['orders_count'] ?? 0) == 0 ? 0 : (r['orders_total'] ?? 0) / (r['orders_count'] ?? 1))),
+  ]));
+
+  Widget _salesReport(Map<String, double> r) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    const Text('Ventas POS', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+    const SizedBox(height: 16),
+    Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      Expanded(child: Text(_money(r['sales_total']), style: const TextStyle(fontSize: 29, fontWeight: FontWeight.w900, color: eShokInk))),
+      Text('${(r['sales_count'] ?? 0).toStringAsFixed(0)} tickets', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+    ]),
+    const SizedBox(height: 16),
+    _verticalBars([
+      r['sales_total'] ?? 0,
+      r['orders_paid'] ?? 0,
+      r['cash_balance'] ?? 0,
+      r['digital_balance'] ?? 0,
+    ], const [Color(0xFF6C4AB6), Color(0xFF4D8CBE), Color(0xFF29966F), Color(0xFFB28AD8)]),
+    const SizedBox(height: 8),
+    const Text('Ventas · cobros de órdenes · efectivo · electrónico', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+    const SizedBox(height: 12),
+    _reportLine('Operaciones POS', (r['sales_count'] ?? 0).toStringAsFixed(0)),
+    _reportLine('Venta promedio', _money((r['sales_count'] ?? 0) == 0 ? 0 : (r['sales_total'] ?? 0) / (r['sales_count'] ?? 1))),
+  ]));
+
+  Widget _financeReport(Map<String, double> r, double pending) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    const Text('Finanzas y caja', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+    const SizedBox(height: 16),
+    Center(child: SizedBox(width: 170, height: 170, child: Stack(alignment: Alignment.center, children: [
+      SizedBox.expand(child: CircularProgressIndicator(value: 1, strokeWidth: 17, backgroundColor: const Color(0xFFECE7F3), valueColor: const AlwaysStoppedAnimation(Color(0xFF29966F)))),
+      SizedBox(width: 132, height: 132, child: CircularProgressIndicator(value: 0.64, strokeWidth: 15, backgroundColor: Colors.transparent, valueColor: const AlwaysStoppedAnimation(Color(0xFF6C4AB6)))),
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(_money(r['cash_balance']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
+        const Text('Efectivo', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      ]),
+    ]))),
+    const SizedBox(height: 16),
+    _reportLine('Saldo efectivo', _money(r['cash_balance'])),
+    _reportLine('Saldo electrónico', _money(r['digital_balance'])),
+    _reportLine('Pendiente de servicios', _money(pending)),
+    _reportLine('Ventas POS', _money(r['sales_total'])),
+  ]));
+
+  Widget _inventoryReport(Map<String, double> r) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    const Text('Inventario', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+    const SizedBox(height: 6),
+    const Text('Vista de actividad disponible en el resumen local.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+    const SizedBox(height: 16),
+    _verticalBars([
+      r['orders_count'] ?? 0,
+      r['sales_count'] ?? 0,
+      r['orders_paid'] ?? 0,
+      r['sales_total'] ?? 0,
+    ], const [Color(0xFF6C4AB6), Color(0xFF4D8CBE), Color(0xFF29966F), Color(0xFFB28AD8)]),
+    const SizedBox(height: 10),
+    const Text('Para mostrar existencias, rotación y alertas por producto se requiere habilitar el permiso de inventario y sus consultas detalladas.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4)),
+  ]));
+
+  Widget _customersReport(Map<String, double> r) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    const Text('Clientes y garantías', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+    const SizedBox(height: 14),
+    Row(children: [
+      Expanded(child: _customerStat('Órdenes', (r['orders_count'] ?? 0).toStringAsFixed(0), Icons.people_alt_outlined)),
+      const SizedBox(width: 10),
+      Expanded(child: _customerStat('Garantías', 'Consulta pendiente', Icons.verified_user_outlined)),
+    ]),
+    const SizedBox(height: 14),
+    _horizontalBar('Servicios cobrados', r['orders_paid'] ?? 0, r['orders_total'] ?? 0, const Color(0xFF29966F)),
+    _horizontalBar('Servicios por cobrar', (r['orders_total'] ?? 0) - (r['orders_paid'] ?? 0), r['orders_total'] ?? 0, const Color(0xFFE0A34B)),
+  ]));
+
+  Widget _customerStat(String label, String value, IconData icon) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(color: const Color(0xFFF5F2F9), borderRadius: BorderRadius.circular(15)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon, color: eShokPurple, size: 20),
+      const SizedBox(height: 8),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+      Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+    ]),
+  );
+
+  Widget _horizontalBar(String label, double value, double max, Color color) => Padding(
+    padding: const EdgeInsets.only(bottom: 13),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [Expanded(child: Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)))), Text(_money(value), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800))]),
+      const SizedBox(height: 6),
+      ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: max <= 0 ? 0 : (value / max).clamp(0, 1), minHeight: 9, backgroundColor: const Color(0xFFECE7F3), valueColor: AlwaysStoppedAnimation(color))),
+    ]),
+  );
+
+  Widget _verticalBars(List<double> values, List<Color> colors) {
+    final max = values.fold<double>(0, (a, b) => a > b ? a : b);
+    return SizedBox(height: 130, child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: List.generate(values.length, (i) => Expanded(child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7),
+        child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+          Text(values[i] >= 1000 ? '${(values[i] / 1000).toStringAsFixed(1)}k' : values[i].toStringAsFixed(0), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 5),
+          AnimatedContainer(duration: const Duration(milliseconds: 450), height: max <= 0 ? 3 : (78 * values[i] / max).clamp(3, 78), decoration: BoxDecoration(color: colors[i], borderRadius: const BorderRadius.vertical(top: Radius.circular(8)))),
+        ]),
+      ))),
+    ));
+  }
+}
 Widget _reportLine(String label, String value) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [Expanded(child: Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF80768C)))), Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: eShokInk))]));
