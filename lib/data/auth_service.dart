@@ -33,7 +33,7 @@ class AuthUser {
         if (decoded is List) permissions = decoded.whereType<String>().toSet();
       } catch (_) {}
     }
-    if (permissions.isEmpty) {
+    if (raw.isEmpty) {
       permissions = rolePermissionsForLegacy((row['role'] as String).toUpperCase());
     }
     return AuthUser(
@@ -489,7 +489,7 @@ class AuthService {
     }
     final normalizedPermissions = normalizedRole == 'ADMIN'
         ? <String>{'*'}
-        : normalizedRole == 'CAJA'
+        : normalizedRole == 'CAJA' && permissions == null && currentRole != 'CAJA'
             ? rolePermissions['CAJA']!
             : (permissions ?? persistedPermissions);
     if (normalizedRole != 'ADMIN' && normalizedPermissions.any((p) => !availablePermissions.contains(p))) {
