@@ -73,6 +73,17 @@ void main() {
       expect(rows[2][1], 'Tapa trasera\nMotorola G54');
     });
 
+    test('preserves decimal commas in semicolon-delimited POS exports', () {
+      final rows = InventoryImportEngine.parseCsv(
+        'SKU;Nombre;Existencia;Costo;Precio\\n'
+        'A1;Pantalla OLED;1,5;250,50;499,90',
+      );
+      final result = InventoryImportEngine.analyze(rows);
+      expect(result.rows.single.stock, 1.5);
+      expect(result.rows.single.cost, 250.5);
+      expect(result.rows.single.price, 499.9);
+    });
+
     test('does not invent negative or invalid numeric values', () {
       final result = InventoryImportEngine.analyze([
         ['Nombre', 'Existencia', 'Costo', 'Precio'],
