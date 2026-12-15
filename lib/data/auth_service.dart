@@ -34,7 +34,7 @@ class AuthService {
     this.db, {
     FlutterSecureStorage? secureStorage,
     this.enterpriseIdentity,
-  }) : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+  }) : _secureStorage = secureStorage ?? const FlutterSecureStorage(aOptions: const AndroidOptions(migrateWithBackup: true));
 
   final Database db;
   final FlutterSecureStorage _secureStorage;
