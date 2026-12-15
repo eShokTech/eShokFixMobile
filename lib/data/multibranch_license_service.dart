@@ -5,7 +5,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'secure_storage.dart';
 
 import 'device_identity.dart';
 
@@ -144,7 +144,7 @@ class MultibranchLicenseService {
   static Stream<MultibranchLicenseState> get revocationEvents =>
       _revocationEvents.stream;
 
-  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static const FlutterSecureStorage _storage = appSecureStorage;
   static const String _stateKey = 'eshokfix.multibranch.license.v1';
   static const String _installationIdKey =
       'eshokfix.multibranch.installation_id.v1';
