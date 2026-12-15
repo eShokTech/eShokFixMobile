@@ -40,6 +40,12 @@ void main() {
       expect(service.review, isTrue);
     });
 
+    test('recognizes technician abbreviations and common misspellings', () {
+      expect(InventoryImportEngine.classify('Flex carga A32', '').kind, 'Refacción');
+      expect(InventoryImportEngine.classify('Pntalla iPhone 11', '').kind, 'Refacción');
+      expect(InventoryImportEngine.classify('Tapa trasera Redmi Note 12', '').kind, 'Refacción');
+    });
+
     test('keeps accessories as products, not repair parts', () {
       final result = InventoryImportEngine.classify(
         'Protector de pantalla Samsung A15',
