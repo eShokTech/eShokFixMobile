@@ -1727,7 +1727,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         // The database deletion and sync tombstone remain authoritative.
       }
     }
-    await LocalStore._orderCredentialStorage.delete(key: 'order_access_$orderId');
+    try { await LocalStore._orderCredentialStorage.delete(key: 'order_access_$orderId'); } catch (_) {}
     notifyDataChanged();
   }
 
