@@ -2058,6 +2058,9 @@ class LecturaSyncService {
               )) ?? 0;
               if (references == 0) {
                 await tx.delete('devices', where: 'id=?', whereArgs: [deviceId]);
+                await tx.delete('lectura_entity_map',
+                  where: "entity='device' AND local_id=?",
+                  whereArgs: [deviceId]);
               }
             }
             await tx.insert('audit_log', {
@@ -2068,6 +2071,11 @@ class LecturaSyncService {
               'created_at': DateTime.now().toIso8601String(),
               'actor': 'Sincronización multisucursal',
             });
+            await tx.delete(
+              'lectura_entity_map',
+              where: "entity IN ('payment','order_part') AND local_id=?",
+              whereArgs: [localOrderId],
+            );
             await tx.delete('lectura_entity_map',
               where: 'entity=? AND local_id=?',
               whereArgs: ['service_order', localOrderId]);
