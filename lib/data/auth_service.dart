@@ -64,30 +64,50 @@ class AuthService {
 
   static const rolePermissions = <String, Set<String>>{
     'ADMIN': {'*'},
+    'CAJA': {
+      'dashboard.view', 'clients.view', 'settings.read', 'orders.view',
+      'orders.pay', 'orders.payments.view', 'inventory.view', 'sales.view',
+      'sales.manage', 'cash.view', 'cash.manage', 'warranties.view',
+      'reports.view', 'reports.overview.view', 'reports.sales.view',
+      'reports.finance.view',
+    },
+  };
+
+  static const legacyRolePermissions = <String, Set<String>>{
     'ENCARGADO': {
-      'dashboard.view', 'clients.view', 'clients.manage', 'clients.delete', 'orders.cancel',
-      'orders.view', 'orders.manage', 'orders.authorize', 'orders.pay', 'orders.payments.view',
-      'inventory.view', 'inventory.manage', 'inventory.cost.view', 'sales.view', 'sales.manage',
-      'cash.view', 'cash.manage', 'purchases.view', 'purchases.manage',
-      'warranties.view', 'reports.view', 'settings.read', 'settings.view', 'settings.manage', 'users.manage',
+      'dashboard.view', 'clients.view', 'clients.manage', 'clients.delete',
+      'orders.cancel', 'orders.view', 'orders.manage', 'orders.authorize',
+      'orders.pay', 'orders.payments.view', 'inventory.view', 'inventory.manage',
+      'inventory.cost.view', 'sales.view', 'sales.manage', 'cash.view',
+      'cash.manage', 'purchases.view', 'purchases.manage', 'warranties.view',
+      'reports.view', 'settings.read', 'settings.view', 'settings.manage',
+      'users.manage',
     },
     'TECNICO': {
       'dashboard.view', 'clients.view', 'clients.manage', 'settings.read',
       'orders.view', 'orders.manage', 'orders.authorize', 'orders.payments.view',
       'inventory.view', 'warranties.view',
     },
-    'CAJA': {
-      'dashboard.view', 'clients.view', 'settings.read', 'orders.view', 'orders.pay', 'orders.payments.view',
-      'inventory.view', 'sales.view', 'sales.manage', 'cash.view', 'cash.manage',
-      'warranties.view', 'reports.view',
-    },
   };
 
   static bool can(String role, String permission) {
-    final permissions = rolePermissions[role.toUpperCase()];
+    final permissions = rolePermissions[role.toUpperCase()] ??
+        legacyRolePermissions[role.toUpperCase()];
     return permissions?.contains('*') == true ||
         permissions?.contains(permission) == true;
   }
+
+  static const availablePermissions = <String>[
+    'dashboard.view', 'clients.view', 'clients.manage', 'clients.delete',
+    'orders.view', 'orders.manage', 'orders.authorize', 'orders.cancel',
+    'orders.pay', 'orders.payments.view', 'inventory.view', 'inventory.manage',
+    'inventory.cost.view', 'sales.view', 'sales.manage', 'cash.view',
+    'cash.manage', 'purchases.view', 'purchases.manage', 'warranties.view',
+    'reports.view', 'reports.overview.view', 'reports.orders.view',
+    'reports.sales.view', 'reports.finance.view', 'reports.inventory.view',
+    'reports.customers.view', 'reports.export', 'settings.read',
+    'settings.view', 'settings.manage', 'users.manage',
+  ];
 
   Future<bool> needsInitialSetup() async {
     final rows = await db.rawQuery(
@@ -375,7 +395,7 @@ class AuthService {
     _validateCredentials(username, displayName, password);
     final normalizedRole = role.toUpperCase();
     if (!rolePermissions.containsKey(normalizedRole) || normalizedRole == 'ADMIN') {
-      throw ArgumentError('Solo existe un administrador principal. Selecciona ENCARGADO, TECNICO o CAJA.');
+      throw ArgumentError('Solo existe un Administrador principal. Selecciona CAJA o crea un perfil personalizado.');
     }
 
     final salt = _randomBytes(16);
@@ -391,6 +411,7 @@ class AuthService {
       'username': username.trim(),
       'display_name': displayName.trim(),
       'role': normalizedRole,
+      'permissions_json': jsonEncode(normalizedPermissions.toList()..sort()),
       'active': 1,
       'password_salt': base64Encode(salt),
       'password_hash': base64Encode(hash),
@@ -407,12 +428,13 @@ class AuthService {
     required String displayName,
     required String role,
     required bool active,
+    Set<String>? permissions,
   }) async {
     await _requirePermission('users.manage');
     if (displayName.trim().isEmpty) throw ArgumentError('El nombre es obligatorio.');
     final normalizedRole = role.toUpperCase();
-    if (!rolePermissions.containsKey(normalizedRole)) {
-      throw ArgumentError('Selecciona un rol válido.');
+    if (!{'ADMIN', 'CAJA', 'PERSONALIZADO'}.contains(normalizedRole)) {
+      throw ArgumentError('Rol no válido. Usa Administrador, CAJA o Personalizado.');
     }
     final rows = await db.query(
       'users',
@@ -430,6 +452,14 @@ class AuthService {
       throw StateError('No se pueden crear administradores adicionales.');
     }
 
+    final normalizedPermissions = normalizedRole == 'ADMIN'
+        ? <String>{'*'}
+        : normalizedRole == 'CAJA'
+            ? rolePermissions['CAJA']!
+            : (permissions ?? <String>{});
+    if (normalizedRole != 'ADMIN' && normalizedPermissions.any((p) => !availablePermissions.contains(p))) {
+      throw ArgumentError('El perfil contiene permisos no reconocidos.');
+    }
     await enterpriseIdentity?.updateUser(
       remoteUserId: current['enterprise_user_id']?.toString() ?? '',
       displayName: displayName,
@@ -439,9 +469,10 @@ class AuthService {
     await db.update('users', {
       'display_name': displayName.trim(),
       'role': normalizedRole,
+      'permissions_json': jsonEncode(normalizedPermissions.toList()..sort()),
       'active': active ? 1 : 0,
     }, where: 'id=?', whereArgs: [id]);
-    if (!active || currentRole != normalizedRole) {
+    if (!active || currentRole != normalizedRole || permissions != null) {
       await db.update(
         'auth_sessions',
         {'revoked_at': DateTime.now().toIso8601String()},
@@ -529,6 +560,19 @@ class AuthService {
     );
   }
 
+  bool _canUser(Map<String, Object?> user, String permission) {
+    final role = (user['role'] as String? ?? '').toUpperCase();
+    if (role == 'ADMIN') return true;
+    final raw = user['permissions_json'] as String? ?? '';
+    if (raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) return decoded.whereType<String>().contains(permission);
+      } catch (_) {}
+    }
+    return can(role, permission);
+  }
+
   Future<void> _requirePermission(String permission) async {
     if (permission == 'users.manage' &&
         enterpriseIdentity != null &&
@@ -541,7 +585,7 @@ class AuthService {
     }
     final digest = sha256.convert(utf8.encode(token)).toString();
     final rows = await db.rawQuery('''
-      SELECT u.role, u.active, s.expires_at, s.last_seen_at
+      SELECT u.role, u.permissions_json, u.active, s.expires_at, s.last_seen_at
       FROM auth_sessions s JOIN users u ON u.id=s.user_id
       WHERE s.token_hash=? AND s.revoked_at IS NULL LIMIT 1
     ''', [digest]);
@@ -553,7 +597,7 @@ class AuthService {
     if ((row['active'] as num?)?.toInt() != 1 ||
         expiry == null || !expiry.isAfter(now) ||
         lastSeen == null || now.difference(lastSeen) > idleLifetime ||
-        !can(row['role'] as String, permission)) {
+        !_canUser(row, permission)) {
       throw StateError('No tienes permiso para realizar esta operación o tu sesión expiró.');
     }
     await db.update('auth_sessions', {'last_seen_at': now.toIso8601String()},
