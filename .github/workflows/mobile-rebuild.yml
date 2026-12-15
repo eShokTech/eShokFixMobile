@@ -34,10 +34,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -80,8 +80,10 @@ jobs:
           print(f"Versión pubspec válida: {version}")
           PY
 
-      - name: Resolve packages
-        run: flutter pub get
+      - name: Resolve and upgrade selected stable packages
+        run: |
+          flutter pub upgrade material_ui mobile_scanner sqflite url_launcher xml
+          flutter pub get
 
       - name: Analyze
         run: flutter analyze --no-pub --fatal-infos
@@ -225,7 +227,7 @@ jobs:
 
       - name: Upload stable signed APK
         if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync' || github.event.pull_request.head.ref == 'feature/mobile-total-sync-0024')))
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: eShokFix-Mobile-stable
           path: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
@@ -235,7 +237,7 @@ jobs:
 
       - name: Upload enterprise identity candidate APK
         if: steps.signing.outputs.ready == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/eshokfix-enterprise-identity'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: eShokFix-Mobile-enterprise-identity-candidate
           path: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
@@ -244,7 +246,7 @@ jobs:
 
       - name: Upload App Manager integration candidate APK
         if: steps.signing.outputs.ready == 'true' && github.ref == 'refs/heads/feature/appmanager-secure-activation-sync'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: eShokFix-Mobile-appmanager-candidate
           path: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
@@ -253,7 +255,7 @@ jobs:
 
       - name: Publish in-app update
         if: steps.signing.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/mobile-navigation-pos-ux' || github.ref == 'refs/heads/feature/lectura-eshok-mobile-sync' || github.ref == 'refs/heads/feature/appmanager-secure-activation-sync' || github.ref == 'refs/heads/feature/mobile-total-sync-0024' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feature/appmanager-secure-activation-sync' || github.event.pull_request.head.ref == 'feature/mobile-total-sync-0024' || github.event.pull_request.head.ref == 'feature/eshokfix-enterprise-identity')))
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: mobile-${{ github.run_number }}
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
