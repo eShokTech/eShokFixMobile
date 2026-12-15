@@ -62,8 +62,8 @@ class InventoryImportEngine {
   }
 
   static List<List<String>> parseCsv(String input) {
-    final firstLine = input.split(RegExp(r'\\r?\\n')).first;
-    const delimiters = [',', ';', '\\t'];
+    final firstLine = input.split(RegExp(r'\r?\n')).first;
+    const delimiters = [',', ';', '\t'];
     var delimiter = ',';
     var highestCount = -1;
     for (final candidate in delimiters) {
