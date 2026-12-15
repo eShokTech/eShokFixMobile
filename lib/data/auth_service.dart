@@ -390,12 +390,19 @@ class AuthService {
     required String displayName,
     required String role,
     required String password,
+    Set<String>? permissions,
   }) async {
     await _requirePermission('users.manage');
     _validateCredentials(username, displayName, password);
     final normalizedRole = role.toUpperCase();
-    if (!rolePermissions.containsKey(normalizedRole) || normalizedRole == 'ADMIN') {
-      throw ArgumentError('Solo existe un Administrador principal. Selecciona CAJA o crea un perfil personalizado.');
+    if (!{'CAJA', 'PERSONALIZADO'}.contains(normalizedRole)) {
+      throw ArgumentError('Selecciona CAJA o un perfil personalizado.');
+    }
+    final normalizedPermissions = normalizedRole == 'CAJA'
+        ? rolePermissions['CAJA']!
+        : (permissions ?? <String>{});
+    if (normalizedPermissions.any((p) => !availablePermissions.contains(p))) {
+      throw ArgumentError('El perfil contiene permisos no reconocidos.');
     }
 
     final salt = _randomBytes(16);
