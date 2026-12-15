@@ -480,11 +480,18 @@ class AuthService {
       throw StateError('No se pueden crear administradores adicionales.');
     }
 
+    Set<String> persistedPermissions = <String>{};
+    if (permissions == null) {
+      try {
+        final decoded = jsonDecode(current['permissions_json'] as String? ?? '[]');
+        if (decoded is List) persistedPermissions = decoded.whereType<String>().toSet();
+      } catch (_) {}
+    }
     final normalizedPermissions = normalizedRole == 'ADMIN'
         ? <String>{'*'}
         : normalizedRole == 'CAJA'
             ? rolePermissions['CAJA']!
-            : (permissions ?? <String>{});
+            : (permissions ?? persistedPermissions);
     if (normalizedRole != 'ADMIN' && normalizedPermissions.any((p) => !availablePermissions.contains(p))) {
       throw ArgumentError('El perfil contiene permisos no reconocidos.');
     }
