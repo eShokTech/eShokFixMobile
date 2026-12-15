@@ -312,6 +312,14 @@ class LocalStore {
 
   static LocalStore? _instance;
 
+  static Future<void> clearOrderAccessCredential(int orderId) async {
+    try {
+      await _orderCredentialStorage.delete(key: 'order_access_$orderId');
+    } catch (_) {
+      // Secure storage may be unavailable in tests or during platform teardown.
+    }
+  }
+
   static Future<LocalStore> open({
     String databaseName = 'eshokfix_mobile_v1.db',
     bool seedDemo = true,
