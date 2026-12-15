@@ -725,7 +725,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _settingsRow(context, Icons.handyman_outlined, 'Servicios', 'Catálogo y reglas de cobro por servicio', () {
       _openSection('Servicios', ServiceCatalogSettings(store: widget.store));
     }),
-    _settingsRow(context, Icons.verified_user_outlined, 'Garantías', 'Configurar la garantía predeterminada de las órdenes', () {
+    _settingsRow(context, Icons.verified_user_outlined, 'Garantías', 'Crear tipos, cobertura, vigencia y procedimiento de garantía', () {
       _openSection('Garantías', WarrantySettingsSection(store: widget.store));
     }),
     _settingsRow(context, Icons.currency_exchange, 'Moneda y tipo de cambio', 'Aceptar USD y configurar equivalencia', () {
@@ -777,100 +777,178 @@ class _SettingsPageState extends State<SettingsPage> {
 
 class WarrantySettingsSection extends StatefulWidget {
   const WarrantySettingsSection({super.key, required this.store});
-
   final LocalStore store;
-
   @override
   State<WarrantySettingsSection> createState() => _WarrantySettingsSectionState();
 }
 
 class _WarrantySettingsSectionState extends State<WarrantySettingsSection> {
-  final TextEditingController _days = TextEditingController();
+  List<Map<String, Object?>> _types = [];
   bool _loading = true;
   bool _saving = false;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
+  void initState() { super.initState(); _load(); }
 
   Future<void> _load() async {
-    final value = await widget.store.setting(
-      'default_warranty_days',
-      fallback: '30',
+    try {
+      final raw = await widget.store.setting('warranty.types', fallback: '[]');
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        _types = decoded.whereType<Map>()
+            .map((item) => Map<String, Object?>.from(item)).toList();
+      }
+    } catch (_) { _types = []; }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _edit([Map<String, Object?>? current]) async {
+    final name = TextEditingController(text: _str(current?['name']));
+    final days = TextEditingController(text: _num(current?['days']).round().toString());
+    final coverage = TextEditingController(text: _str(current?['coverage']));
+    final claim = TextEditingController(text: _str(current?['claim_process']));
+    final resolution = TextEditingController(text: _str(current?['resolution']));
+    final conditions = TextEditingController(text: _str(current?['conditions']));
+    final result = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(current == null ? 'Crear tipo de garantía' : 'Editar tipo de garantía'),
+        content: SizedBox(width: 520, child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: name, textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Nombre del tipo de garantía', hintText: 'Ej. Garantía estándar')),
+            const SizedBox(height: 10),
+            TextField(controller: days, keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Vigencia (días)', hintText: 'Ej. 30')),
+            const SizedBox(height: 10),
+            TextField(controller: coverage, minLines: 2, maxLines: 4,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: '¿Qué cubre esta garantía?', hintText: 'Piezas, mano de obra, fallas cubiertas, etc.')),
+            const SizedBox(height: 10),
+            TextField(controller: claim, minLines: 2, maxLines: 4,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: '¿Cómo hacer válida la garantía?', hintText: 'Requisitos, revisión, presentación del ticket y pasos para solicitarla.')),
+            const SizedBox(height: 10),
+            TextField(controller: resolution, minLines: 2, maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Solución que aplica', hintText: 'Ej. Reparación, cambio, reposición o descuento definido por el taller.')),
+            const SizedBox(height: 10),
+            TextField(controller: conditions, minLines: 2, maxLines: 4,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Condiciones y exclusiones', hintText: 'Daños no cubiertos, restricciones y obligaciones del cliente.')),
+          ]),
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () {
+              final duration = int.tryParse(days.text.trim());
+              if (name.text.trim().isEmpty || duration == null || duration < 1 || duration > 3650 ||
+                  coverage.text.trim().isEmpty || claim.text.trim().isEmpty || resolution.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('Completa nombre, días, cobertura, procedimiento y solución aplicable.'),
+                ));
+                return;
+              }
+              Navigator.pop(ctx, <String, Object?>{
+                'id': _str(current?['id'], 'wty_${DateTime.now().microsecondsSinceEpoch}'),
+                'name': name.text.trim(), 'days': duration,
+                'coverage': coverage.text.trim(), 'claim_process': claim.text.trim(),
+                'resolution': resolution.text.trim(), 'conditions': conditions.text.trim(),
+              });
+            },
+            child: const Text('Guardar tipo'),
+          ),
+        ],
+      ),
     );
-    if (!mounted) return;
-    _days.text = value;
-    setState(() => _loading = false);
+    name.dispose(); days.dispose(); coverage.dispose(); claim.dispose(); resolution.dispose(); conditions.dispose();
+    if (result == null || !mounted) return;
+    setState(() {
+      final index = _types.indexWhere((type) => type['id'] == current?['id']);
+      if (index >= 0) { _types[index] = result; } else { _types.add(result); }
+    });
+    await _persist();
   }
 
-  @override
-  void dispose() {
-    _days.dispose();
-    super.dispose();
+  Future<void> _remove(Map<String, Object?> type) async {
+    final raw = await widget.store.setting('orders.services', fallback: '[]');
+    try {
+      final services = (jsonDecode(raw) as List)
+          .whereType<Map>().map((item) => Map<String, Object?>.from(item));
+      if (services.any((service) => _str(service['warranty_type_id']) == _str(type['id']))) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Este tipo está asignado a uno o más servicios. Cámbialo en Servicios antes de eliminarlo.'),
+        ));
+        return;
+      }
+    } catch (_) {}
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar tipo de garantía'),
+        content: Text('Se eliminará "${_str(type['name'])}" del catálogo. Los expedientes que ya lo tienen registrado conservarán su copia.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Conservar')),
+          FilledButton.tonal(onPressed: () => Navigator.pop(ctx, true), child: const Text('Eliminar tipo')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _types.removeWhere((item) => item['id'] == type['id']));
+    await _persist();
   }
 
-  Future<void> _save() async {
-    final days = int.tryParse(_days.text.trim());
-    if (days == null || days < 0 || days > 3650) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('La garantía debe ser un número de 0 a 3650 días.'),
-      ));
-      return;
-    }
-
+  Future<void> _persist() async {
     setState(() => _saving = true);
     try {
-      await widget.store.saveSetting('default_warranty_days', days.toString());
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Garantía predeterminada guardada.'),
-      ));
+      await widget.store.saveSetting('warranty.types', jsonEncode(_types));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Catálogo de garantías guardado.')));
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo guardar la garantía: $error')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar el catálogo: $error')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const SectionHeading(
-        'Garantía predeterminada',
-        subtitle: 'Este plazo se propone al crear nuevas órdenes de servicio. Después podremos ampliar aquí las reglas y condiciones de garantía.',
-      ),
-      const SizedBox(height: 14),
-      TextField(
-        controller: _days,
-        enabled: !_loading && !_saving,
-        keyboardType: TextInputType.number,
-        decoration: const InputDecoration(
-          labelText: 'Días de garantía',
-          prefixIcon: Icon(Icons.verified_outlined),
-          helperText: 'Usa 0 para no asignar garantía automáticamente.',
-        ),
-      ),
-      const SizedBox(height: 14),
-      FilledButton.icon(
-        onPressed: _loading || _saving ? null : _save,
-        icon: _saving
-            ? const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.save_outlined),
-        label: const Text('Guardar garantía'),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    const SectionHeading('Tipos de garantía', subtitle: 'Define las reglas del taller. Cada servicio selecciona uno de estos tipos y eShokFix lo copia al expediente, registro y ticket.'),
+    const SizedBox(height: 10),
+    if (_loading)
+      const Center(child: CircularProgressIndicator())
+    else if (_types.isEmpty)
+      const GlassCard(child: Text('Todavía no hay tipos de garantía. Crea el primero para poder asignarlo desde Servicios.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))))
+    else
+      ..._types.map((type) => Padding(
+        padding: const EdgeInsets.only(bottom: 9),
+        child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.verified_user_outlined, color: eShokPurple),
+            const SizedBox(width: 8),
+            Expanded(child: Text(_str(type['name']), style: const TextStyle(fontWeight: FontWeight.w900))),
+            Text('${_num(type['days']).round()} días', style: const TextStyle(color: eShokPurple, fontWeight: FontWeight.w900)),
+          ]),
+          const SizedBox(height: 7),
+          Text('Cubre: ${_str(type['coverage'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+          const SizedBox(height: 4),
+          Text('Para hacerla válida: ${_str(type['claim_process'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+          const SizedBox(height: 4),
+          Text('Solución: ${_str(type['resolution'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+          if (_str(type['conditions']).isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text('Condiciones: ${_str(type['conditions'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+          ],
+          const SizedBox(height: 6),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton.icon(onPressed: _saving ? null : () => _edit(type), icon: const Icon(Icons.edit_outlined, size: 16), label: const Text('Editar')),
+            TextButton.icon(onPressed: _saving ? null : () => _remove(type), icon: const Icon(Icons.delete_outline, size: 16), label: const Text('Eliminar')),
+          ]),
+        ])),
+      )),
+    const SizedBox(height: 8),
+    FilledButton.icon(onPressed: _loading || _saving ? null : () => _edit(), icon: const Icon(Icons.add), label: const Text('Crear tipo de garantía')),
+  ]);
 }
 
 
@@ -1706,103 +1784,177 @@ class ServiceCatalogSettings extends StatefulWidget {
   @override
   State<ServiceCatalogSettings> createState() => _ServiceCatalogSettingsState();
 }
+
 class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
-  final List<Map<String,Object?>> _services = [];
+  final List<Map<String, Object?>> _services = [];
+  List<Map<String, Object?>> _warrantyTypes = [];
   bool _loading = true, _saving = false;
-  static const _defaults = <Map<String,Object?>>[
-    {'name':'Diagnóstico','charge':'NONE','initial':'DIAGNOSTICO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
-    {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
-    {'name':'Cambio de batería','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
-    {'name':'Centro de carga','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
-    {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
-    {'name':'Mantenimiento','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
-    {'name':'Otro servicio','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_days':0,'warranty_terms':''},
+
+  static const _defaults = <Map<String, Object?>>[
+    {'name':'Diagnóstico','charge':'NONE','initial':'DIAGNOSTICO','fixed':0.0,'warranty_type_id':''},
+    {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
+    {'name':'Cambio de batería','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
+    {'name':'Centro de carga','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
+    {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
+    {'name':'Mantenimiento','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
+    {'name':'Otro servicio','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
   ];
+
   @override
-  void initState(){super.initState();_load();}
+  void initState() { super.initState(); _load(); }
+
   Future<void> _load() async {
-    final raw=await widget.store.setting('orders.services',fallback:'');
-    try { if(raw.isNotEmpty) _services.addAll((jsonDecode(raw) as List).map((e)=>Map<String,Object?>.from(e as Map))); } catch(_){}
-    if(_services.isEmpty) _services.addAll(_defaults.map((e)=>Map<String,Object?>.from(e)));
-    if(mounted)setState(()=>_loading=false);
+    final values = await Future.wait([
+      widget.store.setting('orders.services', fallback: ''),
+      widget.store.setting('warranty.types', fallback: '[]'),
+    ]);
+    try {
+      if (values[0].isNotEmpty) {
+        _services.addAll((jsonDecode(values[0]) as List)
+            .map((entry) => Map<String, Object?>.from(entry as Map)));
+      }
+    } catch (_) {}
+    try {
+      _warrantyTypes = (jsonDecode(values[1]) as List)
+          .map((entry) => Map<String, Object?>.from(entry as Map)).toList();
+    } catch (_) {}
+    if (_services.isEmpty) _services.addAll(_defaults.map((item) => Map<String, Object?>.from(item)));
+    if (mounted) setState(() => _loading = false);
   }
-  Future<void> _edit([Map<String,Object?>? item]) async {
-    final name=TextEditingController(text:_str(item?['name']));
-    final fixed=TextEditingController(text:_num(item?['fixed']).toStringAsFixed(2));
-    final warrantyDays=TextEditingController(text:_num(item?['warranty_days']).round().toString());
-    final warrantyTerms=TextEditingController(text:_str(item?['warranty_terms']));
-    String mode=_str(item?['charge'],'DEPOSIT') == 'FIXED' ? 'FIXED' : 'DEPOSIT';
-    final result=await showDialog<Map<String,Object?>>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
-      title:Text(item==null?'Agregar servicio':'Editar servicio'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:name,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(labelText:'Nombre del servicio')),
-        const SizedBox(height:10),
-        DropdownButtonFormField<String>(initialValue:mode,decoration:const InputDecoration(labelText:'Total de reparación'),items:const [
-          DropdownMenuItem(value:'DEPOSIT',child:Text('Capturar total y anticipo')),
-          DropdownMenuItem(value:'FIXED',child:Text('Sugerir tarifa fija')),
-        ],onChanged:(v)=>setDialog(()=>mode=v??mode)),
-        if(mode=='FIXED')...[
-          const SizedBox(height:10),
-          TextField(controller:fixed,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Importe fijo',prefixText:r'$ ')),
+
+  Future<void> _edit([Map<String, Object?>? item]) async {
+    final name = TextEditingController(text: _str(item?['name']));
+    final fixed = TextEditingController(text: _num(item?['fixed']).toStringAsFixed(2));
+    String mode = _str(item?['charge'], 'DEPOSIT') == 'FIXED' ? 'FIXED' : 'DEPOSIT';
+    String warrantyTypeId = _str(item?['warranty_type_id']);
+    if (!_warrantyTypes.any((type) => _str(type['id']) == warrantyTypeId)) warrantyTypeId = '';
+    final result = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: Text(item == null ? 'Agregar servicio' : 'Editar servicio'),
+        content: SizedBox(width: 480, child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: name, textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Nombre del servicio')),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: mode,
+              decoration: const InputDecoration(labelText: 'Total de reparación'),
+              items: const [
+                DropdownMenuItem(value: 'DEPOSIT', child: Text('Capturar total y anticipo')),
+                DropdownMenuItem(value: 'FIXED', child: Text('Sugerir tarifa fija')),
+              ],
+              onChanged: (value) => setDialog(() => mode = value ?? mode),
+            ),
+            if (mode == 'FIXED') ...[
+              const SizedBox(height: 10),
+              TextField(controller: fixed, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Importe fijo', prefixText: r'$ ')),
+            ],
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: warrantyTypeId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Tipo de garantía'),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('Sin garantía')),
+                ..._warrantyTypes.map((type) => DropdownMenuItem(
+                  value: _str(type['id']),
+                  child: Text('${_str(type['name'])} · ${_num(type['days']).round()} días', overflow: TextOverflow.ellipsis),
+                )),
+              ],
+              onChanged: (value) => setDialog(() => warrantyTypeId = value ?? ''),
+            ),
+            const SizedBox(height: 8),
+            const Text('Diagnóstico no requiere anticipo. En reparación siempre se captura Total y Anticipo; una tarifa fija solo propone el Total y puede ajustarse.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+          ])),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, {
+              'name': name.text.trim(),
+              'charge': mode,
+              'initial': name.text.trim().toLowerCase() == 'diagnóstico' ? 'DIAGNOSTICO' : 'REGISTRADO',
+              'fixed': double.tryParse(fixed.text.replaceAll(',', '.')) ?? 0,
+              'warranty_type_id': name.text.trim().toLowerCase() == 'diagnóstico' ? '' : warrantyTypeId,
+            }),
+            child: const Text('Guardar'),
+          ),
         ],
-        const SizedBox(height:8),
-        TextField(controller:warrantyDays,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Garantía predefinida (días)',hintText:'0 = capturar manualmente al liquidar')),
-        const SizedBox(height:8),
-        TextField(controller:warrantyTerms,maxLines:3,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(labelText:'Condiciones de garantía',hintText:'Ej. No cubre golpes, humedad ni manipulación externa.')),
-        const SizedBox(height:8),
-        const Text('Diagnóstico no requiere anticipo. En reparación siempre se captura Total y Anticipo; una tarifa fija solo propone el Total y puede ajustarse.',style:TextStyle(fontSize:10,color:Color(0xFF81778D))),
-      ]),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,{'name':name.text.trim(),'charge':mode,'initial':name.text.trim().toLowerCase()=='diagnóstico'?'DIAGNOSTICO':'REGISTRADO','fixed':double.tryParse(fixed.text.replaceAll(',','.'))??0,'warranty_days':int.tryParse(warrantyDays.text.trim())??0,'warranty_terms':warrantyTerms.text.trim()}),child:const Text('Guardar')),
-      ],
-    )));
-    name.dispose();fixed.dispose();warrantyDays.dispose();warrantyTerms.dispose();
-    if(result==null||result['name']==''||!mounted)return;
+      )),
+    );
+    name.dispose(); fixed.dispose();
+    if (result == null || result['name'] == '' || !mounted) return;
     if (_str(result['name']).toLowerCase() == 'diagnóstico') {
       result['charge'] = 'NONE';
       result['initial'] = 'DIAGNOSTICO';
       result['fixed'] = 0.0;
-      result['warranty_days'] = 0;
-      result['warranty_terms'] = '';
+      result['warranty_type_id'] = '';
     }
-    setState((){
-      final i=_services.indexWhere((s)=>s['name']==item?['name']);
-      if (i >= 0) {
-        _services[i] = result;
-      } else {
-        _services.add(result);
-      }
+    setState(() {
+      final index = _services.indexWhere((service) => service['name'] == item?['name']);
+      if (index >= 0) { _services[index] = result; } else { _services.add(result); }
     });
   }
-  Future<void> _remove(Map<String,Object?> item) async {
-    if(item['name']=='Diagnóstico')return;
-    setState(()=>_services.remove(item));
+
+  Future<void> _remove(Map<String, Object?> item) async {
+    if (item['name'] == 'Diagnóstico') return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar servicio'),
+        content: Text('¿Eliminar "${_str(item['name'])}" del catálogo? Los expedientes existentes no cambiarán.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton.tonal(onPressed: () => Navigator.pop(ctx, true), child: const Text('Eliminar')),
+        ],
+      ),
+    );
+    if (confirmed == true) setState(() => _services.remove(item));
   }
+
   Future<void> _save() async {
-    setState(()=>_saving=true);
+    setState(() => _saving = true);
     try {
-      await widget.store.saveSetting('orders.services',jsonEncode(_services));
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Catálogo de servicios guardado.')));
-    } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('No se pudo guardar: $e'))); }
-    finally { if(mounted)setState(()=>_saving=false); }
+      await widget.store.saveSetting('orders.services', jsonEncode(_services));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Catálogo de servicios guardado.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $error')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
+
   @override
-  Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('Define los servicios disponibles al registrar una orden y, si aplica, una tarifa sugerida.',style:TextStyle(fontSize:11,color:Color(0xFF81778D))),
-    const SizedBox(height:10),
-    if(_loading)const LinearProgressIndicator() else ..._services.map((s)=>Padding(padding:const EdgeInsets.only(bottom:7),child:GlassCard(child:Row(children:[
-      const Icon(Icons.build_circle_outlined,color:eShokPurple),
-      const SizedBox(width:9),
-      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(_str(s['name']),style:const TextStyle(fontWeight:FontWeight.w800)),
-        Text('${s['charge']=='NONE'?'Diagnóstico · sin anticipo':s['charge']=='FIXED'?'Total sugerido · ${_money(_num(s['fixed']))}':'Total y anticipo al recibir'} · ${_num(s['warranty_days']).round()>0?'Garantía ${_num(s['warranty_days']).round()} días':'Garantía manual al liquidar'}',style:const TextStyle(fontSize:10,color:Color(0xFF81778D))),
-      ])),
-      IconButton(onPressed:()=>_edit(s),icon:const Icon(Icons.edit_outlined,color:eShokPurple)),
-      IconButton(onPressed:()=>_remove(s),icon:const Icon(Icons.delete_outline,color:Color(0xFFB65E69))),
-    ])))),
-    OutlinedButton.icon(onPressed:()=>_edit(),icon:const Icon(Icons.add),label:const Text('Agregar servicio')),
-    const SizedBox(height:10),
-    FilledButton.icon(onPressed:_saving||_loading?null:_save,icon:const Icon(Icons.save_outlined),label:Text(_saving?'Guardando…':'Guardar servicios')),
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    const Text('Define los servicios disponibles al registrar una orden, su regla de cobro y el tipo de garantía que aplicará.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+    const SizedBox(height: 10),
+    if (_loading)
+      const Center(child: CircularProgressIndicator())
+    else
+      ..._services.map((service) {
+        final matches = _warrantyTypes.where((type) => _str(type['id']) == _str(service['warranty_type_id']));
+        final warranty = matches.isEmpty ? null : matches.first;
+        final warrantyLabel = warranty == null ? 'Sin garantía' : '${_str(warranty['name'])} · ${_num(warranty['days']).round()} días';
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: GlassCard(child: Row(children: [
+            const Icon(Icons.handyman_outlined, color: eShokPurple),
+            const SizedBox(width: 9),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_str(service['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
+              Text('${service['charge'] == 'NONE' ? 'Diagnóstico · sin anticipo' : service['charge'] == 'FIXED' ? 'Total sugerido · ${_money(_num(service['fixed']))}' : 'Total y anticipo al recibir'} · $warrantyLabel', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+            ])),
+            IconButton(onPressed: _saving ? null : () => _edit(service), icon: const Icon(Icons.edit_outlined)),
+            IconButton(onPressed: _saving ? null : () => _remove(service), icon: const Icon(Icons.delete_outline)),
+          ])),
+        );
+      }),
+    Wrap(spacing: 8, children: [
+      FilledButton.icon(onPressed: _loading || _saving ? null : () => _edit(), icon: const Icon(Icons.add), label: const Text('Agregar servicio')),
+      FilledButton.tonalIcon(onPressed: _loading || _saving ? null : _save, icon: const Icon(Icons.save_outlined), label: const Text('Guardar catálogo')),
+    ]),
   ]);
 }
+
