@@ -1638,6 +1638,13 @@ extension LocalStoreWorkshopOperations on LocalStore {
       for (final movement in cashRows) {
         await tx.update('cash_movements', {'related_order_id': null},
           where: 'id=?', whereArgs: [movement['id']]);
+        final cashMapping = await tx.query(
+          'lectura_entity_map',
+          columns: ['remote_id'],
+          where: "entity='cash_movement' AND local_id=?",
+          whereArgs: [movement['id']],
+          limit: 1,
+        );
         final pendingCashSync = await tx.query(
           'sync_outbox',
           columns: ['id'],
@@ -1645,7 +1652,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
           whereArgs: [movement['id']],
           limit: 1,
         );
-        if (pendingCashSync.isEmpty) {
+        if (cashMapping.isNotEmpty && pendingCashSync.isEmpty) {
           await tx.insert('sync_outbox', {
             'entity': 'cash_movement',
             'entity_id': movement['id'],
