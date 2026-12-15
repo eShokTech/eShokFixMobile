@@ -143,7 +143,13 @@ extension LocalStoreWorkshopOperations on LocalStore {
       d.brand, d.model, d.color, d.imei, d.serial, d.accessories, d.condition_note,
       (SELECT starts_at FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_starts_at,
       (SELECT ends_at FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_ends_at,
-      (SELECT terms FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_terms
+      (SELECT terms FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_terms,
+      (SELECT type_id FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_type_id,
+      (SELECT type_name FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_type_name,
+      (SELECT coverage FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_coverage,
+      (SELECT claim_process FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_claim_process,
+      (SELECT resolution FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_resolution,
+      (SELECT conditions FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_conditions
       FROM service_orders o JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id WHERE o.id=?''', [id]);
     return rows.isEmpty ? null : rows.first;
   }
@@ -165,12 +171,16 @@ extension LocalStoreWorkshopOperations on LocalStore {
     String notes = '',
     String imei = '',
     String serial = '',
-    int warrantyDays = 30,
+    int warrantyDays = 0,
+    Map<String, Object?>? warrantyType,
   }) async {
     requirePermission('orders.manage');
     if (deposit > 0) requirePermission('orders.pay');
     
 
+    final selectedWarranty = warrantyType == null ? <String, Object?>{} : Map<String, Object?>.from(warrantyType);
+    final resolvedWarrantyDays = warrantyType == null ? warrantyDays : ((selectedWarranty['days'] as num?)?.toInt() ?? int.tryParse('${selectedWarranty['days']}') ?? 0);
+    if (resolvedWarrantyDays < 0 || resolvedWarrantyDays > 3650) throw ArgumentError('La duración de garantía debe estar entre 0 y 3650 días.');
     final inputs = [labor, parts, discount, deposit];
     if (inputs.any((value) => !value.isFinite) ||
         inputs.any((value) => value < 0) || warrantyDays < 0) {
@@ -220,7 +230,14 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'estimated_delivery_at': null, 'delivered_at': null,
         'labor': laborAmount, 'parts_total': partsAmount, 'discount': discountAmount,
         'total': computedTotal, 'paid': 0, 'deposit': 0,
-        'warranty_days': warrantyDays, 'notes': notes.trim(),
+        'warranty_days': resolvedWarrantyDays,
+        'warranty_type_id': _str(selectedWarranty['id']),
+        'warranty_type_name': _str(selectedWarranty['name']),
+        'warranty_coverage': _str(selectedWarranty['coverage']),
+        'warranty_claim_process': _str(selectedWarranty['claim_process']),
+        'warranty_resolution': _str(selectedWarranty['resolution']),
+        'warranty_conditions': _str(selectedWarranty['conditions']),
+        'notes': notes.trim(),
         'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED',
         'authorized_at': isDiagnosticService ? null : now,
         'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado',
@@ -289,9 +306,13 @@ extension LocalStoreWorkshopOperations on LocalStore {
     required double deposit,
     required String paymentMethod,
     int warrantyDays = 0,
+    Map<String, Object?>? warrantyType,
   }) async {
     requirePermission('orders.manage');
     if (deposit > 0) requirePermission('orders.pay');
+    final selectedWarranty = warrantyType == null ? <String, Object?>{} : Map<String, Object?>.from(warrantyType);
+    final resolvedWarrantyDays = warrantyType == null ? warrantyDays : ((selectedWarranty['days'] as num?)?.toInt() ?? int.tryParse('${selectedWarranty['days']}') ?? 0);
+    if (resolvedWarrantyDays < 0 || resolvedWarrantyDays > 3650) throw ArgumentError('La duración de garantía debe estar entre 0 y 3650 días.');
     final values = [labor, parts, discount, deposit];
     if (values.any((v) => !v.isFinite || v < 0)) throw ArgumentError('Los importes deben ser válidos y no negativos.');
     final total = FinancialRules.money(labor + parts - discount);
@@ -310,7 +331,14 @@ extension LocalStoreWorkshopOperations on LocalStore {
       await tx.update('service_orders', {
         'service_name': serviceName, 'labor': FinancialRules.money(labor),
         'parts_total': FinancialRules.money(parts), 'discount': FinancialRules.money(discount),
-        'total': total, 'status': 'EN_REPARACION', 'paid': newPaid, 'deposit': paid, 'warranty_days': warrantyDays,
+        'total': total, 'status': 'EN_REPARACION', 'paid': newPaid, 'deposit': paid,
+        'warranty_days': resolvedWarrantyDays,
+        'warranty_type_id': _str(selectedWarranty['id']),
+        'warranty_type_name': _str(selectedWarranty['name']),
+        'warranty_coverage': _str(selectedWarranty['coverage']),
+        'warranty_claim_process': _str(selectedWarranty['claim_process']),
+        'warranty_resolution': _str(selectedWarranty['resolution']),
+        'warranty_conditions': _str(selectedWarranty['conditions']),
       }, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
         'order_id': orderId, 'from_status': OrderWorkflow.legacyStatus(order['status']?.toString() ?? ''), 'to_status': 'REPARACION',
@@ -1505,6 +1533,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
     int orderId, {
     required int days,
     required String terms,
+    String typeId = '',
+    String typeName = '',
+    String coverage = '',
+    String claimProcess = '',
+    String resolution = '',
+    String conditions = '',
   }) async {
     requirePermission('orders.pay');
     if (days < 0 || days > 3650) throw ArgumentError('La garantía debe estar entre 0 y 3650 días.');
@@ -1519,13 +1553,25 @@ extension LocalStoreWorkshopOperations on LocalStore {
       final total = (row['total'] as num).toDouble();
       final paid = (row['paid'] as num).toDouble();
       if (FinancialRules.money(total - paid) > 0.01) throw StateError('Primero liquida el saldo del servicio.');
-      await tx.update('service_orders', {'warranty_days': days}, where: 'id=?', whereArgs: [orderId]);
+      await tx.update('service_orders', {
+        'warranty_days': days,
+        'warranty_type_id': typeId,
+        'warranty_type_name': typeName,
+        'warranty_coverage': coverage,
+        'warranty_claim_process': claimProcess,
+        'warranty_resolution': resolution,
+        'warranty_conditions': conditions.isNotEmpty ? conditions : terms,
+      }, where: 'id=?', whereArgs: [orderId]);
       await tx.delete('warranties', where: 'order_id=?', whereArgs: [orderId]);
       final end = DateTime.parse(now).add(Duration(days: days)).toIso8601String();
       await tx.insert('warranties', {
         'order_id': orderId, 'starts_at': now, 'ends_at': end,
-        'days': days, 'terms': days == 0 ? 'Servicio liquidado sin garantía.' : (terms.trim().isEmpty ? 'Garantía conforme a las condiciones del taller.' : terms.trim()),
+        'days': days,
+        'terms': days == 0 ? 'Servicio liquidado sin garantía.' : (terms.trim().isEmpty ? 'Garantía conforme a las condiciones del taller.' : terms.trim()),
         'status': days > 0 ? 'VIGENTE' : 'SIN_GARANTIA',
+        'type_id': typeId, 'type_name': typeName, 'coverage': coverage,
+        'claim_process': claimProcess, 'resolution': resolution,
+        'conditions': conditions.isNotEmpty ? conditions : terms.trim(),
       });
       await tx.insert('audit_log', {
         'entity': 'warranty', 'entity_id': orderId,
