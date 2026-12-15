@@ -75,7 +75,7 @@ void main() {
 
     test('preserves decimal commas in semicolon-delimited POS exports', () {
       final rows = InventoryImportEngine.parseCsv(
-        'SKU;Nombre;Existencia;Costo;Precio\\n'
+        'SKU;Nombre;Existencia;Costo;Precio\n'
         'A1;Pantalla OLED;1,5;250,50;499,90',
       );
       final result = InventoryImportEngine.analyze(rows);
