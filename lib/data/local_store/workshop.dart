@@ -1611,13 +1611,33 @@ extension LocalStoreWorkshopOperations on LocalStore {
 
       final evidenceRows = await tx.query(
         'evidences',
-        columns: ['file_path'],
+        columns: ['id', 'file_path'],
         where: 'order_id=?',
         whereArgs: [orderId],
       );
       evidencePaths.addAll(evidenceRows
           .map((row) => _str(row['file_path']))
           .where((path) => path.isNotEmpty));
+      for (final evidence in evidenceRows) {
+        final evidenceId = (evidence['id'] as num).toInt();
+        await tx.delete('sync_outbox',
+          where: "entity='evidence' AND entity_id=?",
+          whereArgs: [evidenceId]);
+        await tx.delete('lectura_entity_map',
+          where: "entity='evidence' AND local_id=?",
+          whereArgs: [evidenceId]);
+      }
+      final cashRows = await tx.query(
+        'cash_movements',
+        columns: ['id'],
+        where: 'related_order_id=?',
+        whereArgs: [orderId],
+      );
+      for (final movement in cashRows) {
+        await tx.delete('sync_outbox',
+          where: "entity='cash_movement' AND entity_id=?",
+          whereArgs: [movement['id']]);
+      }
 
       final partRows = await tx.query(
         'order_parts',
