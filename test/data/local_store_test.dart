@@ -1161,4 +1161,49 @@ void main() {
   });
 
 
+  test('bulk inventory import creates shared spare parts and skips duplicate codes', () async {
+    final first = await store.bulkImportInventoryItems([
+      {
+        'sku': 'IMPORT-001',
+        'barcode': '750000000099',
+        'name': 'Pantalla OLED Samsung A15',
+        'category': 'Refacciones',
+        'stock': 3,
+        'min_stock': 1,
+        'cost': 350,
+        'price': 650,
+        'location': 'Vitrina A',
+      },
+    ]);
+    expect(first['imported'], 1);
+    final item = await store.inventoryItemByCode('750000000099');
+    expect(item, isNotNull);
+    expect(item!['category'], 'Refacciones');
+    expect((item['stock'] as num).toDouble(), 3);
+    final second = await store.bulkImportInventoryItems([
+      {
+        'sku': 'IMPORT-001',
+        'barcode': '750000000099',
+        'name': 'Pantalla OLED Samsung A15 duplicada',
+        'category': 'Refacciones',
+        'stock': 99,
+        'min_stock': 0,
+        'cost': 1,
+        'price': 1,
+        'location': '',
+      },
+    ]);
+    expect(second['imported'], 0);
+    expect(second['duplicates'], 1);
+    final unchanged = await store.inventoryItemByCode('IMPORT-001');
+    expect((unchanged!['stock'] as num).toDouble(), 3);
+    final movements = await store.db.query(
+      'inventory_movements',
+      where: 'item_id=?',
+      whereArgs: [item['id']],
+    );
+    expect(movements, hasLength(1));
+  });
+
+
 }
