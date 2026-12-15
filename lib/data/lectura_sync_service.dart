@@ -1961,7 +1961,63 @@ class LecturaSyncService {
     try {
       if (action == 'delete') {
         if (localOrderId != null) {
+          final evidencePaths = <String>[];
           await db.transaction((tx) async {
+            final orderRows = await tx.query(
+              'service_orders',
+              columns: ['folio', 'device_id'],
+              where: 'id=?',
+              whereArgs: [localOrderId],
+              limit: 1,
+            );
+            final folio = orderRows.isEmpty ? remoteId : (orderRows.first['folio']?.toString() ?? remoteId);
+            final deviceId = orderRows.isEmpty ? null : orderRows.first['device_id'];
+
+            final evidenceRows = await tx.query(
+              'evidences',
+              columns: ['file_path'],
+              where: 'order_id=?',
+              whereArgs: [localOrderId],
+            );
+            evidencePaths.addAll(evidenceRows
+                .map((row) => row['file_path']?.toString() ?? '')
+                .where((path) => path.isNotEmpty));
+
+            // Keep each branch's stock correct when a centrally deleted order
+            // had consumed local inventory parts.
+            final parts = await tx.query(
+              'order_parts',
+              columns: ['item_id', 'quantity', 'description'],
+              where: 'order_id=?',
+              whereArgs: [localOrderId],
+            );
+            for (final part in parts) {
+              final itemId = (part['item_id'] as num).toInt();
+              final quantity = (part['quantity'] as num).toDouble();
+              final inventory = await tx.query(
+                'inventory_items',
+                columns: ['stock'],
+                where: 'id=?',
+                whereArgs: [itemId],
+                limit: 1,
+              );
+              if (inventory.isEmpty) continue;
+              final stock = (inventory.first['stock'] as num).toDouble();
+              final timestamp = DateTime.now().toIso8601String();
+              await tx.update('inventory_items', {
+                'stock': stock + quantity,
+                'updated_at': timestamp,
+              }, where: 'id=?', whereArgs: [itemId]);
+              await tx.insert('inventory_movements', {
+                'item_id': itemId,
+                'movement_type': 'IN',
+                'quantity': quantity,
+                'reason': 'Reversión por eliminación multisucursal del expediente $folio · ${part['description']}',
+                'related_order_id': null,
+                'created_at': timestamp,
+              });
+            }
+
             await tx.delete('order_refunds', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('warranties', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('whatsapp_events', where: 'order_id=?', whereArgs: [localOrderId]);
@@ -1969,11 +2025,40 @@ class LecturaSyncService {
             await tx.delete('cash_movements', where: 'related_order_id=?', whereArgs: [localOrderId]);
             await tx.delete('order_events', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('evidences', where: 'order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('diagnostic_reports', where: 'order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('extra_findings', where: 'order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('order_parts', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('service_orders', where: 'id=?', whereArgs: [localOrderId]);
+
+            if (deviceId != null) {
+              final references = Sqflite.firstIntValue(await tx.rawQuery(
+                'SELECT COUNT(*) FROM service_orders WHERE device_id=?',
+                [deviceId],
+              )) ?? 0;
+              if (references == 0) {
+                await tx.delete('devices', where: 'id=?', whereArgs: [deviceId]);
+              }
+            }
+            await tx.insert('audit_log', {
+              'entity': 'service_order',
+              'entity_id': localOrderId,
+              'action': 'REMOTE_DELETE',
+              'detail': 'Eliminación recibida por sincronización multisucursal: $folio.',
+              'created_at': DateTime.now().toIso8601String(),
+              'actor': 'Sincronización multisucursal',
+            });
             await tx.delete('lectura_entity_map',
               where: 'entity=? AND local_id=?',
               whereArgs: ['service_order', localOrderId]);
           });
+          for (final path in evidencePaths) {
+            try {
+              final file = File(path);
+              if (await file.exists()) await file.delete();
+            } catch (_) {
+              // A failed local file cleanup must not undo the remote tombstone.
+            }
+          }
         }
         return 'applied';
       }
