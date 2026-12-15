@@ -1083,7 +1083,7 @@ void main() {
       sku: 'DELETE-ORDER-PART',
       stock: 4,
       cost: 120,
-      price: 0,
+      price: 250,
     );
     final orderId = await store.createOrder(
       clientId: clientId,
@@ -1124,6 +1124,18 @@ void main() {
     );
     expect(audit, hasLength(1));
     await directory.delete(recursive: true);
+  });
+
+
+
+  test('administrator PIN can be verified independently for destructive actions', () async {
+    final auth = AuthService(store.db);
+    await auth.createInitialAdmin(
+      username: 'pin-admin-test',
+      displayName: 'Administrador PIN',
+      password: '123456',
+    );
+    expect(await auth.verifyAdministratorPin('123456'), isTrue);
   });
 
 
