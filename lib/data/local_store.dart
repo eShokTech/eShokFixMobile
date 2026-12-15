@@ -317,7 +317,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 20,
+      version: 21,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -340,7 +340,11 @@ class LocalStore {
           paid REAL NOT NULL DEFAULT 0, deposit REAL NOT NULL DEFAULT 0,
           refunded_total REAL NOT NULL DEFAULT 0,
           operational_stage TEXT NOT NULL DEFAULT '',
-          warranty_days INTEGER NOT NULL DEFAULT 30, notes TEXT DEFAULT '', is_demo INTEGER NOT NULL DEFAULT 0,
+          warranty_days INTEGER NOT NULL DEFAULT 0,
+          warranty_type_id TEXT DEFAULT '', warranty_type_name TEXT DEFAULT '',
+          warranty_coverage TEXT DEFAULT '', warranty_claim_process TEXT DEFAULT '',
+          warranty_resolution TEXT DEFAULT '', warranty_conditions TEXT DEFAULT '',
+          notes TEXT DEFAULT '', is_demo INTEGER NOT NULL DEFAULT 0,
           authorization_status TEXT NOT NULL DEFAULT 'PENDING', authorized_at TEXT,
           authorized_by TEXT DEFAULT '', authorization_method TEXT DEFAULT '', authorization_note TEXT DEFAULT '',
           evidence_missing_categories TEXT NOT NULL DEFAULT '[]',
@@ -418,6 +422,8 @@ class LocalStore {
           id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL UNIQUE,
           starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, days INTEGER NOT NULL,
           terms TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'VIGENTE',
+          type_id TEXT DEFAULT '', type_name TEXT DEFAULT '', coverage TEXT DEFAULT '',
+          claim_process TEXT DEFAULT '', resolution TEXT DEFAULT '', conditions TEXT DEFAULT '',
           FOREIGN KEY(order_id) REFERENCES service_orders(id))''');
         batch.execute('''CREATE TABLE users(
           id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL,
@@ -534,6 +540,20 @@ class LocalStore {
         }
         if (oldVersion < 16) {
           await db.execute("ALTER TABLE service_orders ADD COLUMN service_name TEXT NOT NULL DEFAULT 'Diagnóstico'");
+        }
+        if (oldVersion < 21) {
+          await db.execute("ALTER TABLE service_orders ADD COLUMN warranty_type_id TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN warranty_type_name TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN warranty_coverage TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN warranty_claim_process TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN warranty_resolution TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN warranty_conditions TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE warranties ADD COLUMN type_id TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE warranties ADD COLUMN type_name TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE warranties ADD COLUMN coverage TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE warranties ADD COLUMN claim_process TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE warranties ADD COLUMN resolution TEXT DEFAULT ''");
+          await db.execute("ALTER TABLE warranties ADD COLUMN conditions TEXT DEFAULT ''");
         }
         if (oldVersion < 20) {
           await db.execute("ALTER TABLE service_orders ADD COLUMN evidence_missing_categories TEXT NOT NULL DEFAULT '[]'");
