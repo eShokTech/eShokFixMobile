@@ -1750,7 +1750,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         // The database deletion and sync tombstone remain authoritative.
       }
     }
-    try { await LocalStore._orderCredentialStorage.delete(key: 'order_access_$orderId'); } catch (_) {}
+    await LocalStore.clearOrderAccessCredential(orderId);
     notifyDataChanged();
   }
 
