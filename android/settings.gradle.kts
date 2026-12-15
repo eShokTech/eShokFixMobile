@@ -12,14 +12,13 @@ pluginManagement {
 
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
     repositories {
-        // Use Google's GCS mirror first to avoid transient Maven Central HTTP 429s.
-        // Resolve Kotlin and Android plugin artifacts from the Plugin Portal first.
-        // Keep Google's Maven Central mirror ahead of the rate-limited canonical endpoint.
-        gradlePluginPortal()
-        google()
+        // Resolve Maven Central artifacts through Google's mirror before the
+        // Plugin Portal's Maven Central proxy, which can return HTTP 429.
         maven {
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
         }
+        google()
+        gradlePluginPortal()
         mavenCentral()
     }
 }
