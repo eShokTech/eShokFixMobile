@@ -73,12 +73,12 @@ class _XlsxCodec {
     final sheetFile = archive.findFile('xl/worksheets/sheet1.xml');
     if (sheetFile == null) throw const FormatException('El Excel no contiene la primera hoja esperada.');
     final sheetBytes = sheetFile.content;
-    final sheetDoc = XmlDocument.parse(utf8.decode(sheetBytes is List<int> ? sheetBytes : sheetBytes as List<int>));
+    final sheetDoc = XmlDocument.parse(utf8.decode(sheetBytes));
     final shared = <String>[];
     final sharedFile = archive.findFile('xl/sharedStrings.xml');
     if (sharedFile != null) {
       final sharedBytes = sharedFile.content;
-      final sharedDoc = XmlDocument.parse(utf8.decode(sharedBytes is List<int> ? sharedBytes : sharedBytes as List<int>));
+      final sharedDoc = XmlDocument.parse(utf8.decode(sharedBytes));
       for (final item in sharedDoc.findAllElements('si')) {
         shared.add(item.findAllElements('t').map((node) => node.innerText).join());
       }
