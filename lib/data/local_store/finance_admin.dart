@@ -109,6 +109,8 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
       'orders_total': 0, 'orders_paid': 0, 'orders_count': 0,
       'sales_total': 0, 'sales_count': 0,
       'cash_balance': 0, 'digital_balance': 0,
+      'inventory_items': 0, 'inventory_low_stock': 0,
+      'clients_count': 0, 'warranties_count': 0, 'warranties_active': 0,
     };
     if (canOrders || canFinance) {
       final orders = await db.rawQuery("SELECT COALESCE(SUM(total),0) total, COALESCE(SUM(paid),0) paid, COUNT(*) count FROM service_orders WHERE status!='CANCELADO'");
@@ -124,6 +126,18 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
         result['sales_total'] = (sales.first['total'] as num).toDouble();
         result['sales_count'] = (sales.first['count'] as num).toDouble();
       }
+    }
+    if (canInventory) {
+      final inventory = await db.rawQuery("SELECT COUNT(*) item_count, COALESCE(SUM(CASE WHEN stock <= min_stock THEN 1 ELSE 0 END),0) low_stock FROM inventory_items");
+      result['inventory_items'] = (inventory.first['item_count'] as num).toDouble();
+      result['inventory_low_stock'] = (inventory.first['low_stock'] as num).toDouble();
+    }
+    if (canCustomers) {
+      final clients = await db.rawQuery("SELECT COUNT(*) count FROM clients WHERE COALESCE(is_demo,0)=0");
+      final warranties = await db.rawQuery("SELECT COUNT(*) count, COALESCE(SUM(CASE WHEN status='VIGENTE' THEN 1 ELSE 0 END),0) active FROM warranties");
+      result['clients_count'] = (clients.first['count'] as num).toDouble();
+      result['warranties_count'] = (warranties.first['count'] as num).toDouble();
+      result['warranties_active'] = (warranties.first['active'] as num).toDouble();
     }
     if (canFinance && canAccess('cash.view')) {
       final cashRows = await db.rawQuery("SELECT COALESCE(SUM(CASE WHEN movement_type='IN' THEN amount ELSE -amount END),0) balance FROM cash_movements WHERE created_at > COALESCE((SELECT MAX(closed_at) FROM cash_cuts),'0000-01-01') AND payment_method='EFECTIVO'");
