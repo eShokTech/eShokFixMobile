@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'enterprise_identity_service.dart';
 import 'secure_storage.dart';
+import 'secure_storage.dart';
 
 class AuthUser {
   const AuthUser({
@@ -35,7 +36,7 @@ class AuthService {
     this.db, {
     FlutterSecureStorage? secureStorage,
     this.enterpriseIdentity,
-  }) : _secureStorage = secureStorage ?? const FlutterSecureStorage(aOptions: AndroidOptions(migrateWithBackup: true));
+  }) : _secureStorage = secureStorage ?? appSecureStorage;
 
   final Database db;
   final FlutterSecureStorage _secureStorage;
