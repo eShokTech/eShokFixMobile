@@ -28,13 +28,14 @@ class _UsersPageState extends State<UsersPage> {
     if (saved == true && mounted) _refresh();
   }
 
-  Future<void> _changeUser(Map<String, Object?> user, {String? role, bool? active}) async {
+  Future<void> _changeUser(Map<String, Object?> user, {String? role, bool? active, Set<String>? permissions}) async {
     try {
       await _auth.updateUser(
         id: user['id'] as int,
         displayName: user['display_name'] as String,
         role: role ?? user['role'] as String,
         active: active ?? _num(user['active']) == 1,
+        permissions: permissions,
       );
       _refresh();
     } catch (error) {
@@ -44,6 +45,47 @@ class _UsersPageState extends State<UsersPage> {
       );
       }
     }
+  }
+
+  Future<void> _editPermissions(Map<String, Object?> user) async {
+    if (_num(user['protected_admin']) == 1) return;
+    final raw = user['permissions_json'] as String? ?? '[]';
+    Set<String> selected = <String>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) selected = decoded.whereType<String>().toSet();
+    } catch (_) {}
+    if (selected.isEmpty && user['role'] == 'CAJA') {
+      selected = AuthService.rolePermissions['CAJA']!.toSet();
+    }
+    final result = await showDialog<Set<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setModal) => AlertDialog(
+        title: Text('Permisos de @${user['username']}'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 420,
+          child: ListView(children: AuthService.availablePermissions.map((permission) =>
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(permission, style: const TextStyle(fontSize: 11)),
+              value: selected.contains(permission),
+              onChanged: (value) => setModal(() {
+                if (value == true) { selected.add(permission); }
+                else { selected.remove(permission); }
+              }),
+            ),
+          ).toList()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('Guardar permisos')),
+        ],
+      )),
+    );
+    if (result == null) return;
+    await _changeUser(user, permissions: result);
   }
 
   Future<void> _deleteUser(Map<String, Object?> user) async {
@@ -175,6 +217,8 @@ class _UsersPageState extends State<UsersPage> {
                 items: (user['role'] == 'ADMIN' ? const [DropdownMenuItem(value: 'ADMIN', child: Text('ADMINISTRADOR'))] : const [DropdownMenuItem(value: 'PERSONALIZADO', child: Text('Personalizado')), DropdownMenuItem(value: 'CAJA', child: Text('CAJA'))]),
                 onChanged: isCurrentUser ? null : (role) { if (role != null) _changeUser(user, role: role); },
               )),
+              if (_num(user['protected_admin']) != 1)
+                IconButton(tooltip: 'Configurar permisos', onPressed: () => _editPermissions(user), icon: const Icon(Icons.tune, color: eShokPurple)),
               IconButton(tooltip: 'Restablecer contraseña', onPressed: isCurrentUser ? null : () => _resetPassword(user), icon: const Icon(Icons.password_outlined, color: eShokPurple)),
               if (_num(user['protected_admin']) != 1 && !isCurrentUser)
                 IconButton(
