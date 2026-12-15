@@ -1602,7 +1602,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     await db.transaction((tx) async {
       final rows = await tx.query(
         'service_orders',
-        columns: ['folio', 'client_id', 'device_id'],
+        columns: ['folio'],
         where: 'id=?',
         whereArgs: [orderId],
         limit: 1,
