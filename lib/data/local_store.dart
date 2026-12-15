@@ -301,16 +301,25 @@ class LocalStore {
   }
 
   bool _hasUserPermission(AuthUser user, String permission) {
-    // The in-memory authenticated identity is refreshed from the persisted
-    // permission profile when a session is established.
-    return user.permissions.contains('*') || user.permissions.contains(permission);
+    // Compatibility for pre-migration in-memory identities and older callers.
+    // Persisted custom profiles (including intentionally empty ones) remain
+    // authoritative once their role is PERSONALIZADO.
+    if (user.permissions.contains('*') || user.permissions.contains(permission)) {
+      return true;
+    }
+    if (user.role == 'ENCARGADO' || user.role == 'TECNICO') {
+      return AuthService.legacyRolePermissions[user.role]?.contains(permission) == true;
+    }
+    return false;
   }
 
   bool canAccess(String permission) {
     final user = _authenticatedUser;
     if (user == null) return false;
     if (user.role == 'ADMIN') return true;
-    return user.permissions.contains(permission);
+    return user.permissions.contains(permission) ||
+        ((user.role == 'ENCARGADO' || user.role == 'TECNICO') &&
+         AuthService.legacyRolePermissions[user.role]?.contains(permission) == true);
   }
 
   void requirePermission(String permission) {
