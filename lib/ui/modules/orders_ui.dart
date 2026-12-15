@@ -823,7 +823,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB65E69), size: 34),
         title: const Text('Eliminar expediente definitivamente'),
         content: Text(
-          'Vas a eliminar el expediente ${_str(order['folio'])} y sus evidencias, historial, pagos y garantía. Las refacciones consumidas se devolverán al inventario.\n\n'
+          'Vas a eliminar el expediente ${_str(order['folio'])}, sus evidencias, historial y garantía. Las refacciones consumidas se devolverán al inventario. Los movimientos de caja se conservarán para no alterar los cortes.\n\n'
           'Esta acción no se puede revertir. ¿Estás completamente seguro?',
         ),
         actions: [
