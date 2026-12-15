@@ -1,5 +1,127 @@
 part of '../app.dart';
 
+class _XlsxCodec {
+  static String _escape(String value) => value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;');
+
+  static String _columnName(int index) {
+    var value = index + 1;
+    var result = '';
+    while (value > 0) {
+      final remainder = (value - 1) % 26;
+      result = String.fromCharCode(65 + remainder) + result;
+      value = (value - 1) ~/ 26;
+    }
+    return result;
+  }
+
+  static List<int> encode(List<List<String>> rows) {
+    final sheet = StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      '<sheetData>');
+    for (var r = 0; r < rows.length; r++) {
+      sheet.write('<row r="${r + 1}">');
+      for (var c = 0; c < rows[r].length; c++) {
+        final value = rows[r][c];
+        final ref = '${_columnName(c)}${r + 1}';
+        final numeric = double.tryParse(value);
+        if (value.isNotEmpty && numeric != null && numeric.isFinite) {
+          sheet.write('<c r="$ref"><v>$value</v></c>');
+        } else {
+          sheet.write('<c r="$ref" t="inlineStr"><is><t xml:space="preserve">${_escape(value)}</t></is></c>');
+        }
+      }
+      sheet.write('</row>');
+    }
+    sheet.write('</sheetData></worksheet>');
+    final files = <String, String>{
+      '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '</Types>',
+      '_rels/.rels': '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>',
+      'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<sheets><sheet name="Inventario eShokFix" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        '</Relationships>',
+      'xl/worksheets/sheet1.xml': sheet.toString(),
+    };
+    final archive = Archive();
+    for (final entry in files.entries) {
+      final data = Uint8List.fromList(utf8.encode(entry.value));
+      archive.addFile(ArchiveFile(entry.key, data.length, data));
+    }
+    return ZipEncoder().encode(archive);
+  }
+
+  static List<List<String>> decode(List<int> bytes) {
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final sheetFile = archive.findFile('xl/worksheets/sheet1.xml');
+    if (sheetFile == null) throw const FormatException('El Excel no contiene la primera hoja esperada.');
+    final sheetBytes = sheetFile.content;
+    final sheetDoc = XmlDocument.parse(utf8.decode(sheetBytes is List<int> ? sheetBytes : sheetBytes as List<int>));
+    final shared = <String>[];
+    final sharedFile = archive.findFile('xl/sharedStrings.xml');
+    if (sharedFile != null) {
+      final sharedBytes = sharedFile.content;
+      final sharedDoc = XmlDocument.parse(utf8.decode(sharedBytes is List<int> ? sharedBytes : sharedBytes as List<int>));
+      for (final item in sharedDoc.findAllElements('si')) {
+        shared.add(item.findAllElements('t').map((node) => node.innerText).join());
+      }
+    }
+    final rows = <List<String>>[];
+    for (final rowNode in sheetDoc.findAllElements('row')) {
+      final cells = <int, String>{};
+      var maxColumn = -1;
+      for (final cell in rowNode.findAllElements('c')) {
+        final reference = cell.getAttribute('r') ?? '';
+        final letters = RegExp(r'^[A-Z]+').firstMatch(reference)?.group(0) ?? '';
+        var column = 0;
+        for (final letter in letters.codeUnits) {
+          column = column * 26 + letter - 64;
+        }
+        column--;
+        if (column < 0) continue;
+        final type = cell.getAttribute('t') ?? '';
+        String value;
+        if (type == 'inlineStr') {
+          value = cell.findAllElements('t').map((node) => node.innerText).join();
+        } else {
+          final raw = cell.getElement('v')?.innerText ?? '';
+          if (type == 's') {
+            final index = int.tryParse(raw);
+            value = index != null && index >= 0 && index < shared.length ? shared[index] : '';
+          } else {
+            value = raw;
+          }
+        }
+        cells[column] = value;
+        if (column > maxColumn) maxColumn = column;
+      }
+      if (maxColumn >= 0) {
+        rows.add(List<String>.generate(maxColumn + 1, (index) => cells[index] ?? ''));
+      }
+    }
+    return rows;
+  }
+}
+
+
+
 class InventoryImportPage extends StatefulWidget {
   const InventoryImportPage({super.key, required this.store});
   final LocalStore store;
@@ -17,17 +139,9 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
 
   Future<void> _downloadTemplate() async {
     try {
-      final workbook = Excel.createExcel();
-      final sheet = workbook['Sheet1'];
-      sheet.appendRow([
-        TextCellValue('SKU'), TextCellValue('Código de barras'),
-        TextCellValue('Nombre'), TextCellValue('Categoría'),
-        TextCellValue('Existencia'), TextCellValue('Stock mínimo'),
-        TextCellValue('Costo'), TextCellValue('Precio venta'),
-        TextCellValue('Ubicación'),
+      final bytes = _XlsxCodec.encode([
+        ['SKU', 'Código de barras', 'Nombre', 'Categoría', 'Existencia', 'Stock mínimo', 'Costo', 'Precio venta', 'Ubicación'],
       ]);
-      final bytes = workbook.encode();
-      if (bytes == null) throw StateError('No se pudo generar la plantilla Excel.');
       await SharePlus.instance.share(ShareParams(
         files: [XFile.fromData(Uint8List.fromList(bytes),
           name: 'Plantilla_Inventario_eShokFix.xlsx',
@@ -44,31 +158,19 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
     final analysis = _analysis;
     if (analysis == null) return;
     try {
-      final workbook = Excel.createExcel();
-      final sheet = workbook['Sheet1'];
-      sheet.appendRow([
-        TextCellValue('SKU'), TextCellValue('Código de barras'),
-        TextCellValue('Nombre'), TextCellValue('Categoría'),
-        TextCellValue('Existencia'), TextCellValue('Stock mínimo'),
-        TextCellValue('Costo'), TextCellValue('Precio venta'),
-        TextCellValue('Ubicación'), TextCellValue('Tipo de artículo'),
-      ]);
-      for (final row in analysis.rows.where((item) => item.kind != 'Servicio')) {
-        sheet.appendRow([
-          TextCellValue(row.sku),
-          TextCellValue(row.barcode),
-          TextCellValue(row.name),
-          TextCellValue(row.kind == 'Refacción' ? 'Refacciones' : row.category),
-          row.stock > 0 ? DoubleCellValue(row.stock) : TextCellValue(''),
-          row.minStock > 0 ? DoubleCellValue(row.minStock) : TextCellValue(''),
-          row.cost > 0 ? DoubleCellValue(row.cost) : TextCellValue(''),
-          row.price > 0 ? DoubleCellValue(row.price) : TextCellValue(''),
-          TextCellValue(row.location),
-          TextCellValue(row.kind),
-        ]);
-      }
-      final bytes = workbook.encode();
-      if (bytes == null) throw StateError('No se pudo generar el Excel convertido.');
+      final rows = <List<String>>[
+        ['SKU', 'Código de barras', 'Nombre', 'Categoría', 'Existencia', 'Stock mínimo', 'Costo', 'Precio venta', 'Ubicación', 'Tipo de artículo'],
+        ...analysis.rows.where((item) => item.kind != 'Servicio').map((row) => [
+          row.sku, row.barcode, row.name,
+          row.kind == 'Refacción' ? 'Refacciones' : row.category,
+          row.stock > 0 ? row.stock.toString() : '',
+          row.minStock > 0 ? row.minStock.toString() : '',
+          row.cost > 0 ? row.cost.toString() : '',
+          row.price > 0 ? row.price.toString() : '',
+          row.location, row.kind,
+        ]),
+      ];
+      final bytes = _XlsxCodec.encode(rows);
       await SharePlus.instance.share(ShareParams(
         files: [XFile.fromData(Uint8List.fromList(bytes),
           name: 'Inventario_Convertido_eShokFix.xlsx',
@@ -98,17 +200,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
       if (extension == 'csv') {
         rows = InventoryImportEngine.parseCsv(utf8.decode(bytes, allowMalformed: true));
       } else if (extension == 'xlsx') {
-        final workbook = Excel.decodeBytes(bytes);
-        if (workbook.tables.isEmpty) throw StateError('El Excel no contiene hojas con datos.');
-        rows = workbook.tables.values.first.rows
-          .map((row) => row.map((cell) {
-            final value = cell?.value;
-            if (value is TextCellValue) return value.value.text ?? '';
-            if (value is IntCellValue) return value.value.toString();
-            if (value is DoubleCellValue) return value.value.toString();
-            if (value is BoolCellValue) return value.value.toString();
-            return value?.toString() ?? '';
-          }).toList()).toList();
+        rows = _XlsxCodec.decode(bytes);
       } else {
         throw StateError('Formato no compatible. Utiliza .xlsx o .csv.');
       }
