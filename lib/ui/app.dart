@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../data/secure_storage.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:camera/camera.dart';
 import 'package:intl/intl.dart';
@@ -155,7 +155,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       if (release.versionCode <= installedVersionCode) return;
 
       const storageKey = 'eshokfix.update.last_notified_version_code';
-      const secureStorage = FlutterSecureStorage(aOptions: AndroidOptions(migrateWithBackup: true));
+      final secureStorage = appSecureStorage;
       final notifiedVersion = await secureStorage.read(key: storageKey);
       if (notifiedVersion == release.versionCode.toString()) return;
 
@@ -549,7 +549,7 @@ class _DashboardPageState extends State<DashboardPage> {
       final catalog = (jsonDecode(raw) as List<dynamic>)
           .cast<Map<String, Object?>>();
       if (catalog.isEmpty) return const [];
-      const storage = FlutterSecureStorage(aOptions: AndroidOptions(migrateWithBackup: true));
+      final storage = appSecureStorage;
       final selectedId = await storage.read(
         key: 'eshokfix.dashboard.quote.id',
       );
