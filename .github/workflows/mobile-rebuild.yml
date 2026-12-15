@@ -47,7 +47,7 @@ jobs:
             android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@v2.24.0
         with:
           flutter-version: '3.50.1'
           cache: true
@@ -84,6 +84,14 @@ jobs:
         run: |
           flutter pub upgrade material_ui mobile_scanner sqflite url_launcher xml
           flutter pub get
+
+      - name: Preserve resolved dependency lockfile
+        uses: actions/upload-artifact@v7
+        with:
+          name: resolved-pubspec-lock
+          path: pubspec.lock
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Analyze
         run: flutter analyze --no-pub --fatal-infos
