@@ -207,13 +207,10 @@ class _LoginPageState extends State<LoginPage> {
       await ExternalActivitySessionGuard.run(() async {
         final authenticated = await _biometric.authenticate(
           localizedReason: 'Confirma tu identidad para iniciar sesión en eShokFix',
-          options: const AuthenticationOptions(
-            biometricOnly: true,
-            // Android may briefly background the Flutter activity while the
-            // system biometric prompt is active. Keep the request alive and
-            // resume it when Android returns focus to eShokFix.
-            stickyAuth: true,
-          ),
+          biometricOnly: true,
+          // Preserve the current behavior: Android may briefly background
+          // the activity while the system biometric prompt is active.
+          persistAcrossBackgrounding: true,
         );
         if (!authenticated) {
           if (mounted) {
@@ -231,9 +228,9 @@ class _LoginPageState extends State<LoginPage> {
         if (user == null) throw StateError('No se pudo validar la cuenta guardada.');
         if (mounted) widget.onAuthenticated(user);
       });
-    } on PlatformException catch (error) {
+    } on LocalAuthException catch (error) {
       if (mounted) {
-        setState(() => _error = 'No se pudo completar la autenticación biométrica (${error.code}). Intenta nuevamente o utiliza tu PIN.');
+        setState(() => _error = 'No se pudo completar la autenticación biométrica (${error.code.name}). Intenta nuevamente o utiliza tu PIN.');
       }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
