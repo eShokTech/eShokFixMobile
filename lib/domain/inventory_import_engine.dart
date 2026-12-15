@@ -204,7 +204,7 @@ class InventoryImportEngine {
       final header = normalize(headers[i]);
       for (final entry in aliases.entries) {
         if (result.containsKey(entry.key)) continue;
-        if (entry.value.any((alias) => header == alias || header.contains(alias))) {
+        if (entry.value.any((alias) => header == alias || (alias.length >= 7 && header.contains(alias)))) {
           result[entry.key] = i;
         }
       }
