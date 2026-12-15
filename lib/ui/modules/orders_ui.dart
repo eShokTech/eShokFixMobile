@@ -774,6 +774,84 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     }
   }
 
+  Future<void> _deleteOrderPermanently() async {
+    if (!_can('orders.delete')) return;
+    final pinController = TextEditingController();
+    final pin = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Verificación de administrador'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Ingresa el PIN de seis dígitos del administrador para habilitar la eliminación.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: pinController,
+            autofocus: true,
+            obscureText: true,
+            maxLength: 6,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(labelText: 'PIN de administrador'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, pinController.text.trim()), child: const Text('Verificar PIN')),
+        ],
+      ),
+    );
+    pinController.dispose();
+    if (pin == null || !mounted) return;
+
+    try {
+      await AuthService(widget.store.db).verifyAdministratorPin(pin);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se autorizó la eliminación: $error')),
+      );
+      return;
+    }
+    if (!mounted) return;
+
+    final order = await widget.store.order(widget.orderId);
+    if (order == null || !mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB65E69), size: 34),
+        title: const Text('Eliminar expediente definitivamente'),
+        content: Text(
+          'Vas a eliminar el expediente ${_str(order['folio'])} y sus evidencias, historial, pagos y garantía. Las refacciones consumidas se devolverán al inventario.\n\n'
+          'Esta acción no se puede revertir. ¿Estás completamente seguro?',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No, conservar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB65E69)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sí, eliminar definitivamente'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await widget.store.deleteOrderPermanently(widget.orderId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Expediente ${_str(order['folio'])} eliminado.')),
+      );
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo eliminar el expediente: $error')),
+      );
+    }
+  }
+
   Future<void> _status(String status) async {
     final note = TextEditingController();
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: Text('Cambiar a ${OrderWorkflow.label(status)}'), content: TextField(controller: note, maxLines: 2, decoration: const InputDecoration(labelText: 'Nota del movimiento (opcional)')), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar'))]));
@@ -2317,6 +2395,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         const SectionHeading('Historial del expediente'), const SizedBox(height: 8),
         FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvents(widget.orderId), builder: (context, eventSnap) => Column(children: (eventSnap.data ?? []).map((e) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.radio_button_checked, color: eShokPurple, size: 18), title: Text(_str(e['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(e['created_at'])}  ·  ${_str(e['from_status']).isEmpty ? 'Inicio' : OrderWorkflow.label(_str(e['from_status']))} → ${_str(e['to_status']).isEmpty ? '—' : OrderWorkflow.label(_str(e['to_status']))}', style: const TextStyle(fontSize: 9)))).toList())),
         ])),
+        if (_can('orders.delete')) ...[
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: _deleteOrderPermanently,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFB65E69),
+              side: const BorderSide(color: Color(0xFFD9A6AE)),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+            icon: const Icon(Icons.delete_forever_outlined),
+            label: const Text('Eliminar expediente definitivamente'),
+          ),
+        ],
         const SizedBox(height: 25),
       ]);
     }),
