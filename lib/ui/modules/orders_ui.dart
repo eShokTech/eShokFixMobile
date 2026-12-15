@@ -807,9 +807,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     try {
       await AuthService(widget.store.db).verifyAdministratorPin(pin);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se autorizó la eliminación: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se autorizó la eliminación: $error')),
+        );
+      }
       return;
     }
     if (!mounted) return;
@@ -846,9 +848,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       );
       Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo eliminar el expediente: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo eliminar el expediente: $error')),
+        );
+      }
     }
   }
 
@@ -3015,7 +3019,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
   String _presetWarrantyClaimProcess = '';
   String _presetWarrantyResolution = '';
   String _presetWarrantyConditions = '';
-  String _presetWarrantyTerms = '';
   Map<String, Object?>? _settledOrder;
 
   double get _total => _num(widget.order['total']);
@@ -3062,7 +3065,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         _presetWarrantyClaimProcess = _str(widget.order['warranty_claim_process']);
         _presetWarrantyResolution = _str(widget.order['warranty_resolution']);
         _presetWarrantyConditions = _str(widget.order['warranty_conditions'], _str(widget.order['warranty_terms']));
-        _presetWarrantyTerms = _presetWarrantyConditions;
       });
     } catch (_) {
       if (mounted) {
@@ -3073,7 +3075,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
           _presetWarrantyClaimProcess = _str(widget.order['warranty_claim_process']);
           _presetWarrantyResolution = _str(widget.order['warranty_resolution']);
           _presetWarrantyConditions = _str(widget.order['warranty_conditions'], _str(widget.order['warranty_terms']));
-          _presetWarrantyTerms = _presetWarrantyConditions;
         });
       }
     }
