@@ -7,7 +7,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/services.dart';
 import 'data/local_store.dart';
 import 'data/auth_service.dart';
-import 'data/multibranch_transfer_service.dart';
 import 'data/lectura_sync_service.dart';
 import 'data/enterprise_identity_service.dart';
 import 'data/multibranch_license_service.dart';
@@ -317,14 +316,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         _returningFromExternalActivity) {
       return;
     }
-    final transferActive = MultibranchTransferService.shared.keepAliveRequired;
-    if (!transferActive && !widget.store.registerActivity()) {
+    if (!widget.store.registerActivity()) {
       await _rotateDashboardQuote();
       await _auth.logout();
       if (mounted) setState(() => _user = null);
       return;
     }
-    if (transferActive) widget.store.setAuthenticatedUser(_user);
     try {
       if (transferActive) {
         await _auth.touchSessionDuringActiveTransfer();
