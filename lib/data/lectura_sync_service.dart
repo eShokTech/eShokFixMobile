@@ -2077,6 +2077,7 @@ class LecturaSyncService {
               // A failed local file cleanup must not undo the remote tombstone.
             }
           }
+          await LocalStore.clearOrderAccessCredential(localOrderId);
         }
         return 'applied';
       }
