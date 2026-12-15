@@ -1989,8 +1989,9 @@ class LecturaSyncService {
                 whereArgs: [evidenceId]);
             }
 
-            // Keep each branch's stock correct when a centrally deleted order
-            // had consumed local inventory parts.
+            // Newer clients send a stock-reversal inventory movement before
+            // the service-order tombstone. Older clients do not, so restore only
+            // when that explicit reversal has not arrived.
             final parts = await tx.query(
               'order_parts',
               columns: ['item_id', 'quantity', 'description'],
@@ -2000,6 +2001,14 @@ class LecturaSyncService {
             for (final part in parts) {
               final itemId = (part['item_id'] as num).toInt();
               final quantity = (part['quantity'] as num).toDouble();
+              final reversal = await tx.query(
+                'inventory_movements',
+                columns: ['id'],
+                where: "item_id=? AND movement_type='IN' AND reason LIKE ?",
+                whereArgs: [itemId, 'Reversión por eliminación administrativa del expediente $folio ·%'],
+                limit: 1,
+              );
+              if (reversal.isNotEmpty) continue;
               final inventory = await tx.query(
                 'inventory_items',
                 columns: ['stock'],
@@ -2018,7 +2027,7 @@ class LecturaSyncService {
                 'item_id': itemId,
                 'movement_type': 'IN',
                 'quantity': quantity,
-                'reason': 'Reversión por eliminación multisucursal del expediente $folio · ${part['description']}',
+                'reason': 'Reversión por eliminación administrativa del expediente $folio · ${part['description']}',
                 'related_order_id': null,
                 'created_at': timestamp,
               });
