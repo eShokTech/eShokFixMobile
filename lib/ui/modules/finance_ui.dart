@@ -111,8 +111,6 @@ class _ReportsPageState extends State<ReportsPage> {
         if (snap.hasError) return Center(child: Text('No se pudieron cargar los reportes: ${snap.error}'));
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
         final r = snap.data!;
-        final totalOrders = r['orders_count'] ?? 0;
-        final totalSales = r['sales_count'] ?? 0;
         final pending = (r['orders_total'] ?? 0) - (r['orders_paid'] ?? 0);
         final visibleSections = <int>[
           if (widget.store.canAccess('reports.overview.view') || widget.store.canAccess('reports.view')) 0,
@@ -140,7 +138,7 @@ class _ReportsPageState extends State<ReportsPage> {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: visibleSections.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 7),
+              separatorBuilder: (_, _) => const SizedBox(width: 7),
               itemBuilder: (context, index) {
                 final sectionIndex = visibleSections[index];
                 return ChoiceChip(
@@ -234,9 +232,9 @@ class _ReportsPageState extends State<ReportsPage> {
   Widget _financeReport(Map<String, double> r, double pending) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     const Text('Finanzas y caja', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
     const SizedBox(height: 16),
-    Center(child: SizedBox(width: 170, height: 170, child: Stack(alignment: Alignment.center, children: [
-      SizedBox.expand(child: CircularProgressIndicator(value: 1, strokeWidth: 17, backgroundColor: const Color(0xFFECE7F3), valueColor: const AlwaysStoppedAnimation(Color(0xFF29966F)))),
-      SizedBox(width: 132, height: 132, child: CircularProgressIndicator(value: 0.64, strokeWidth: 15, backgroundColor: Colors.transparent, valueColor: const AlwaysStoppedAnimation(Color(0xFF6C4AB6)))),
+    const Center(child: SizedBox(width: 170, height: 170, child: Stack(alignment: Alignment.center, children: [
+      SizedBox.expand(child: CircularProgressIndicator(value: 1, strokeWidth: 17, backgroundColor: Color(0xFFECE7F3), valueColor: AlwaysStoppedAnimation(Color(0xFF29966F)))),
+      SizedBox(width: 132, height: 132, child: CircularProgressIndicator(value: 0.64, strokeWidth: 15, backgroundColor: Colors.transparent, valueColor: AlwaysStoppedAnimation(Color(0xFF6C4AB6)))),
       Column(mainAxisSize: MainAxisSize.min, children: [
         Text(_money(r['cash_balance']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
         const Text('Efectivo', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
