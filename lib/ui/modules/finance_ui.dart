@@ -252,16 +252,12 @@ class _ReportsPageState extends State<ReportsPage> {
   Widget _inventoryReport(Map<String, double> r) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     const Text('Inventario', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
     const SizedBox(height: 6),
-    const Text('Vista de actividad disponible en el resumen local.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+    const Text('Existencias y alertas de reposición', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
     const SizedBox(height: 16),
-    _verticalBars([
-      r['orders_count'] ?? 0,
-      r['sales_count'] ?? 0,
-      r['orders_paid'] ?? 0,
-      r['sales_total'] ?? 0,
-    ], const [Color(0xFF6C4AB6), Color(0xFF4D8CBE), Color(0xFF29966F), Color(0xFFB28AD8)]),
+    _reportLine('Productos registrados', (r['inventory_items'] ?? 0).toStringAsFixed(0)),
+    _reportLine('Productos en mínimo o agotados', (r['inventory_low_stock'] ?? 0).toStringAsFixed(0)),
     const SizedBox(height: 10),
-    const Text('Para mostrar existencias, rotación y alertas por producto se requiere habilitar el permiso de inventario y sus consultas detalladas.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4)),
+    _horizontalBar('Alertas de reposición', r['inventory_low_stock'] ?? 0, r['inventory_items'] ?? 0, const Color(0xFFE0A34B)),
   ]));
 
   Widget _customersReport(Map<String, double> r) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -273,6 +269,7 @@ class _ReportsPageState extends State<ReportsPage> {
       Expanded(child: _customerStat('Garantías', 'Consulta pendiente', Icons.verified_user_outlined)),
     ]),
     const SizedBox(height: 14),
+    _reportLine('Garantías registradas', (r['warranties_count'] ?? 0).toStringAsFixed(0)),
     _horizontalBar('Servicios cobrados', r['orders_paid'] ?? 0, r['orders_total'] ?? 0, const Color(0xFF29966F)),
     _horizontalBar('Servicios por cobrar', (r['orders_total'] ?? 0) - (r['orders_paid'] ?? 0), r['orders_total'] ?? 0, const Color(0xFFE0A34B)),
   ]));
