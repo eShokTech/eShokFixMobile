@@ -1096,6 +1096,14 @@ void main() {
       technician: 'Técnico de prueba',
       labor: 650,
     );
+    await store.addOrderPayment(orderId, 100, 'EFECTIVO');
+    final cashBefore = await store.db.query(
+      'cash_movements',
+      columns: ['id'],
+      where: 'related_order_id=?',
+      whereArgs: [orderId],
+    );
+    expect(cashBefore, hasLength(1));
     await store.addOrderPart(orderId, itemId, 2);
     final directory = await Directory.systemTemp.createTemp('eshok-delete-order-');
     final evidence = File(p.join(directory.path, 'before.jpg'));
@@ -1111,6 +1119,13 @@ void main() {
     final restored = await store.inventory(query: 'Pantalla usada en expediente');
     expect((restored.single['stock'] as num).toDouble(), 4);
     expect(await evidence.exists(), isFalse);
+    final preservedCash = await store.db.query(
+      'cash_movements',
+      where: 'id=?',
+      whereArgs: [cashBefore.single['id']],
+    );
+    expect(preservedCash, hasLength(1));
+    expect(preservedCash.single['related_order_id'], isNull);
     final tombstone = await store.db.query(
       'sync_outbox',
       where: "entity='service_order' AND entity_id=? AND operation='DELETE'",
