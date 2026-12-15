@@ -154,7 +154,7 @@ class InventoryImportEngine {
     final n = normalize(name);
     final all = normalize('$name $rowText');
     const serviceTerms = [
-      'cambio de', 'reparacion', 'servicio de', 'mano de obra',
+      'cambio de', 'cambio pantalla', 'reemplazo de', 'reparacion', 'servicio', 'mano de obra',
       'diagnostico', 'instalacion', 'revision', 'desbloqueo',
       'formateo', 'mantenimiento', 'reballing', 'microsoldadura',
     ];
@@ -162,7 +162,7 @@ class InventoryImportEngine {
       'pantalla', 'pntalla', 'pantla', 'display', 'displey', 'lcd', 'oled', 'amoled', 'modulo',
       'centro de carga', 'centro carga', 'centro de caraga', 'pin de carga', 'puerto usb', 'conector tipo c',
       'flex de carga', 'flex carga', 'flex centro carga', 'tapa', 'tapa trasera', 'back cover', 'backcover', 'carcasa trasera',
-      'tapa de bateria', 'bateria', 'bateria', 'battery', 'batt', 'camara frontal',
+      'tapa de bateria', 'bateria', 'battery', 'batt', 'camara frontal',
       'camara trasera', 'cam frontal', 'cam trasera', 'modulo de camara', 'lente de camara',
       'bocina', 'boc', 'altavoz', 'auricular', 'speaker', 'microfono',
       'flex de encendido', 'flex de volumen', 'boton power', 'boton home',
@@ -172,12 +172,12 @@ class InventoryImportEngine {
     ];
     const accessoryTerms = [
       'funda', 'case', 'protector', 'mica', 'cristal templado',
-      'cable', 'cargador', 'adaptador', 'audifonos', 'audifonos',
+      'cable', 'cargador', 'adaptador', 'audifonos',
       'memoria micro sd', 'soporte', 'pop socket',
     ];
-    final hasService = serviceTerms.any((term) => n.contains(term));
-    final hasPart = partTerms.any((term) => all.contains(term));
-    final hasAccessory = accessoryTerms.any((term) => n.contains(term));
+    final hasService = serviceTerms.any((term) => all.contains(term));
+    final hasPart = partTerms.any((term) => all.contains(term)) || all.contains('refaccion');
+    final hasAccessory = accessoryTerms.any((term) => all.contains(term));
     if (hasService && hasPart) {
       return (kind: 'Servicio', review: true, reason: 'Contiene una operación de servicio y una pieza; revisar para evitar importarlo como refacción.');
     }
