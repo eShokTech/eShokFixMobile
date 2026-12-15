@@ -877,12 +877,15 @@ class _WarrantySettingsSectionState extends State<WarrantySettingsSection> {
       final services = (jsonDecode(raw) as List)
           .whereType<Map>().map((item) => Map<String, Object?>.from(item));
       if (services.any((service) => _str(service['warranty_type_id']) == _str(type['id']))) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Este tipo está asignado a uno o más servicios. Cámbialo en Servicios antes de eliminarlo.'),
-        ));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Este tipo está asignado a uno o más servicios. Cámbialo en Servicios antes de eliminarlo.'),
+          ));
+        }
         return;
       }
     } catch (_) {}
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
