@@ -545,6 +545,7 @@ class LocalStore {
           await db.execute("ALTER TABLE service_orders ADD COLUMN service_name TEXT NOT NULL DEFAULT 'Diagnóstico'");
         }
         if (oldVersion < 21) {
+          await db.delete('settings', where: 'key=?', whereArgs: ['default_warranty_days']);
           await db.execute("ALTER TABLE service_orders ADD COLUMN warranty_type_id TEXT DEFAULT ''");
           await db.execute("ALTER TABLE service_orders ADD COLUMN warranty_type_name TEXT DEFAULT ''");
           await db.execute("ALTER TABLE service_orders ADD COLUMN warranty_coverage TEXT DEFAULT ''");
@@ -934,11 +935,6 @@ class LocalStore {
       await tx.insert(
         'settings',
         {'key': 'currency', 'value': 'MXN'},
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
-      await tx.insert(
-        'settings',
-        {'key': 'default_warranty_days', 'value': '30'},
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
       await tx.insert(
