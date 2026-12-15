@@ -8,7 +8,6 @@ import 'package:sqflite/sqflite.dart';
 
 import 'enterprise_identity_service.dart';
 import 'secure_storage.dart';
-import 'secure_storage.dart';
 
 class AuthUser {
   const AuthUser({
