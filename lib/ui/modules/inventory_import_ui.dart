@@ -29,7 +29,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
       final bytes = workbook.encode();
       if (bytes == null) throw StateError('No se pudo generar la plantilla Excel.');
       await SharePlus.instance.share(ShareParams(
-        files: [XFile.fromData(bytes,
+        files: [XFile.fromData(Uint8List.fromList(bytes),
           name: 'Plantilla_Inventario_eShokFix.xlsx',
           mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
         fileNameOverrides: ['Plantilla_Inventario_eShokFix.xlsx'],
