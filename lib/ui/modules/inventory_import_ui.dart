@@ -12,6 +12,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
   String? _fileName;
   String? _error;
   bool _busy = false;
+  String _formatHint = 'Auto';
   Map<String, int>? _result;
 
   Future<void> _downloadTemplate() async {
@@ -69,11 +70,19 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
         final workbook = Excel.decodeBytes(bytes);
         if (workbook.tables.isEmpty) throw StateError('El Excel no contiene hojas con datos.');
         rows = workbook.tables.values.first.rows
-          .map((row) => row.map((cell) => cell?.value?.toString() ?? '').toList()).toList();
+          .map((row) => row.map((cell) {
+            final value = cell?.value;
+            if (value is TextCellValue) return value.value;
+            if (value is IntCellValue) return value.value.toString();
+            if (value is DoubleCellValue) return value.value.toString();
+            if (value is BoolCellValue) return value.value.toString();
+            return value?.toString() ?? '';
+          }).toList()).toList();
       } else {
         throw StateError('Formato no compatible. Utiliza .xlsx o .csv.');
       }
-      final analysis = InventoryImportEngine.analyze(rows, fileName: file.name);
+      final hint = _formatHint == 'Auto' ? '' : '${_formatHint}_';
+      final analysis = InventoryImportEngine.analyze(rows, fileName: '$hint${file.name}');
       if (analysis.rows.isEmpty) throw StateError('No encontré filas de artículos. Revisa los encabezados y los datos.');
       if (mounted) setState(() { _fileName = file.name; _analysis = analysis; _busy = false; });
     } catch (error) {
@@ -130,6 +139,14 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
           const SizedBox(height: 8),
           OutlinedButton.icon(onPressed: _busy ? null : _pickFile,
             icon: const Icon(Icons.upload_file), label: const Text('Cargar Excel o CSV')),
+          const SizedBox(height: 14),
+          const Text('Formato de origen', style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            for (final format in ['Auto', 'Eleventa', 'SICAR', 'Aspel SAE', 'CONTPAQi', 'Loyverse', 'Bind ERP'])
+              ChoiceChip(label: Text(format), selected: _formatHint == format,
+                onSelected: _busy ? null : (_) => setState(() => _formatHint = format)),
+          ]),
           const SizedBox(height: 7),
           const Text('Compatible con .xlsx y .csv. Los archivos .xls antiguos deben guardarse primero como .xlsx o CSV.',
             style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
