@@ -611,7 +611,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               _warrantyDetailRow('Duración asignada', days > 0 ? '$days días' : 'No asignada'),
               _warrantyDetailRow('Inicio de garantía', start == null ? (days > 0 ? 'Al liquidar el servicio' : 'Sin registro') : _date(start.toIso8601String())),
               _warrantyDetailRow('Vencimiento', expires == null ? 'Pendiente' : _date(expires.toIso8601String())),
-              if (_str(order['warranty_terms']).isNotEmpty) _warrantyDetailRow('Condiciones', _str(order['warranty_terms'])),
+              if (_str(order['warranty_record_type_name'], _str(order['warranty_type_name'])).isNotEmpty) _warrantyDetailRow('Tipo de garantía', _str(order['warranty_record_type_name'], _str(order['warranty_type_name']))),
+              if (_str(order['warranty_record_coverage'], _str(order['warranty_coverage'])).isNotEmpty) _warrantyDetailRow('Qué cubre', _str(order['warranty_record_coverage'], _str(order['warranty_coverage']))),
+              if (_str(order['warranty_record_claim_process'], _str(order['warranty_claim_process'])).isNotEmpty) _warrantyDetailRow('Cómo hacerla válida', _str(order['warranty_record_claim_process'], _str(order['warranty_claim_process']))),
+              if (_str(order['warranty_record_resolution'], _str(order['warranty_resolution'])).isNotEmpty) _warrantyDetailRow('Solución', _str(order['warranty_record_resolution'], _str(order['warranty_resolution']))),
+              if (_str(order['warranty_record_conditions'], _str(order['warranty_conditions'], _str(order['warranty_terms']))).isNotEmpty) _warrantyDetailRow('Condiciones', _str(order['warranty_record_conditions'], _str(order['warranty_conditions'], _str(order['warranty_terms'])))),
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
@@ -2903,18 +2907,20 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
   final _received = TextEditingController();
   final _rate = TextEditingController();
   final _reference = TextEditingController();
-  final _warrantyDays = TextEditingController();
-  final _warrantyTerms = TextEditingController();
   String _method = 'EFECTIVO';
   String _currency = 'MXN';
   bool _acceptUsd = false;
   bool _whatsAppEnabled = false;
-  bool _noWarranty = false;
   bool _saving = false;
   bool _settled = false;
   bool _printBusy = false;
   bool _shareBusy = false;
   int _presetWarrantyDays = 0;
+  String _presetWarrantyName = '';
+  String _presetWarrantyCoverage = '';
+  String _presetWarrantyClaimProcess = '';
+  String _presetWarrantyResolution = '';
+  String _presetWarrantyConditions = '';
   String _presetWarrantyTerms = '';
   Map<String, Object?>? _settledOrder;
 
@@ -2925,8 +2931,8 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
   double get _exchangeRate => _number(_rate.text);
   double get _receivedInMxn => _currency == 'USD' ? _number(_received.text) * _exchangeRate : _number(_received.text);
   bool get _isPresetWarranty => _presetWarrantyDays > 0;
-  int get _finalWarrantyDays => _isPresetWarranty ? _presetWarrantyDays : (_noWarranty ? 0 : int.tryParse(_warrantyDays.text.trim()) ?? 0);
-  String get _finalWarrantyTerms => _isPresetWarranty ? _presetWarrantyTerms : _warrantyTerms.text.trim();
+  int get _finalWarrantyDays => _presetWarrantyDays;
+  String get _finalWarrantyTerms => _presetWarrantyConditions;
 
   @override
   void initState() {
@@ -2939,8 +2945,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     _received.dispose();
     _rate.dispose();
     _reference.dispose();
-    _warrantyDays.dispose();
-    _warrantyTerms.dispose();
     super.dispose();
   }
 
@@ -2950,31 +2954,34 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         widget.store.setting('pos.usd_exchange_rate', fallback: ''),
         widget.store.setting('pos.accept_usd_cash', fallback: '0'),
         widget.store.setting('whatsapp.order_ticket_enabled', fallback: '0'),
-        widget.store.setting('orders.services', fallback: ''),
       ]);
-      final raw = values[3];
-      List<Map<String, Object?>> services = [];
-      if (raw.isNotEmpty) {
-        try { services = (jsonDecode(raw) as List).map((e) => Map<String, Object?>.from(e as Map)).toList(); } catch (_) {}
-      }
-      Map<String, Object?>? service;
-      for (final item in services) {
-        if (_str(item['name']) == _str(widget.order['service_name'])) { service = item; break; }
-      }
-      final presetDays = _num(widget.order['warranty_days']).round() > 0
-          ? _num(widget.order['warranty_days']).round()
-          : _num(service?['warranty_days']).round();
       if (!mounted) return;
       setState(() {
         _rate.text = values[0];
         _acceptUsd = values[1] == '1';
         _whatsAppEnabled = values[2] == '1';
-        _presetWarrantyDays = presetDays;
-        _presetWarrantyTerms = _str(service?['warranty_terms']);
-        _noWarranty = false;
+        // The service's selected warranty is snapshotted when the order is created.
+        // Editing the workshop catalog later must not rewrite an existing order.
+        _presetWarrantyDays = _num(widget.order['warranty_days']).round();
+        _presetWarrantyName = _str(widget.order['warranty_type_name']);
+        _presetWarrantyCoverage = _str(widget.order['warranty_coverage']);
+        _presetWarrantyClaimProcess = _str(widget.order['warranty_claim_process']);
+        _presetWarrantyResolution = _str(widget.order['warranty_resolution']);
+        _presetWarrantyConditions = _str(widget.order['warranty_conditions'], _str(widget.order['warranty_terms']));
+        _presetWarrantyTerms = _presetWarrantyConditions;
       });
     } catch (_) {
-      if (mounted) setState(() { _noWarranty = true; });
+      if (mounted) {
+        setState(() {
+          _presetWarrantyDays = _num(widget.order['warranty_days']).round();
+          _presetWarrantyName = _str(widget.order['warranty_type_name']);
+          _presetWarrantyCoverage = _str(widget.order['warranty_coverage']);
+          _presetWarrantyClaimProcess = _str(widget.order['warranty_claim_process']);
+          _presetWarrantyResolution = _str(widget.order['warranty_resolution']);
+          _presetWarrantyConditions = _str(widget.order['warranty_conditions'], _str(widget.order['warranty_terms']));
+          _presetWarrantyTerms = _presetWarrantyConditions;
+        });
+      }
     }
   }
 
@@ -2995,10 +3002,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Captura la referencia de la transferencia.')));
         return;
       }
-    }
-    if (!_isPresetWarranty && !_noWarranty && (_finalWarrantyDays <= 0 || _finalWarrantyDays > 3650)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indica una garantía válida en días o selecciona Servicio sin garantía.')));
-      return;
     }
     setState(() => _saving = true);
     try {
@@ -3030,6 +3033,12 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         widget.order['id'] as int,
         days: _finalWarrantyDays,
         terms: _finalWarrantyTerms,
+        typeId: _str(widget.order['warranty_type_id']),
+        typeName: _presetWarrantyName,
+        coverage: _presetWarrantyCoverage,
+        claimProcess: _presetWarrantyClaimProcess,
+        resolution: _presetWarrantyResolution,
+        conditions: _presetWarrantyConditions,
       );
       // In the workshop's normal flow, payment is when the technician hands
       // the repaired device back to the customer. Close delivery automatically.
@@ -3081,13 +3090,30 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         pw.Text('Anticipos y pagos: ${_money(order['paid'])}'),
         pw.Text('Saldo: ${_money(_num(order['total']) - _num(order['paid']))}'),
         pw.Divider(),
-        pw.Text(_finalWarrantyDays > 0 ? 'GARANTÍA: $_finalWarrantyDays días' : 'SERVICIO SIN GARANTÍA', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+        pw.Text(_finalWarrantyDays > 0 ? 'GARANTÍA: ${_presetWarrantyName.isEmpty ? 'Garantía registrada' : _presetWarrantyName} · $_finalWarrantyDays días' : 'SERVICIO SIN GARANTÍA', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
         if (_finalWarrantyDays > 0) ...[
           pw.Text('Inicio: ${_date(warrantyStart.toIso8601String())}'),
           pw.Text('Vence: ${_date(warrantyEnd!.toIso8601String())}'),
-          pw.SizedBox(height: 5),
-          pw.Text('Condiciones:', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-          pw.Text(_finalWarrantyTerms.isEmpty ? 'Garantía conforme a las condiciones del taller.' : _finalWarrantyTerms, style: const pw.TextStyle(fontSize: 8)),
+          if (_presetWarrantyCoverage.isNotEmpty) ...[
+            pw.SizedBox(height: 5),
+            pw.Text('QUÉ CUBRE', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(_presetWarrantyCoverage, style: const pw.TextStyle(fontSize: 8)),
+          ],
+          if (_presetWarrantyClaimProcess.isNotEmpty) ...[
+            pw.SizedBox(height: 5),
+            pw.Text('CÓMO HACERLA VÁLIDA', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(_presetWarrantyClaimProcess, style: const pw.TextStyle(fontSize: 8)),
+          ],
+          if (_presetWarrantyResolution.isNotEmpty) ...[
+            pw.SizedBox(height: 5),
+            pw.Text('SOLUCIÓN APLICABLE', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(_presetWarrantyResolution, style: const pw.TextStyle(fontSize: 8)),
+          ],
+          if (_presetWarrantyConditions.isNotEmpty) ...[
+            pw.SizedBox(height: 5),
+            pw.Text('CONDICIONES Y EXCLUSIONES', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(_presetWarrantyConditions, style: const pw.TextStyle(fontSize: 8)),
+          ],
         ] else
           pw.Text('Este servicio no cuenta con cobertura de garantía.', style: const pw.TextStyle(fontSize: 8)),
         pw.Divider(),
@@ -3244,22 +3270,27 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         const SizedBox(height: 8),
         GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (preset) ...[
-            Row(children: [const Icon(Icons.verified_outlined, color: Color(0xFF258A62)), const SizedBox(width: 8), Expanded(child: Text('Garantía predefinida del servicio: $_presetWarrantyDays días', style: const TextStyle(fontWeight: FontWeight.w900)))]),
-            const SizedBox(height: 6),
-            Text(_presetWarrantyTerms.isEmpty ? 'Se aplican las condiciones generales del taller.' : _presetWarrantyTerms, style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-          ] else ...[
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _noWarranty,
-              onChanged: (v) => setState(() => _noWarranty = v),
-              title: const Text('Este servicio no lleva garantía', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-            ),
-            if (!_noWarranty) ...[
-              TextField(controller: _warrantyDays, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Duración de garantía (días)', hintText: 'Ej. 30')),
-              const SizedBox(height: 8),
-              TextField(controller: _warrantyTerms, minLines: 2, maxLines: 4, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Condiciones de garantía', hintText: 'Describe qué cubre y qué queda excluido.')),
+            Row(children: [
+              const Icon(Icons.verified_outlined, color: Color(0xFF258A62)),
+              const SizedBox(width: 8),
+              Expanded(child: Text('${_presetWarrantyName.isEmpty ? 'Garantía registrada' : _presetWarrantyName} · $_presetWarrantyDays días', style: const TextStyle(fontWeight: FontWeight.w900))),
+            ]),
+            const SizedBox(height: 8),
+            if (_presetWarrantyCoverage.isNotEmpty) Text('Cubre: $_presetWarrantyCoverage', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+            if (_presetWarrantyClaimProcess.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text('Para hacerla válida: $_presetWarrantyClaimProcess', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
             ],
-          ],
+            if (_presetWarrantyResolution.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text('Solución: $_presetWarrantyResolution', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+            ],
+            if (_presetWarrantyConditions.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text('Condiciones: $_presetWarrantyConditions', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+            ],
+          ] else
+            const Text('Este servicio fue configurado sin garantía. No se asignará cobertura al liquidarlo.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
         ])),
         const SizedBox(height: 16),
         if (!_settled) ...[
