@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'enterprise_identity_service.dart';
+import 'secure_storage.dart';
 
 class AuthUser {
   const AuthUser({
