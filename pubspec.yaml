@@ -13,7 +13,7 @@ dependencies:
   crypto: ^3.0.7
   camera: ^0.12.2
   cryptography: ^2.9.0
-  flutter_secure_storage: ^9.2.4
+  flutter_secure_storage: ^10.3.4
   file_picker: ^10.3.7
   archive: ^4.7.1
   xml: ^7.2.0
