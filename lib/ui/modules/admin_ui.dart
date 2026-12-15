@@ -841,13 +841,18 @@ Aclaraciones complementarias:
   }
 
   Future<void> _edit([Map<String, Object?>? current]) async {
-    final defaults = _defaultWarrantyType();
-    final name = TextEditingController(text: _str(current?['name'], _str(defaults['name'])));
-    final days = TextEditingController(text: _num(current?['days'], _defaultWarrantyDays.toDouble()).round().toString());
-    final coverage = TextEditingController(text: _str(current?['coverage'], _defaultWarrantyCoverage));
-    final claim = TextEditingController(text: _str(current?['claim_process'], _defaultWarrantyClaim));
-    final resolution = TextEditingController(text: _str(current?['resolution'], _defaultWarrantyResolution));
-    final conditions = TextEditingController(text: _str(current?['conditions'], _defaultWarrantyConditions));
+    final nameValue = _str(current?['name']);
+    final daysValue = int.tryParse('${current?['days'] ?? ''}') ?? _defaultWarrantyDays;
+    final coverageValue = _str(current?['coverage']);
+    final claimValue = _str(current?['claim_process']);
+    final resolutionValue = _str(current?['resolution']);
+    final conditionsValue = _str(current?['conditions']);
+    final name = TextEditingController(text: nameValue.isEmpty ? _defaultWarrantyName : nameValue);
+    final days = TextEditingController(text: daysValue.toString());
+    final coverage = TextEditingController(text: coverageValue.isEmpty ? _defaultWarrantyCoverage : coverageValue);
+    final claim = TextEditingController(text: claimValue.isEmpty ? _defaultWarrantyClaim : claimValue);
+    final resolution = TextEditingController(text: resolutionValue.isEmpty ? _defaultWarrantyResolution : resolutionValue);
+    final conditions = TextEditingController(text: conditionsValue.isEmpty ? _defaultWarrantyConditions : conditionsValue);
     final result = await showDialog<Map<String, Object?>>(
       context: context,
       builder: (ctx) => AlertDialog(
