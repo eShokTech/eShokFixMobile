@@ -1965,13 +1965,12 @@ class LecturaSyncService {
           await db.transaction((tx) async {
             final orderRows = await tx.query(
               'service_orders',
-              columns: ['folio', 'device_id'],
+              columns: ['folio'],
               where: 'id=?',
               whereArgs: [localOrderId],
               limit: 1,
             );
             final folio = orderRows.isEmpty ? remoteId : (orderRows.first['folio']?.toString() ?? remoteId);
-            final deviceId = orderRows.isEmpty ? null : orderRows.first['device_id'];
 
             final evidenceRows = await tx.query(
               'evidences',
