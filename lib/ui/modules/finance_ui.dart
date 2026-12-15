@@ -114,6 +114,16 @@ class _ReportsPageState extends State<ReportsPage> {
         final totalOrders = r['orders_count'] ?? 0;
         final totalSales = r['sales_count'] ?? 0;
         final pending = (r['orders_total'] ?? 0) - (r['orders_paid'] ?? 0);
+        final visibleSections = <int>[
+          if (widget.store.canAccess('reports.overview.view') || widget.store.canAccess('reports.view')) 0,
+          if (widget.store.canAccess('reports.orders.view') || widget.store.canAccess('reports.overview.view') || widget.store.canAccess('reports.view')) 1,
+          if (widget.store.canAccess('reports.sales.view') || widget.store.canAccess('reports.overview.view') || widget.store.canAccess('reports.view')) 2,
+          if (widget.store.canAccess('reports.finance.view') || widget.store.canAccess('reports.overview.view') || widget.store.canAccess('reports.view')) 3,
+          if (widget.store.canAccess('reports.inventory.view') || widget.store.canAccess('reports.overview.view') || widget.store.canAccess('reports.view')) 4,
+          if (widget.store.canAccess('reports.customers.view') || widget.store.canAccess('reports.overview.view') || widget.store.canAccess('reports.view')) 5,
+        ];
+        if (visibleSections.isEmpty) return const Center(child: Text('No tienes permisos para ver reportes.'));
+        if (!visibleSections.contains(_section)) _section = visibleSections.first;
         final content = <Widget>[
           _overviewReport(r),
           _ordersReport(r, pending),
@@ -129,7 +139,7 @@ class _ReportsPageState extends State<ReportsPage> {
             height: 42,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: _sections.length,
+              itemCount: visibleSections.length,
               separatorBuilder: (_, __) => const SizedBox(width: 7),
               itemBuilder: (context, index) => ChoiceChip(
                 label: Text(_sections[index], style: const TextStyle(fontSize: 11)),
