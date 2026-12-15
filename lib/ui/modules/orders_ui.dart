@@ -128,6 +128,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
   int _patternReset = 0;
   List<Map<String, Object?>> _clients = [];
   List<Map<String, Object?>> _services = [];
+  List<Map<String, Object?>> _warrantyTypes = [];
   int? _clientId;
   String _serviceName = 'Diagnóstico';
   final String _depositMethod = 'EFECTIVO';
@@ -137,6 +138,14 @@ class _NewOrderPageState extends State<NewOrderPage> {
   Map<String, Object?>? get _selectedService {
     for (final service in _services) {
       if (service['name'] == _serviceName) return service;
+    }
+    return null;
+  }
+  Map<String, Object?>? get _selectedWarrantyType {
+    final id = _str(_selectedService?['warranty_type_id']);
+    if (id.isEmpty) return null;
+    for (final type in _warrantyTypes) {
+      if (_str(type['id']) == id) return type;
     }
     return null;
   }
@@ -162,8 +171,17 @@ class _NewOrderPageState extends State<NewOrderPage> {
   Future<void> _loadClients() async {
     try {
       final rows = await widget.store.clients();
-      final rawServices = await widget.store.setting('orders.services', fallback: '');
+      final settings = await Future.wait([
+        widget.store.setting('orders.services', fallback: ''),
+        widget.store.setting('warranty.types', fallback: '[]'),
+      ]);
+      final rawServices = settings[0];
       List<Map<String, Object?>> services = [];
+      List<Map<String, Object?>> warrantyTypes = [];
+      try {
+        warrantyTypes = (jsonDecode(settings[1]) as List)
+            .map((entry) => Map<String, Object?>.from(entry as Map)).toList();
+      } catch (_) {}
       try {
         if (rawServices.isNotEmpty) {
           services = (jsonDecode(rawServices) as List)
@@ -172,19 +190,20 @@ class _NewOrderPageState extends State<NewOrderPage> {
       } catch (_) {}
       if (services.isEmpty) {
         services = [
-          {'name':'Diagnóstico','charge':'NONE','initial':'DIAGNOSTICO','fixed':0.0},
-          {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-          {'name':'Cambio de batería','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-          {'name':'Centro de carga','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-          {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-          {'name':'Mantenimiento','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0},
-          {'name':'Otro servicio','charge':'PENDING','initial':'REGISTRADO','fixed':0.0},
+          {'name':'Diagnóstico','charge':'NONE','initial':'DIAGNOSTICO','fixed':0.0,'warranty_type_id':''},
+          {'name':'Cambio de pantalla','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
+          {'name':'Cambio de batería','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
+          {'name':'Centro de carga','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
+          {'name':'Liberación / IMEI','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
+          {'name':'Mantenimiento','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
+          {'name':'Otro servicio','charge':'DEPOSIT','initial':'REGISTRADO','fixed':0.0,'warranty_type_id':''},
         ];
       }
       if (!mounted) return;
       setState(() {
         _clients = rows;
         _services = services;
+        _warrantyTypes = warrantyTypes;
         _serviceName = services.any((s) => s['name'] == _serviceName)
             ? _serviceName : 'Diagnóstico';
         _applyServiceDefaults();
@@ -250,7 +269,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         discount: 0,
         deposit: _isDiagnosis || !_can('orders.pay') ? 0 : _v(_deposit),
         depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text,
-        serial: _serial.text, warrantyDays: _num(_selectedService?['warranty_days']).round(),
+        serial: _serial.text, warrantyDays: 0, warrantyType: _selectedWarrantyType,
       );
       final credential = _accessType == 'pattern' ? jsonEncode(_patternNodes) : _accessValue.text;
       await widget.store.saveOrderAccess(orderId, _accessType, credential);
@@ -1174,7 +1193,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
   }
 
   Future<void> _convertDiagnostic(Map<String, Object?> order) async {
-    final raw = await widget.store.setting('orders.services', fallback: '');
+    final settings = await Future.wait([
+      widget.store.setting('orders.services', fallback: ''),
+      widget.store.setting('warranty.types', fallback: '[]'),
+    ]);
+    final raw = settings[0];
+    List<Map<String, Object?>> warrantyTypes = [];
+    try { warrantyTypes = (jsonDecode(settings[1]) as List).map((entry) => Map<String, Object?>.from(entry as Map)).toList(); } catch (_) {}
     if (!mounted) return;
     final diagnosticReport = await widget.store.latestDiagnosticReport(widget.orderId);
     if (!mounted) return;
@@ -1287,7 +1312,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             FilledButton(
               onPressed: () => Navigator.pop(ctx, {
                 'service': selected,
-                'warranty_days': _num(services.firstWhere((service) => _str(service['name']) == selected, orElse: () => <String, Object?>{})['warranty_days']).round(),
+                'warranty_type': (() {
+                  final selectedService = services.firstWhere((service) => _str(service['name']) == selected, orElse: () => <String, Object?>{});
+                  final typeId = _str(selectedService['warranty_type_id']);
+                  return warrantyTypes.where((type) => _str(type['id']) == typeId).firstOrNull;
+                })(),
                 'total': _num(totalController.text),
                 'parts': _num(partsController.text),
                 'discount': _num(discountController.text),
@@ -1313,7 +1342,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         discount: _num(result['discount']),
         deposit: _num(result['deposit']),
         paymentMethod: 'EFECTIVO',
-        warrantyDays: _num(result['warranty_days']).round(),
+        warrantyDays: 0,
+        warrantyType: result['warranty_type'] is Map ? Map<String, Object?>.from(result['warranty_type'] as Map) : null,
       );
       if (mounted) {
         setState(_refresh);
