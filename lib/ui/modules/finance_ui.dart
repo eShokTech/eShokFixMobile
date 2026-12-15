@@ -232,9 +232,9 @@ class _ReportsPageState extends State<ReportsPage> {
   Widget _financeReport(Map<String, double> r, double pending) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     const Text('Finanzas y caja', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
     const SizedBox(height: 16),
-    const Center(child: SizedBox(width: 170, height: 170, child: Stack(alignment: Alignment.center, children: [
-      SizedBox.expand(child: CircularProgressIndicator(value: 1, strokeWidth: 17, backgroundColor: Color(0xFFECE7F3), valueColor: AlwaysStoppedAnimation(Color(0xFF29966F)))),
-      SizedBox(width: 132, height: 132, child: CircularProgressIndicator(value: 0.64, strokeWidth: 15, backgroundColor: Colors.transparent, valueColor: AlwaysStoppedAnimation(Color(0xFF6C4AB6)))),
+    Center(child: SizedBox(width: 170, height: 170, child: Stack(alignment: Alignment.center, children: [
+      const SizedBox.expand(child: CircularProgressIndicator(value: 1, strokeWidth: 17, backgroundColor: Color(0xFFECE7F3), valueColor: AlwaysStoppedAnimation(Color(0xFF29966F)))),
+      const SizedBox(width: 132, height: 132, child: CircularProgressIndicator(value: 0.64, strokeWidth: 15, backgroundColor: Colors.transparent, valueColor: AlwaysStoppedAnimation(Color(0xFF6C4AB6)))),
       Column(mainAxisSize: MainAxisSize.min, children: [
         Text(_money(r['cash_balance']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
         const Text('Efectivo', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
