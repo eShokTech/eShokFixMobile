@@ -141,13 +141,16 @@ class _ReportsPageState extends State<ReportsPage> {
               scrollDirection: Axis.horizontal,
               itemCount: visibleSections.length,
               separatorBuilder: (_, __) => const SizedBox(width: 7),
-              itemBuilder: (context, index) => ChoiceChip(
-                label: Text(_sections[index], style: const TextStyle(fontSize: 11)),
-                selected: _section == index,
-                onSelected: (_) => setState(() => _section = index),
-                selectedColor: const Color(0xFFEAE2F6),
-                labelStyle: TextStyle(color: _section == index ? eShokPurple : eShokInk, fontWeight: FontWeight.w700),
-              ),
+              itemBuilder: (context, index) {
+                final sectionIndex = visibleSections[index];
+                return ChoiceChip(
+                  label: Text(_sections[sectionIndex], style: const TextStyle(fontSize: 11)),
+                  selected: _section == sectionIndex,
+                  onSelected: (_) => setState(() => _section = sectionIndex),
+                  selectedColor: const Color(0xFFEAE2F6),
+                  labelStyle: TextStyle(color: _section == sectionIndex ? eShokPurple : eShokInk, fontWeight: FontWeight.w700),
+                );
+              },
             ),
           ),
           const SizedBox(height: 10),
