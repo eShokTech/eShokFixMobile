@@ -40,6 +40,47 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
     }
   }
 
+  Future<void> _exportConverted() async {
+    final analysis = _analysis;
+    if (analysis == null) return;
+    try {
+      final workbook = Excel.createExcel();
+      final sheet = workbook['Sheet1'];
+      sheet.appendRow([
+        TextCellValue('SKU'), TextCellValue('Código de barras'),
+        TextCellValue('Nombre'), TextCellValue('Categoría'),
+        TextCellValue('Existencia'), TextCellValue('Stock mínimo'),
+        TextCellValue('Costo'), TextCellValue('Precio venta'),
+        TextCellValue('Ubicación'), TextCellValue('Tipo de artículo'),
+      ]);
+      for (final row in analysis.rows.where((item) => item.kind != 'Servicio')) {
+        sheet.appendRow([
+          TextCellValue(row.sku),
+          TextCellValue(row.barcode),
+          TextCellValue(row.name),
+          TextCellValue(row.kind == 'Refacción' ? 'Refacciones' : row.category),
+          row.stock > 0 ? DoubleCellValue(row.stock) : TextCellValue(''),
+          row.minStock > 0 ? DoubleCellValue(row.minStock) : TextCellValue(''),
+          row.cost > 0 ? DoubleCellValue(row.cost) : TextCellValue(''),
+          row.price > 0 ? DoubleCellValue(row.price) : TextCellValue(''),
+          TextCellValue(row.location),
+          TextCellValue(row.kind),
+        ]);
+      }
+      final bytes = workbook.encode();
+      if (bytes == null) throw StateError('No se pudo generar el Excel convertido.');
+      await SharePlus.instance.share(ShareParams(
+        files: [XFile.fromData(Uint8List.fromList(bytes),
+          name: 'Inventario_Convertido_eShokFix.xlsx',
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
+        fileNameOverrides: ['Inventario_Convertido_eShokFix.xlsx'],
+        text: 'Archivo convertido al formato eShokFix. Revisa y completa las celdas vacías antes de volver a cargarlo.',
+      ));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo convertir el archivo: $error')));
+    }
+  }
+
   Future<void> _pickFile() async {
     setState(() { _busy = true; _error = null; _result = null; });
     try {
@@ -184,6 +225,12 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
             if (_analysis!.rows.length > 18)
               Text('Y ${_analysis!.rows.length - 18} artículos más…', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
             const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _exportConverted,
+              icon: const Icon(Icons.file_download_outlined),
+              label: const Text('Convertir y descargar Excel eShokFix'),
+            ),
+            const SizedBox(height: 8),
             FilledButton.icon(onPressed: _busy || _result != null ? null : _import,
               icon: const Icon(Icons.inventory_2_outlined), label: const Text('Importar artículos al inventario')),
           ])),
