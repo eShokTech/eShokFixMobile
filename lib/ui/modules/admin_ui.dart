@@ -171,8 +171,8 @@ class _UsersPageState extends State<UsersPage> {
               const SizedBox(width: 10),
               Expanded(child: DropdownButton<String>(
                 isExpanded: true,
-                value: _str(user['role']) == 'ADMIN' ? 'ADMINISTRADOR' : _str(user['role']),
-                items: (user['role'] == 'ADMIN' ? const ['ADMINISTRADOR'] : const ['PERSONALIZADO','CAJA']).map((role) => DropdownMenuItem(value: role, child: Text(role))).toList(),
+                value: _str(user['role']),
+                items: (user['role'] == 'ADMIN' ? const [DropdownMenuItem(value: 'ADMIN', child: Text('ADMINISTRADOR'))] : const [DropdownMenuItem(value: 'PERSONALIZADO', child: Text('Personalizado')), DropdownMenuItem(value: 'CAJA', child: Text('CAJA'))]),
                 onChanged: isCurrentUser ? null : (role) { if (role != null) _changeUser(user, role: role); },
               )),
               IconButton(tooltip: 'Restablecer contraseña', onPressed: isCurrentUser ? null : () => _resetPassword(user), icon: const Icon(Icons.password_outlined, color: eShokPurple)),
@@ -208,6 +208,7 @@ class _UserDialogState extends State<UserDialog> {
   final name = TextEditingController();
   final password = TextEditingController();
   String role = 'PERSONALIZADO';
+  final Set<String> permissions = <String>{'dashboard.view', 'orders.view', 'clients.view'};
   bool busy = false;
 
   @override
@@ -226,6 +227,7 @@ class _UserDialogState extends State<UserDialog> {
         displayName: name.text,
         role: role,
         password: password.text,
+        permissions: role == 'PERSONALIZADO' ? permissions : null,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
@@ -251,6 +253,29 @@ class _UserDialogState extends State<UserDialog> {
         items: const ['PERSONALIZADO','CAJA'].map((v) => DropdownMenuItem(value: v, child: Text(v == 'PERSONALIZADO' ? 'Personalizado' : v))).toList(),
         onChanged: (v) => setState(() => role = v ?? role),
       ),
+      if (role == 'PERSONALIZADO') ...[
+        const SizedBox(height: 12),
+        const Align(alignment: Alignment.centerLeft, child: Text('Permisos iniciales', style: TextStyle(fontWeight: FontWeight.w800))),
+        SizedBox(
+          height: 220,
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: AuthService.availablePermissions.map((permission) =>
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(permission, style: const TextStyle(fontSize: 11)),
+                value: permissions.contains(permission),
+                onChanged: (checked) => setState(() {
+                  if (checked == true) { permissions.add(permission); }
+                  else { permissions.remove(permission); }
+                }),
+              ),
+            ).toList(),
+          ),
+        ),
+      ],
       const SizedBox(height: 8),
       const Text('El PIN debe tener exactamente 6 números.', style: TextStyle(fontSize: 10)),
     ])),
