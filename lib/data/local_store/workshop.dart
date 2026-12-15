@@ -643,6 +643,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         tx, itemId, quantity, 'OUT',
         'Refacción utilizada en expediente ${orderRow['folio']} · incluida en cotización',
         now,
+        relatedOrderId: orderId,
       );
       await tx.insert('audit_log', {
         'entity': 'service_order', 'entity_id': orderId,
@@ -736,6 +737,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
           'IN',
           'Reverso de refacción del expediente ${orders.first['folio']}',
           now,
+          relatedOrderId: orderId,
         );
       }
       await tx.delete('order_parts', where: 'id=?', whereArgs: [orderPartId]);
@@ -1661,14 +1663,14 @@ extension LocalStoreWorkshopOperations on LocalStore {
           'stock': stock + quantity,
           'updated_at': now,
         }, where: 'id=?', whereArgs: [itemId]);
-        await tx.insert('inventory_movements', {
-          'item_id': itemId,
-          'movement_type': 'IN',
-          'quantity': quantity,
-          'reason': 'Reversión por eliminación administrativa del expediente $folio · ${_str(part['description'])}',
-          'related_order_id': null,
-          'created_at': now,
-        });
+        await _recordInventoryMovement(
+          tx,
+          itemId,
+          quantity,
+          'IN',
+          'Reversión por eliminación administrativa del expediente $folio · ${_str(part['description'])}',
+          now,
+        );
       }
 
       await tx.delete('order_refunds', where: 'order_id=?', whereArgs: [orderId]);
