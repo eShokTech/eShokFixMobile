@@ -189,14 +189,14 @@ class InventoryImportEngine {
 
   static Map<String, int> _mapHeaders(List<String> headers) {
     final aliases = <String, List<String>>{
-      'name': ['nombre', 'producto', 'descripcion', 'articulo', 'description', 'item', 'name'],
-      'sku': ['sku', 'codigo interno', 'clave', 'codigo', 'referencia', 'codigo producto'],
+      'name': ['nombre', 'nombre producto', 'producto', 'descripcion', 'articulo', 'description', 'item name', 'item', 'name'],
+      'sku': ['sku', 'codigo interno', 'clave producto', 'clave', 'codigo producto', 'referencia', 'codigo'],
       'barcode': ['codigo de barras', 'codigo barras', 'ean', 'upc', 'barcode', 'gtin'],
       'category': ['categoria', 'departamento', 'familia', 'grupo', 'linea', 'category'],
-      'stock': ['existencia', 'existencias', 'stock', 'inventario', 'cantidad', 'disponible'],
+      'stock': ['existencia', 'existencias', 'stock', 'inventario', 'cantidad', 'disponible', 'in stock', 'on hand', 'quantity'],
       'minStock': ['stock minimo', 'existencia minima', 'minimo', 'min stock', 'minstock'],
-      'cost': ['costo', 'precio compra', 'costo unitario', 'cost', 'ultimo costo'],
-      'price': ['precio', 'precio venta', 'venta', 'precio publico', 'pvp', 'price'],
+      'cost': ['costo', 'precio compra', 'costo unitario', 'ultimo costo', 'cost', 'unit cost'],
+      'price': ['precio venta', 'precio publico', 'precio menudeo', 'precio 1', 'pvp', 'price', 'unit price', 'precio'],
       'location': ['ubicacion', 'almacen', 'estante', 'location', 'bodega'],
     };
     final result = <String, int>{};
