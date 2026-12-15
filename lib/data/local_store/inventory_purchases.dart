@@ -1,6 +1,74 @@
 part of '../local_store.dart';
 
 extension LocalStoreInventoryPurchaseOperations on LocalStore {
+  Future<Map<String, int>> bulkImportInventoryItems(List<Map<String, Object?>> items) async {
+    requirePermission('inventory.manage');
+    var imported = 0;
+    var duplicates = 0;
+    var invalid = 0;
+    final now = _now();
+    await db.transaction((tx) async {
+      for (final item in items) {
+        final name = (item['name'] ?? '').toString().trim();
+        final sku = (item['sku'] ?? '').toString().trim();
+        final barcode = (item['barcode'] ?? '').toString().trim();
+        final category = (item['category'] ?? 'General').toString().trim();
+        final stock = (item['stock'] as num?)?.toDouble() ?? 0;
+        final minStock = (item['min_stock'] as num?)?.toDouble() ?? 0;
+        final cost = (item['cost'] as num?)?.toDouble() ?? 0;
+        final price = (item['price'] as num?)?.toDouble() ?? 0;
+        if (name.isEmpty || ![stock, minStock, cost, price].every((v) => v.isFinite && v >= 0)) {
+          invalid++;
+          continue;
+        }
+        if (sku.isNotEmpty || barcode.isNotEmpty) {
+          final clauses = <String>[];
+          final args = <Object?>[];
+          if (sku.isNotEmpty) { clauses.add("sku=? COLLATE NOCASE"); args.add(sku); }
+          if (barcode.isNotEmpty) { clauses.add("barcode=? COLLATE NOCASE"); args.add(barcode); }
+          final found = await tx.query('inventory_items', columns: ['id'],
+            where: clauses.join(' OR '), whereArgs: args, limit: 1);
+          if (found.isNotEmpty) { duplicates++; continue; }
+        }
+        final id = await tx.insert('inventory_items', {
+          'sku': sku.isEmpty ? null : sku,
+          'barcode': barcode,
+          'name': name,
+          'category': category.isEmpty ? 'General' : category,
+          'stock': stock,
+          'min_stock': minStock,
+          'cost': FinancialRules.money(cost),
+          'price': FinancialRules.money(price),
+          'location': (item['location'] ?? '').toString().trim(),
+          'updated_at': now,
+          'is_demo': 0,
+        });
+        if (stock > 0) {
+          await _recordInventoryMovement(tx, id, stock, 'IN',
+            'Carga masiva de inventario', now, publishToLectura: false);
+        }
+        await tx.insert('audit_log', {
+          'entity': 'inventory_item', 'entity_id': id,
+          'action': 'IMPORT', 'detail': name, 'created_at': now,
+        });
+        await tx.insert('sync_outbox', {
+          'entity': 'inventory_item', 'entity_id': id, 'operation': 'CREATE',
+          'payload': jsonEncode({
+            'sku': sku.isEmpty ? null : sku, 'barcode': barcode,
+            'name': name, 'category': category.isEmpty ? 'General' : category,
+            'stock': stock, 'min_stock': minStock,
+            'cost': FinancialRules.money(cost), 'price': FinancialRules.money(price),
+            'location': (item['location'] ?? '').toString().trim(),
+            'updated_at': now,
+          }),
+          'created_at': now,
+        });
+        imported++;
+      }
+    });
+    return {'imported': imported, 'duplicates': duplicates, 'invalid': invalid};
+  }
+
   Future<List<Map<String, Object?>>> inventory({String query = ''}) {
     requirePermission('inventory.view');
     final term = query.trim();
