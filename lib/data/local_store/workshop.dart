@@ -1591,4 +1591,123 @@ extension LocalStoreWorkshopOperations on LocalStore {
 
 
 
+
+  Future<void> deleteOrderPermanently(int orderId) async {
+    requirePermission('orders.delete');
+    final evidencePaths = <String>[];
+    final now = _now();
+    late String folio;
+    await db.transaction((tx) async {
+      final rows = await tx.query(
+        'service_orders',
+        columns: ['folio', 'client_id', 'device_id'],
+        where: 'id=?',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('El expediente ya no existe.');
+      final orderRow = rows.first;
+      folio = _str(orderRow['folio']);
+
+      final evidenceRows = await tx.query(
+        'evidences',
+        columns: ['file_path'],
+        where: 'order_id=?',
+        whereArgs: [orderId],
+      );
+      evidencePaths.addAll(evidenceRows
+          .map((row) => _str(row['file_path']))
+          .where((path) => path.isNotEmpty));
+
+      final partRows = await tx.query(
+        'order_parts',
+        columns: ['item_id', 'quantity', 'description'],
+        where: 'order_id=?',
+        whereArgs: [orderId],
+      );
+      for (final part in partRows) {
+        final itemId = (part['item_id'] as num).toInt();
+        final quantity = (part['quantity'] as num).toDouble();
+        final items = await tx.query(
+          'inventory_items',
+          columns: ['stock'],
+          where: 'id=?',
+          whereArgs: [itemId],
+          limit: 1,
+        );
+        if (items.isEmpty) continue;
+        final stock = (items.first['stock'] as num).toDouble();
+        await tx.update('inventory_items', {
+          'stock': stock + quantity,
+          'updated_at': now,
+        }, where: 'id=?', whereArgs: [itemId]);
+        await tx.insert('inventory_movements', {
+          'item_id': itemId,
+          'movement_type': 'IN',
+          'quantity': quantity,
+          'reason': 'Reversión por eliminación administrativa del expediente $folio · ${_str(part['description'])}',
+          'related_order_id': null,
+          'created_at': now,
+        });
+      }
+
+      await tx.delete('order_refunds', where: 'order_id=?', whereArgs: [orderId]);
+      await tx.delete('warranties', where: 'order_id=?', whereArgs: [orderId]);
+      await tx.delete('whatsapp_events', where: 'order_id=?', whereArgs: [orderId]);
+      await tx.delete('payments', where: 'order_id=?', whereArgs: [orderId]);
+      await tx.delete('cash_movements', where: 'related_order_id=?', whereArgs: [orderId]);
+      await tx.delete('order_events', where: 'order_id=?', whereArgs: [orderId]);
+      await tx.delete('evidences', where: 'order_id=?', whereArgs: [orderId]);
+      await tx.delete('diagnostic_reports', where: 'order_id=?', whereArgs: [orderId]);
+      await tx.delete('extra_findings', where: 'order_id=?', whereArgs: [orderId]);
+      await tx.delete('order_parts', where: 'order_id=?', whereArgs: [orderId]);
+      await tx.delete(
+        'sync_outbox',
+        where: "entity IN ('service_order','payment','order_part') AND entity_id=?",
+        whereArgs: [orderId],
+      );
+      await tx.delete('service_orders', where: 'id=?', whereArgs: [orderId]);
+
+      final deviceId = orderRow['device_id'];
+      if (deviceId != null) {
+        final references = Sqflite.firstIntValue(await tx.rawQuery(
+          'SELECT COUNT(*) FROM service_orders WHERE device_id=?',
+          [deviceId],
+        )) ?? 0;
+        if (references == 0) {
+          await tx.delete('devices', where: 'id=?', whereArgs: [deviceId]);
+        }
+      }
+
+      await tx.insert('audit_log', {
+        'entity': 'service_order',
+        'entity_id': orderId,
+        'action': 'ADMIN_DELETE',
+        'detail': 'Expediente $folio eliminado definitivamente con PIN de administrador. Refacciones consumidas revertidas al inventario.',
+        'created_at': now,
+        'actor': 'Administrador',
+      });
+      // Keep Lectura's entity map so the remote branch receives a real DELETE.
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order',
+        'entity_id': orderId,
+        'operation': 'DELETE',
+        'payload': jsonEncode({'folio': folio, 'deleted_at': now}),
+        'created_at': now,
+      });
+    });
+
+    for (final path in evidencePaths) {
+      try {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      } catch (_) {
+        // The database deletion and sync tombstone remain authoritative.
+      }
+    }
+    await LocalStore._orderCredentialStorage.delete(key: 'order_access_$orderId');
+    notifyDataChanged();
+  }
+
+
 }
