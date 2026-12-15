@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/services.dart';
 import 'data/local_store.dart';
+import 'data/secure_storage.dart';
 import 'data/auth_service.dart';
 import 'data/lectura_sync_service.dart';
 import 'data/enterprise_identity_service.dart';
@@ -52,6 +52,14 @@ class _StoreGateState extends State<StoreGate> {
   late final Future<LocalStore> _storeFuture = _openStore();
 
   Future<LocalStore> _openStore() async {
+    final upgradeStatus = await appSecureStorage.checkUpgradeStatus();
+    if (upgradeStatus.hasDataLoss) {
+      throw StateError(
+        'El almacenamiento seguro detectó credenciales cifradas que no puede '
+        'validar. Los datos originales se conservaron y no se borrarán '
+        'automáticamente. Se requiere revisión antes de continuar.',
+      );
+    }
     // Licensed installs must not be populated with the single-device demo shop.
     // The license is restored before opening SQLite, so new branches start clean.
     final license = await MultibranchLicenseService.shared.restore();
@@ -363,7 +371,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Future<void> _rotateDashboardQuote() async {
     try {
       const key = 'eshokfix.dashboard.quote.id';
-      const storage = FlutterSecureStorage(aOptions: AndroidOptions(migrateWithBackup: true));
+      final storage = appSecureStorage;
       final raw = await rootBundle.loadString('assets/data/daily_quotes.json');
       final catalog = (jsonDecode(raw) as List<dynamic>)
           .cast<Map<String, dynamic>>();
