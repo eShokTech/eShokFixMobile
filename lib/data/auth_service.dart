@@ -153,6 +153,51 @@ class AuthService {
     });
   }
 
+  Future<bool> verifyAdministratorPin(String pin) async {
+    _validatePassword(pin);
+    final admins = await db.query(
+      'users',
+      where: "UPPER(role)='ADMIN' AND active=1 AND COALESCE(password_hash,'') != ''",
+      orderBy: 'id ASC',
+    );
+    if (admins.isEmpty) {
+      throw StateError('No hay una cuenta administradora activa con PIN configurado.');
+    }
+    final now = DateTime.now();
+    for (final admin in admins) {
+      final lockedUntil = admin['locked_until'] as String?;
+      if (lockedUntil != null &&
+          DateTime.tryParse(lockedUntil)?.isAfter(now) == true) {
+        continue;
+      }
+      final saltText = admin['password_salt'] as String? ?? '';
+      final hashText = admin['password_hash'] as String? ?? '';
+      if (saltText.isEmpty || hashText.isEmpty) continue;
+      final expected = base64Decode(hashText);
+      final actual = _derive(pin, base64Decode(saltText));
+      if (_constantTimeEquals(expected, actual)) {
+        await db.update('users', {
+          'failed_attempts': 0,
+          'locked_until': null,
+        }, where: 'id=?', whereArgs: [admin['id']]);
+        return true;
+      }
+    }
+
+    final admin = admins.first;
+    final attempts = ((admin['failed_attempts'] as num?)?.toInt() ?? 0) + 1;
+    final locked = attempts >= maxFailedAttempts
+        ? now.add(lockDuration).toIso8601String()
+        : null;
+    await db.update('users', {
+      'failed_attempts': attempts >= maxFailedAttempts ? 0 : attempts,
+      'locked_until': locked,
+    }, where: 'id=?', whereArgs: [admin['id']]);
+    throw StateError(locked == null
+        ? 'PIN de administrador incorrecto.'
+        : 'Demasiados intentos. El PIN administrador quedó bloqueado durante 15 minutos.');
+  }
+
   Future<AuthUser?> login(String username, String password) async {
     await enterpriseIdentity?.synchronize();
     final rows = await db.query('users',
