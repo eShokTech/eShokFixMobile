@@ -14,6 +14,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:excel/excel.dart';
+import '../domain/inventory_import_engine.dart';
 import '../data/local_store.dart';
 import '../data/auth_service.dart';
 import '../data/database_backup_service.dart';
@@ -34,6 +37,7 @@ import '../services/external_activity_session_guard.dart';
 
 part 'modules/orders_ui.dart';
 part 'modules/clients_inventory_ui.dart';
+part 'modules/inventory_import_ui.dart';
 part 'modules/sales_ui.dart';
 part 'modules/finance_ui.dart';
 part 'modules/admin_ui.dart';
