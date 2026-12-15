@@ -104,7 +104,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _showPassword = false;
   String? _error;
   final _biometric = LocalAuthentication();
-  final _secure = const FlutterSecureStorage(aOptions: const AndroidOptions(migrateWithBackup: true));
+  final _secure = const FlutterSecureStorage(aOptions: AndroidOptions(migrateWithBackup: true));
   bool _biometricAvailable = false;
   String? _biometricUsername;
   bool _selectedIsPrimaryAdmin = false;
