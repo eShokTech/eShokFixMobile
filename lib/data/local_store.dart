@@ -25,12 +25,14 @@ Future<void> _recordInventoryMovement(
   String reason,
   String createdAt, {
   bool publishToLectura = true,
+  int? relatedOrderId,
 }) async {
   final movementId = await db.insert('inventory_movements', {
     'item_id': itemId,
     'movement_type': type,
     'quantity': quantity.abs(),
     'reason': reason,
+    'related_order_id': relatedOrderId,
     'created_at': createdAt,
   });
   if (!publishToLectura) return;
@@ -43,6 +45,7 @@ Future<void> _recordInventoryMovement(
       'movement_type': type,
       'quantity': quantity.abs(),
       'reason': reason,
+      'related_order_id': relatedOrderId,
       'created_at': createdAt,
     }),
     'created_at': createdAt,
