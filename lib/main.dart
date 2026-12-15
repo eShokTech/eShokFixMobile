@@ -323,11 +323,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       return;
     }
     try {
-      if (transferActive) {
-        await _auth.touchSessionDuringActiveTransfer();
-      } else {
-        await _auth.touchSession();
-      }
+      await _auth.touchSession();
     } catch (_) {
       if (!mounted) return;
       await _rotateDashboardQuote();
