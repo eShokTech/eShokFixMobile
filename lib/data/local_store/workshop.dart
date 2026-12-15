@@ -1641,7 +1641,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         final pendingCashSync = await tx.query(
           'sync_outbox',
           columns: ['id'],
-          where: "entity='cash_movement' AND entity_id=? AND sync_state IN ('LOCAL_ONLY','CONFLICT')",
+          where: "entity='cash_movement' AND entity_id=? AND sync_state='LOCAL_ONLY'",
           whereArgs: [movement['id']],
           limit: 1,
         );
