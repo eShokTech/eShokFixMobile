@@ -32,6 +32,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
         files: [XFile.fromData(bytes,
           name: 'Plantilla_Inventario_eShokFix.xlsx',
           mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
+        fileNameOverrides: ['Plantilla_Inventario_eShokFix.xlsx'],
         text: 'Plantilla oficial de inventario eShokFix. Agrega tus artículos debajo de los encabezados y vuelve a importarla.',
       ));
     } catch (error) {
@@ -61,7 +62,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
         rows = workbook.tables.values.first.rows
           .map((row) => row.map((cell) {
             final value = cell?.value;
-            if (value is TextCellValue) return value.value;
+            if (value is TextCellValue) return value.value.text;
             if (value is IntCellValue) return value.value.toString();
             if (value is DoubleCellValue) return value.value.toString();
             if (value is BoolCellValue) return value.value.toString();
