@@ -18,7 +18,7 @@ dependencies:
   archive: ^4.7.1
   xml: ^7.2.0
   intl: ^0.20.2
-  local_auth: ^2.3.0
+  local_auth: ^3.0.3
   material_ui: ^1.14.0
   mobile_scanner: ^7.5.1
   path: ^1.9.1
