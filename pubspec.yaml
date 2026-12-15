@@ -14,7 +14,6 @@ dependencies:
   camera: ^0.12.2
   cryptography: ^2.9.0
   flutter_secure_storage: ^9.2.4
-  flutter_webrtc: ^1.7.0
   intl: ^0.20.2
   local_auth: ^2.3.0
   material_ui: ^1.11.1
