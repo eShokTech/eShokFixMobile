@@ -300,12 +300,20 @@ class LocalStore {
     return true;
   }
 
+  bool _hasUserPermission(AuthUser user, String permission) {
+    // The in-memory authenticated identity is refreshed from the persisted
+    // permission profile when a session is established.
+    return user.permissions.contains('*') || user.permissions.contains(permission) ||
+        AuthService.can(user.role, permission);
+  }
+
   void requirePermission(String permission) {
     final user = _authenticatedUser;
     final last = _lastActivityAt;
     if (user == null || last == null ||
         DateTime.now().difference(last) > AuthService.idleLifetime ||
-        !AuthService.can(user.role, permission)) {
+        !(user.role == 'ADMIN' ||
+          _hasUserPermission(user, permission))) {
       throw StateError('No tienes permiso para realizar esta operación.');
     }
   }
