@@ -1718,19 +1718,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       );
       await tx.delete('service_orders', where: 'id=?', whereArgs: [orderId]);
 
-      final deviceId = orderRow['device_id'];
-      if (deviceId != null) {
-        final references = Sqflite.firstIntValue(await tx.rawQuery(
-          'SELECT COUNT(*) FROM service_orders WHERE device_id=?',
-          [deviceId],
-        )) ?? 0;
-        if (references == 0) {
-          await tx.delete('devices', where: 'id=?', whereArgs: [deviceId]);
-          await tx.delete('lectura_entity_map',
-            where: "entity='device' AND local_id=?",
-            whereArgs: [deviceId]);
-        }
-      }
+      // Keep the client device record as reusable master data.
 
       await tx.insert('audit_log', {
         'entity': 'service_order',
