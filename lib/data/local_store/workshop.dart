@@ -231,12 +231,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'labor': laborAmount, 'parts_total': partsAmount, 'discount': discountAmount,
         'total': computedTotal, 'paid': 0, 'deposit': 0,
         'warranty_days': resolvedWarrantyDays,
-        'warranty_type_id': _str(selectedWarranty['id']),
-        'warranty_type_name': _str(selectedWarranty['name']),
-        'warranty_coverage': _str(selectedWarranty['coverage']),
-        'warranty_claim_process': _str(selectedWarranty['claim_process']),
-        'warranty_resolution': _str(selectedWarranty['resolution']),
-        'warranty_conditions': _str(selectedWarranty['conditions']),
+        'warranty_type_id': (selectedWarranty['id'] ?? '').toString(),
+        'warranty_type_name': (selectedWarranty['name'] ?? '').toString(),
+        'warranty_coverage': (selectedWarranty['coverage'] ?? '').toString(),
+        'warranty_claim_process': (selectedWarranty['claim_process'] ?? '').toString(),
+        'warranty_resolution': (selectedWarranty['resolution'] ?? '').toString(),
+        'warranty_conditions': (selectedWarranty['conditions'] ?? '').toString(),
         'notes': notes.trim(),
         'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED',
         'authorized_at': isDiagnosticService ? null : now,
@@ -333,12 +333,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'parts_total': FinancialRules.money(parts), 'discount': FinancialRules.money(discount),
         'total': total, 'status': 'EN_REPARACION', 'paid': newPaid, 'deposit': paid,
         'warranty_days': resolvedWarrantyDays,
-        'warranty_type_id': _str(selectedWarranty['id']),
-        'warranty_type_name': _str(selectedWarranty['name']),
-        'warranty_coverage': _str(selectedWarranty['coverage']),
-        'warranty_claim_process': _str(selectedWarranty['claim_process']),
-        'warranty_resolution': _str(selectedWarranty['resolution']),
-        'warranty_conditions': _str(selectedWarranty['conditions']),
+        'warranty_type_id': (selectedWarranty['id'] ?? '').toString(),
+        'warranty_type_name': (selectedWarranty['name'] ?? '').toString(),
+        'warranty_coverage': (selectedWarranty['coverage'] ?? '').toString(),
+        'warranty_claim_process': (selectedWarranty['claim_process'] ?? '').toString(),
+        'warranty_resolution': (selectedWarranty['resolution'] ?? '').toString(),
+        'warranty_conditions': (selectedWarranty['conditions'] ?? '').toString(),
       }, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
         'order_id': orderId, 'from_status': OrderWorkflow.legacyStatus(order['status']?.toString() ?? ''), 'to_status': 'REPARACION',
@@ -1609,7 +1609,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       );
       if (rows.isEmpty) throw StateError('El expediente ya no existe.');
       final orderRow = rows.first;
-      folio = _str(orderRow['folio']);
+      folio = orderRow['folio']?.toString() ?? '';
 
       final evidenceRows = await tx.query(
         'evidences',
@@ -1618,7 +1618,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         whereArgs: [orderId],
       );
       evidencePaths.addAll(evidenceRows
-          .map((row) => _str(row['file_path']))
+          .map((row) => row['file_path']?.toString() ?? '')
           .where((path) => path.isNotEmpty));
       for (final evidence in evidenceRows) {
         final evidenceId = (evidence['id'] as num).toInt();
@@ -1690,7 +1690,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
           itemId,
           quantity,
           'IN',
-          'Reversión por eliminación administrativa del expediente $folio · ${_str(part['description'])}',
+          'Reversión por eliminación administrativa del expediente $folio · ${part['description']?.toString() ?? ''}',
           now,
         );
       }
