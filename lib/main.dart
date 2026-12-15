@@ -52,14 +52,10 @@ class _StoreGateState extends State<StoreGate> {
   late final Future<LocalStore> _storeFuture = _openStore();
 
   Future<LocalStore> _openStore() async {
-    final upgradeStatus = await appSecureStorage.checkUpgradeStatus();
-    if (upgradeStatus.hasDataLoss) {
-      throw StateError(
-        'El almacenamiento seguro detectó credenciales cifradas que no puede '
-        'validar. Los datos originales se conservaron y no se borrarán '
-        'automáticamente. Se requiere revisión antes de continuar.',
-      );
-    }
+    // flutter_secure_storage 10.x performs the supported v9 -> v10
+    // cipher migration on first access. Keep migrateWithBackup enabled and
+    // resetOnError disabled in appSecureStorage; do not run the v11-only
+    // checkUpgradeStatus gate before this compatibility migration.
     // Licensed installs must not be populated with the single-device demo shop.
     // The license is restored before opening SQLite, so new branches start clean.
     final license = await MultibranchLicenseService.shared.restore();
