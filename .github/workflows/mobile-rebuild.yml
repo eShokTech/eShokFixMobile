@@ -82,7 +82,7 @@ jobs:
 
       - name: Resolve and upgrade selected stable packages
         run: |
-          flutter pub upgrade material_ui mobile_scanner sqflite url_launcher xml flutter_secure_storage
+          flutter pub upgrade material_ui mobile_scanner sqflite url_launcher xml flutter_secure_storage share_plus
           flutter pub get
 
       - name: Preserve resolved dependency lockfile
