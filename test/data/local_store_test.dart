@@ -802,7 +802,7 @@ void main() {
     expect(await store.setting('business.whatsapp'), '899 765 4321');
     expect(await store.setting('business.facebook'), 'facebook.com/computech');
     expect(await store.setting('business.address'), 'Zona Centro, Reynosa, Tamaulipas');
-    expect(await store.setting('default_warranty_days'), '30');
+    expect(await store.setting('warranty.types', fallback: '[]'), '[]');
   });
 
   test('global search finds real clients and inventory items without exposing demo data', () async {
