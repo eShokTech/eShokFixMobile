@@ -1636,9 +1636,24 @@ extension LocalStoreWorkshopOperations on LocalStore {
         whereArgs: [orderId],
       );
       for (final movement in cashRows) {
-        await tx.delete('sync_outbox',
-          where: "entity='cash_movement' AND entity_id=?",
-          whereArgs: [movement['id']]);
+        await tx.update('cash_movements', {'related_order_id': null},
+          where: 'id=?', whereArgs: [movement['id']]);
+        final pendingCashSync = await tx.query(
+          'sync_outbox',
+          columns: ['id'],
+          where: "entity='cash_movement' AND entity_id=? AND sync_state IN ('LOCAL_ONLY','CONFLICT')",
+          whereArgs: [movement['id']],
+          limit: 1,
+        );
+        if (pendingCashSync.isEmpty) {
+          await tx.insert('sync_outbox', {
+            'entity': 'cash_movement',
+            'entity_id': movement['id'],
+            'operation': 'UPDATE',
+            'payload': '{}',
+            'created_at': now,
+          });
+        }
       }
 
       final partRows = await tx.query(
@@ -1677,7 +1692,6 @@ extension LocalStoreWorkshopOperations on LocalStore {
       await tx.delete('warranties', where: 'order_id=?', whereArgs: [orderId]);
       await tx.delete('whatsapp_events', where: 'order_id=?', whereArgs: [orderId]);
       await tx.delete('payments', where: 'order_id=?', whereArgs: [orderId]);
-      await tx.delete('cash_movements', where: 'related_order_id=?', whereArgs: [orderId]);
       await tx.delete('order_events', where: 'order_id=?', whereArgs: [orderId]);
       await tx.delete('evidences', where: 'order_id=?', whereArgs: [orderId]);
       await tx.delete('diagnostic_reports', where: 'order_id=?', whereArgs: [orderId]);
@@ -1705,7 +1719,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'entity': 'service_order',
         'entity_id': orderId,
         'action': 'ADMIN_DELETE',
-        'detail': 'Expediente $folio eliminado definitivamente con PIN de administrador. Refacciones consumidas revertidas al inventario.',
+        'detail': 'Expediente $folio eliminado definitivamente con PIN de administrador. Refacciones consumidas revertidas; movimientos de caja conservados sin vínculo al expediente.',
         'created_at': now,
         'actor': 'Administrador',
       });
