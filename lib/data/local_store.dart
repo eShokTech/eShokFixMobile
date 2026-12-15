@@ -303,15 +303,14 @@ class LocalStore {
   bool _hasUserPermission(AuthUser user, String permission) {
     // The in-memory authenticated identity is refreshed from the persisted
     // permission profile when a session is established.
-    return user.permissions.contains('*') || user.permissions.contains(permission) ||
-        AuthService.can(user.role, permission);
+    return user.permissions.contains('*') || user.permissions.contains(permission);
   }
 
   bool canAccess(String permission) {
     final user = _authenticatedUser;
     if (user == null) return false;
     if (user.role == 'ADMIN') return true;
-    return user.permissions.contains(permission) || AuthService.can(user.role, permission);
+    return user.permissions.contains(permission);
   }
 
   void requirePermission(String permission) {
