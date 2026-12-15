@@ -1397,7 +1397,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 'warranty_type': (() {
                   final selectedService = services.firstWhere((service) => _str(service['name']) == selected, orElse: () => <String, Object?>{});
                   final typeId = _str(selectedService['warranty_type_id']);
-                  return warrantyTypes.where((type) => _str(type['id']) == typeId).firstOrNull;
+                  for (final type in warrantyTypes) {
+                    if (_str(type['id']) == typeId) return type;
+                  }
+                  return null;
                 })(),
                 'total': _num(totalController.text),
                 'parts': _num(partsController.text),
