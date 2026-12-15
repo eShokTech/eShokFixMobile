@@ -1,0 +1,69 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:eshokfix_mobile/domain/inventory_import_engine.dart';
+
+void main() {
+  group('InventoryImportEngine', () {
+    test('maps common POS headers and recognizes repair parts', () {
+      final result = InventoryImportEngine.analyze([
+        ['Código', 'Descripción', 'Existencia', 'Costo', 'Precio venta', 'Departamento'],
+        ['PANT-A15', 'Display Samsung A15 OLED', '4', '350.00', '650.00', 'Telefonía'],
+        ['CC-RN12', 'Centro de carga Redmi Note 12', '8', '45', '120', 'Refacciones'],
+        ['BAT-G54', 'Batería Motorola G54', '2', '180', '350', 'Piezas'],
+      ], fileName: 'inventario-eleventa.xlsx');
+
+      expect(result.source, 'Eleventa');
+      expect(result.rows, hasLength(3));
+      expect(result.parts, 3);
+      expect(result.rows.first.category, 'Telefonía');
+      expect(result.rows.first.toInventoryMap()['category'], 'Refacciones');
+      expect(result.rows.first.stock, 4);
+      expect(result.rows.first.cost, 350);
+    });
+
+    test('does not classify service descriptions as spare parts', () {
+      final service = InventoryImportEngine.classify(
+        'Cambio de pantalla Samsung A15',
+        'Servicio reparación pantalla',
+      );
+      expect(service.kind, 'Servicio');
+      expect(service.review, isTrue);
+    });
+
+    test('keeps accessories as products, not repair parts', () {
+      final result = InventoryImportEngine.classify(
+        'Protector de pantalla Samsung A15',
+        'Accesorios',
+      );
+      expect(result.kind, 'Producto');
+    });
+
+    test('recognizes part words in any cell in the row', () {
+      final result = InventoryImportEngine.analyze([
+        ['Artículo', 'Notas internas', 'Stock'],
+        ['Samsung A15', 'Display OLED original', '2'],
+      ]);
+      expect(result.rows.single.kind, 'Refacción');
+    });
+
+    test('parses quoted CSV cells, delimiters and line breaks', () {
+      final rows = InventoryImportEngine.parseCsv(
+        'SKU;Descripción;Existencia\r\n'
+        'A1;"Pantalla, Samsung A15";3\r\n'
+        'B2;"Tapa trasera\nMotorola G54";2',
+      );
+      expect(rows, hasLength(3));
+      expect(rows[1][1], 'Pantalla, Samsung A15');
+      expect(rows[2][1], 'Tapa trasera\nMotorola G54');
+    });
+
+    test('does not invent negative or invalid numeric values', () {
+      final result = InventoryImportEngine.analyze([
+        ['Nombre', 'Existencia', 'Costo', 'Precio'],
+        ['Centro de carga USB-C', '-3', 'no disponible', '150'],
+      ]);
+      expect(result.rows.single.stock, 0);
+      expect(result.rows.single.cost, 0);
+      expect(result.rows.single.price, 150);
+    });
+  });
+}
