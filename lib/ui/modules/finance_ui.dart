@@ -293,7 +293,7 @@ class _ReportsPageState extends State<ReportsPage> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [Expanded(child: Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)))), Text(_money(value), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800))]),
       const SizedBox(height: 6),
-      ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: max <= 0 ? 0 : (value / max).clamp(0, 1), minHeight: 9, backgroundColor: const Color(0xFFECE7F3), valueColor: AlwaysStoppedAnimation(color))),
+      ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: max <= 0 ? 0 : (value / max).clamp(0, 1).toDouble(), minHeight: 9, backgroundColor: const Color(0xFFECE7F3), valueColor: AlwaysStoppedAnimation(color))),
     ]),
   );
 
@@ -306,7 +306,7 @@ class _ReportsPageState extends State<ReportsPage> {
         child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
           Text(values[i] >= 1000 ? '${(values[i] / 1000).toStringAsFixed(1)}k' : values[i].toStringAsFixed(0), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700)),
           const SizedBox(height: 5),
-          AnimatedContainer(duration: const Duration(milliseconds: 450), height: max <= 0 ? 3 : (78 * values[i] / max).clamp(3, 78), decoration: BoxDecoration(color: colors[i], borderRadius: const BorderRadius.vertical(top: Radius.circular(8)))),
+          AnimatedContainer(duration: const Duration(milliseconds: 450), height: max <= 0 ? 3 : (78 * values[i] / max).clamp(3, 78).toDouble(), decoration: BoxDecoration(color: colors[i], borderRadius: const BorderRadius.vertical(top: Radius.circular(8)))),
         ]),
       ))),
     ));
