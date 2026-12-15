@@ -3161,9 +3161,15 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     final business = await _ticketBusinessInfo(widget.store);
     final warrantyStart = DateTime.tryParse(_str(order['warranty_starts_at']))?.toLocal() ?? DateTime.now();
     final warrantyEnd = DateTime.tryParse(_str(order['warranty_ends_at']))?.toLocal() ?? (_finalWarrantyDays > 0 ? warrantyStart.add(Duration(days: _finalWarrantyDays)) : null);
+    final warrantyCharacters = _presetWarrantyCoverage.length +
+        _presetWarrantyClaimProcess.length +
+        _presetWarrantyResolution.length +
+        _presetWarrantyConditions.length;
+    final ticketHeightMm = (205.0 + (warrantyCharacters / 40).ceil() * 4.2)
+        .clamp(220.0, 650.0).toDouble();
     final doc = pw.Document();
     doc.addPage(pw.Page(
-      pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, 250 * PdfPageFormat.mm),
+      pageFormat: PdfPageFormat(80 * PdfPageFormat.mm, ticketHeightMm * PdfPageFormat.mm),
       margin: const pw.EdgeInsets.all(12),
       build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         ..._ticketBusinessHeader(business),
