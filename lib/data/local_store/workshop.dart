@@ -1695,6 +1695,8 @@ extension LocalStoreWorkshopOperations on LocalStore {
         );
       }
 
+      await tx.update('inventory_movements', {'related_order_id': null},
+        where: 'related_order_id=?', whereArgs: [orderId]);
       await tx.delete('order_refunds', where: 'order_id=?', whereArgs: [orderId]);
       await tx.delete('warranties', where: 'order_id=?', whereArgs: [orderId]);
       await tx.delete('whatsapp_events', where: 'order_id=?', whereArgs: [orderId]);
