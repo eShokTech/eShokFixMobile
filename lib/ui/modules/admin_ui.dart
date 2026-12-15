@@ -171,8 +171,8 @@ class _UsersPageState extends State<UsersPage> {
               const SizedBox(width: 10),
               Expanded(child: DropdownButton<String>(
                 isExpanded: true,
-                value: _str(user['role']),
-                items: (user['role'] == 'ADMIN' ? const ['ADMIN'] : const ['ENCARGADO','TECNICO','CAJA']).map((role) => DropdownMenuItem(value: role, child: Text(role))).toList(),
+                value: _str(user['role']) == 'ADMIN' ? 'ADMINISTRADOR' : _str(user['role']),
+                items: (user['role'] == 'ADMIN' ? const ['ADMINISTRADOR'] : const ['PERSONALIZADO','CAJA']).map((role) => DropdownMenuItem(value: role, child: Text(role))).toList(),
                 onChanged: isCurrentUser ? null : (role) { if (role != null) _changeUser(user, role: role); },
               )),
               IconButton(tooltip: 'Restablecer contraseña', onPressed: isCurrentUser ? null : () => _resetPassword(user), icon: const Icon(Icons.password_outlined, color: eShokPurple)),
@@ -207,7 +207,7 @@ class _UserDialogState extends State<UserDialog> {
   final username = TextEditingController();
   final name = TextEditingController();
   final password = TextEditingController();
-  String role = 'TECNICO';
+  String role = 'PERSONALIZADO';
   bool busy = false;
 
   @override
@@ -248,7 +248,7 @@ class _UserDialogState extends State<UserDialog> {
       DropdownButtonFormField<String>(
         initialValue: role,
         decoration: const InputDecoration(labelText: 'Rol'),
-        items: const ['ENCARGADO','TECNICO','CAJA'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+        items: const ['PERSONALIZADO','CAJA'].map((v) => DropdownMenuItem(value: v, child: Text(v == 'PERSONALIZADO' ? 'Personalizado' : v))).toList(),
         onChanged: (v) => setState(() => role = v ?? role),
       ),
       const SizedBox(height: 8),
