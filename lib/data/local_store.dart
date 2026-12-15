@@ -446,7 +446,7 @@ class LocalStore {
           FOREIGN KEY(order_id) REFERENCES service_orders(id))''');
         batch.execute('''CREATE TABLE users(
           id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL,
-          display_name TEXT NOT NULL, role TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+          display_name TEXT NOT NULL, role TEXT NOT NULL, permissions_json TEXT NOT NULL DEFAULT '[]', active INTEGER NOT NULL DEFAULT 1,
           password_salt TEXT DEFAULT '', password_hash TEXT DEFAULT '',
           enterprise_user_id TEXT, enterprise_deleted INTEGER NOT NULL DEFAULT 0,
           failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until TEXT,
