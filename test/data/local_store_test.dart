@@ -1041,4 +1041,90 @@ void main() {
     expect((await store.order(orderId))!['status'], 'LISTO');
   });
 
+
+  test('service order snapshots a configured warranty type instead of a fixed service duration', () async {
+    final clientId = await store.saveClient(name: 'Cliente garantía tipo');
+    final warrantyType = <String, Object?>{
+      'id': 'wty_standard_30',
+      'name': 'Garantía estándar',
+      'days': 30,
+      'coverage': 'Falla de la pieza instalada y mano de obra.',
+      'claim_process': 'Presentar ticket y llevar el equipo al taller para revisión.',
+      'resolution': 'El taller repara o sustituye la pieza según diagnóstico.',
+      'conditions': 'No cubre golpes, humedad ni manipulación externa.',
+    };
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      serviceName: 'Cambio de pantalla',
+      brand: 'Samsung',
+      model: 'Galaxy A26',
+      failure: 'Pantalla dañada',
+      condition: 'Cristal roto',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico de prueba',
+      labor: 650,
+      warrantyType: warrantyType,
+    );
+
+    final order = await store.order(orderId);
+    expect(order?['warranty_type_id'], 'wty_standard_30');
+    expect(order?['warranty_type_name'], 'Garantía estándar');
+    expect(order?['warranty_days'], 30);
+    expect(order?['warranty_coverage'], contains('pieza instalada'));
+    expect(order?['warranty_claim_process'], contains('ticket'));
+    expect(order?['warranty_resolution'], contains('sustituye'));
+    expect(order?['warranty_conditions'], contains('humedad'));
+  });
+
+  test('permanent order deletion restores consumed inventory, removes evidence files and queues multisucursal tombstone', () async {
+    final clientId = await store.saveClient(name: 'Cliente para eliminar expediente');
+    final itemId = await store.saveInventoryItem(
+      name: 'Pantalla usada en expediente',
+      sku: 'DELETE-ORDER-PART',
+      stock: 4,
+      cost: 120,
+      price: 0,
+    );
+    final orderId = await store.createOrder(
+      clientId: clientId,
+      serviceName: 'Cambio de pantalla',
+      brand: 'Samsung',
+      model: 'Galaxy A26',
+      failure: 'Pantalla dañada',
+      condition: 'Cristal roto',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico de prueba',
+      labor: 650,
+    );
+    await store.addOrderPart(orderId, itemId, 2);
+    final directory = await Directory.systemTemp.createTemp('eshok-delete-order-');
+    final evidence = File(p.join(directory.path, 'before.jpg'));
+    await evidence.writeAsBytes([0xFF, 0xD8, 0xFF, 0xD9]);
+    await store.addEvidence(orderId, evidence.path, 'Condición de ingreso');
+
+    final reduced = await store.inventory(query: 'Pantalla usada en expediente');
+    expect((reduced.single['stock'] as num).toDouble(), 2);
+
+    await store.deleteOrderPermanently(orderId);
+
+    expect(await store.order(orderId), isNull);
+    final restored = await store.inventory(query: 'Pantalla usada en expediente');
+    expect((restored.single['stock'] as num).toDouble(), 4);
+    expect(await evidence.exists(), isFalse);
+    final tombstone = await store.db.query(
+      'sync_outbox',
+      where: "entity='service_order' AND entity_id=? AND operation='DELETE'",
+      whereArgs: [orderId],
+    );
+    expect(tombstone, hasLength(1));
+    final audit = await store.db.query(
+      'audit_log',
+      where: "entity='service_order' AND entity_id=? AND action='ADMIN_DELETE'",
+      whereArgs: [orderId],
+    );
+    expect(audit, hasLength(1));
+    await directory.delete(recursive: true);
+  });
+
+
 }
