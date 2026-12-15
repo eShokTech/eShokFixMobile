@@ -97,18 +97,18 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
     JOIN service_orders o ON o.id=w.order_id JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id ORDER BY w.id DESC'''); }
   Future<Map<String, double>> reportTotals() async {
     requirePermission('reports.view');
-    
-    
-    
-    
-    
-
-
-
     final orders = await db.rawQuery("SELECT COALESCE(SUM(total),0) total, COALESCE(SUM(paid),0) paid, COUNT(*) count FROM service_orders WHERE status!='CANCELADO'");
-    final sales = await db.rawQuery("SELECT COALESCE(SUM(total - COALESCE(refunded_total,0)),0) total, SUM(CASE WHEN status!='VOID' THEN 1 ELSE 0 END) count FROM sales");
+    final sales = await db.rawQuery("SELECT COALESCE(SUM(total - COALESCE(refunded_total,0)),0) total, COALESCE(SUM(CASE WHEN status!='VOID' THEN 1 ELSE 0 END),0) count FROM sales");
     final cash = await cashSummary();
-    return {'orders_total': (orders.first['total'] as num).toDouble(), 'orders_paid': (orders.first['paid'] as num).toDouble(), 'orders_count': (orders.first['count'] as num).toDouble(), 'sales_total': (sales.first['total'] as num).toDouble(), 'sales_count': (sales.first['count'] as num).toDouble(), 'cash_balance': cash['balance'] ?? 0, 'digital_balance': cash['digital_balance'] ?? 0};
+    return {
+      'orders_total': (orders.first['total'] as num).toDouble(),
+      'orders_paid': (orders.first['paid'] as num).toDouble(),
+      'orders_count': (orders.first['count'] as num).toDouble(),
+      'sales_total': (sales.first['total'] as num).toDouble(),
+      'sales_count': (sales.first['count'] as num).toDouble(),
+      'cash_balance': cash['balance'] ?? 0,
+      'digital_balance': cash['digital_balance'] ?? 0,
+    };
   }
   Future<String> setting(String key, {String fallback = ''}) async {
     requirePermission('settings.read');
