@@ -190,7 +190,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
       // Keep the authenticated workshop session alive until the picker returns;
       // otherwise MainActivity.onStop marks the session for logout.
       final picked = await ExternalActivitySessionGuard.run(
-        () => FilePicker.pickFiles(
+        () => FilePicker.platform.pickFiles(
           type: FileType.custom,
           allowedExtensions: ['xlsx', 'csv'],
           withData: true,
