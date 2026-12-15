@@ -15,9 +15,20 @@ void main() {
       expect(result.rows, hasLength(3));
       expect(result.parts, 3);
       expect(result.rows.first.category, 'Telefonía');
+      expect(result.rows.first.sku, 'PANT-A15');
+      expect(result.rows.first.barcode, '');
       expect(result.rows.first.toInventoryMap()['category'], 'Refacciones');
       expect(result.rows.first.stock, 4);
       expect(result.rows.first.cost, 350);
+    });
+
+    test('keeps barcode separate from internal SKU', () {
+      final result = InventoryImportEngine.analyze([
+        ['Código', 'Código de barras', 'Nombre', 'Existencia'],
+        ['SKU-01', '7501234567890', 'Centro de carga USB-C', '5'],
+      ]);
+      expect(result.rows.single.sku, 'SKU-01');
+      expect(result.rows.single.barcode, '7501234567890');
     });
 
     test('does not classify service descriptions as spare parts', () {
