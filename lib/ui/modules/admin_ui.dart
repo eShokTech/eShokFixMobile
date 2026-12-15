@@ -206,7 +206,7 @@ class _UsersPageState extends State<UsersPage> {
                 Text(_str(user['display_name']), style: const TextStyle(fontWeight: FontWeight.w800)),
                 Text('@${_str(user['username'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
               ])),
-              Switch(value: _num(user['active']) == 1, onChanged: isCurrentUser ? null : (value) => _changeUser(user, active: value)),
+              Switch(value: _num(user['active']) == 1, onChanged: (isCurrentUser || _num(user['protected_admin']) == 1) ? null : (value) => _changeUser(user, active: value)),
             ]),
             Row(children: [
               const Text('Rol', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
@@ -215,7 +215,7 @@ class _UsersPageState extends State<UsersPage> {
                 isExpanded: true,
                 value: _str(user['role']),
                 items: (user['role'] == 'ADMIN' ? const [DropdownMenuItem(value: 'ADMIN', child: Text('ADMINISTRADOR'))] : const [DropdownMenuItem(value: 'PERSONALIZADO', child: Text('Personalizado')), DropdownMenuItem(value: 'CAJA', child: Text('CAJA'))]),
-                onChanged: isCurrentUser ? null : (role) { if (role != null) _changeUser(user, role: role); },
+                onChanged: (isCurrentUser || _num(user['protected_admin']) == 1) ? null : (role) { if (role != null) _changeUser(user, role: role); },
               )),
               if (_num(user['protected_admin']) != 1)
                 IconButton(tooltip: 'Configurar permisos', onPressed: () => _editPermissions(user), icon: const Icon(Icons.tune, color: eShokPurple)),
