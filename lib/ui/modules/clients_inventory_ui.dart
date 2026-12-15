@@ -227,7 +227,22 @@ class _InventoryPageState extends State<InventoryPage> {
   }
   @override
   Widget build(BuildContext context) => PageFrame(child: Column(children: [
-    SectionHeading('Inventario', subtitle: 'Catálogo, existencias y movimientos', trailing: _canManage() ? FilledButton.tonalIcon(onPressed: () => _edit(), icon: const Icon(Icons.add, size: 17), label: const Text('Artículo')) : null),
+    SectionHeading('Inventario', subtitle: 'Catálogo, existencias y movimientos', trailing: _canManage() ? Wrap(
+      alignment: WrapAlignment.end, spacing: 7, runSpacing: 7,
+      children: [
+        OutlinedButton.icon(
+          onPressed: () async {
+            final imported = await Navigator.push<bool>(context,
+              MaterialPageRoute(builder: (_) => InventoryImportPage(store: widget.store)));
+            if (imported == true && mounted) setState(_refresh);
+          },
+          icon: const Icon(Icons.file_upload_outlined, size: 16),
+          label: const Text('Importar'),
+        ),
+        FilledButton.tonalIcon(onPressed: () => _edit(),
+          icon: const Icon(Icons.add, size: 17), label: const Text('Artículo')),
+      ],
+    ) : null),
     const SizedBox(height: 13), TextField(controller: _query, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar SKU o descripción'), onChanged: (_) => setState(_refresh)),
     const SizedBox(height: 9), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
