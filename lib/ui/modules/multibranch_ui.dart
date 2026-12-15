@@ -608,7 +608,7 @@ class _MultibranchPageState extends State<MultibranchPage> {
           const SizedBox(height: 6),
           const Text(
             'La licencia autoriza la empresa, la sucursal y el dispositivo. '
-            'La sincronización de ventas, inventario y órdenes todavía debe integrarse como motor independiente.',
+            'La sincronización operativa entre sucursales se administra desde Lectura.',
             style: TextStyle(fontSize: 10, color: Color(0xFF82788E), height: 1.4),
           ),
         ],
