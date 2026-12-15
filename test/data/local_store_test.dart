@@ -1118,6 +1118,13 @@ void main() {
     expect(await store.order(orderId), isNull);
     final restored = await store.inventory(query: 'Pantalla usada en expediente');
     expect((restored.single['stock'] as num).toDouble(), 4);
+    final inventoryHistory = await store.db.query(
+      'inventory_movements',
+      where: 'item_id=?',
+      whereArgs: [itemId],
+    );
+    expect(inventoryHistory, isNotEmpty);
+    expect(inventoryHistory.every((movement) => movement['related_order_id'] == null), isTrue);
     expect(await evidence.exists(), isFalse);
     final preservedCash = await store.db.query(
       'cash_movements',
