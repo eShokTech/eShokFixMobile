@@ -36,13 +36,43 @@ class _OrdersPageState extends State<OrdersPage> {
       MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
     );
     if (code == null || !mounted) return;
-    final match = RegExp(r'^ESHOKFIX:ORDER:(\\d+)
+    final match = RegExp(r'^ESHOKFIX:ORDER:(\d+)$').firstMatch(code.trim());
+    if (match == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('El código no corresponde a una etiqueta de expediente eShokFix.'),
+      ));
+      return;
+    }
+    final orderId = int.tryParse(match.group(1)!);
+    if (orderId == null) return;
+    final order = await widget.store.order(orderId);
+    if (!mounted) return;
+    if (order == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No se encontró el expediente asociado a esta etiqueta.'),
+      ));
+      return;
+    }
+    await Navigator.push(context, MaterialPageRoute(
+      builder: (_) => OrderDetailPage(store: widget.store, orderId: orderId),
+    ));
+    if (mounted) setState(_refresh);
+  }
+
   @override
   Widget build(BuildContext context) => PageFrame(child: Column(children: [
-    SectionHeading('Órdenes de servicio', subtitle: 'Recepción, diagnóstico, reparación y entrega', trailing: _can('orders.manage') ? FilledButton.tonalIcon(onPressed: _newOrder, icon: const Icon(Icons.add, size: 18), label: const Text('Nueva')) : null),
+    SectionHeading('Órdenes de servicio',
+      subtitle: 'Recepción, diagnóstico, reparación y entrega',
+      trailing: _can('orders.manage')
+        ? FilledButton.tonalIcon(onPressed: _newOrder, icon: const Icon(Icons.add, size: 18), label: const Text('Nueva'))
+        : null),
     const SizedBox(height: 14),
     Row(children: [
-      Expanded(child: TextField(controller: _search, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar folio, cliente, teléfono o modelo'), onChanged: (_) => setState(_refresh))),
+      Expanded(child: TextField(
+        controller: _search,
+        decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar folio, cliente, teléfono o modelo'),
+        onChanged: (_) => setState(_refresh),
+      )),
       const SizedBox(width: 8),
       IconButton.filledTonal(
         tooltip: 'Escanear etiqueta de expediente',
@@ -59,72 +89,37 @@ class _OrdersPageState extends State<OrdersPage> {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final rows = snap.data!;
       if (rows.isEmpty) return const EmptyState(title: 'No hay expedientes', message: 'Prueba otra búsqueda o registra una nueva orden.');
-      return RefreshIndicator(onRefresh: () async => setState(_refresh), child: ListView.builder(physics: const AlwaysScrollableScrollPhysics(), itemCount: rows.length, itemBuilder: (_, i) {
-        final row = rows[i];
-        return OrderListTile(order: row, onTap: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => OrderDetailPage(store: widget.store, orderId: row['id'] as int)),
-          );
-          if (!mounted) return;
-          final freshOrders = await widget.store.orders(query: _search.text, status: _status);
-          if (!mounted) return;
-          setState(() => _future = Future.value(freshOrders));
-        });
-      }));
+      return RefreshIndicator(onRefresh: () async => setState(_refresh), child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: rows.length,
+        itemBuilder: (_, i) {
+          final row = rows[i];
+          return OrderListTile(order: row, onTap: () async {
+            await Navigator.push(context, MaterialPageRoute(
+              builder: (_) => OrderDetailPage(store: widget.store, orderId: row['id'] as int),
+            ));
+            if (!mounted) return;
+            final freshOrders = await widget.store.orders(query: _search.text, status: _status);
+            if (!mounted) return;
+            setState(() => _future = Future.value(freshOrders));
+          });
+        },
+      ));
     })),
   ]));
-  Widget _filterChip(String label, String value) => Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(label), selected: _status == value, onSelected: (_) => setState(() { _status = value; _refresh(); }), labelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: _status == value ? eShokPurple : const Color(0xFF766D81)), selectedColor: eShokPurpleLight.withValues(alpha: .35), backgroundColor: Colors.white, side: const BorderSide(color: eShokBorder)));
-}
-
-).firstMatch(code.trim());
-    if (match == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El código no corresponde a una etiqueta de expediente eShokFix.')));
-      return;
-    }
-    final orderId = int.tryParse(match.group(1)!);
-    if (orderId == null) return;
-    final order = await widget.store.order(orderId);
-    if (!mounted) return;
-    if (order == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se encontró el expediente asociado a esta etiqueta.')));
-      return;
-    }
-    await Navigator.push(context, MaterialPageRoute(
-      builder: (_) => OrderDetailPage(store: widget.store, orderId: orderId),
-    ));
-    if (mounted) setState(_refresh);
-  }
-  @override
-  Widget build(BuildContext context) => PageFrame(child: Column(children: [
-    SectionHeading('Órdenes de servicio', subtitle: 'Recepción, diagnóstico, reparación y entrega', trailing: _can('orders.manage') ? FilledButton.tonalIcon(onPressed: _newOrder, icon: const Icon(Icons.add, size: 18), label: const Text('Nueva')) : null),
-    const SizedBox(height: 14),
-    TextField(controller: _search, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar folio, cliente, teléfono o modelo'), onChanged: (_) => setState(_refresh)),
-    const SizedBox(height: 9),
-    SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: [
-      _filterChip('Todas', ''), ...OrderWorkflow.statuses.map((s) => _filterChip(OrderWorkflow.label(s), s)),
-    ])),
-    const SizedBox(height: 7),
-    Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) {
-      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-      final rows = snap.data!;
-      if (rows.isEmpty) return const EmptyState(title: 'No hay expedientes', message: 'Prueba otra búsqueda o registra una nueva orden.');
-      return RefreshIndicator(onRefresh: () async => setState(_refresh), child: ListView.builder(physics: const AlwaysScrollableScrollPhysics(), itemCount: rows.length, itemBuilder: (_, i) {
-        final row = rows[i];
-        return OrderListTile(order: row, onTap: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => OrderDetailPage(store: widget.store, orderId: row['id'] as int)),
-          );
-          if (!mounted) return;
-          final freshOrders = await widget.store.orders(query: _search.text, status: _status);
-          if (!mounted) return;
-          setState(() => _future = Future.value(freshOrders));
-        });
-      }));
-    })),
-  ]));
-  Widget _filterChip(String label, String value) => Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(label), selected: _status == value, onSelected: (_) => setState(() { _status = value; _refresh(); }), labelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: _status == value ? eShokPurple : const Color(0xFF766D81)), selectedColor: eShokPurpleLight.withValues(alpha: .35), backgroundColor: Colors.white, side: const BorderSide(color: eShokBorder)));
+  Widget _filterChip(String label, String value) => Padding(
+    padding: const EdgeInsets.only(right: 6),
+    child: ChoiceChip(
+      label: Text(label),
+      selected: _status == value,
+      onSelected: (_) => setState(() { _status = value; _refresh(); }),
+      labelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w700,
+        color: _status == value ? eShokPurple : const Color(0xFF766D81)),
+      selectedColor: eShokPurpleLight.withValues(alpha: .35),
+      backgroundColor: Colors.white,
+      side: const BorderSide(color: eShokBorder),
+    ),
+  );
 }
 
 class PatternLockPad extends StatefulWidget {
