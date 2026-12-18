@@ -15,15 +15,82 @@ class _UsersPageState extends State<UsersPage> {
   );
   late Future<List<Map<String, Object?>>> _future =
       _canManageUsers ? _auth.users() : Future.value(const <Map<String, Object?>>[]);
+  bool _techniciansEnabled = false;
+  List<String> _technicians = <String>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTechnicianSettings();
+  }
+
+  Future<void> _loadTechnicianSettings() async {
+    final license = await MultibranchLicenseService.shared.restore();
+    final enabled = license?.syncAuthorized == true &&
+        license!.devicesPerBranch > 1 &&
+        license.branchLimit <= 1 &&
+        license.payload['technicians_enabled'] != false;
+    final raw = await widget.store.setting('workshop.technicians', fallback: '[]');
+    List<String> names = <String>[];
+    try {
+      names = (jsonDecode(raw) as List).whereType<String>().toList();
+    } catch (_) {}
+    if (mounted) setState(() { _techniciansEnabled = enabled; _technicians = names; });
+  }
+
+  Future<void> _manageTechnicians() async {
+    final controller = TextEditingController();
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('Técnicos del taller'),
+        content: SizedBox(width: double.maxFinite, child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: controller, textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(labelText: 'Nombre del técnico',
+                suffixIcon: IconButton(icon: const Icon(Icons.add), onPressed: () {
+                  final value = controller.text.trim();
+                  if (value.isNotEmpty && !_technicians.contains(value)) {
+                    setDialog(() => _technicians.add(value));
+                    controller.clear();
+                  }
+                })),
+              onSubmitted: (value) {
+                final name = value.trim();
+                if (name.isNotEmpty && !_technicians.contains(name)) {
+                  setDialog(() => _technicians.add(name));
+                  controller.clear();
+                }
+              },
+            ),
+            const SizedBox(height: 8),
+            Flexible(child: ListView(shrinkWrap: true, children: _technicians.map((name) => ListTile(
+              dense: true, title: Text(name),
+              trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => setDialog(() => _technicians.remove(name))),
+            )).toList())),
+          ],
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, List<String>.from(_technicians)), child: const Text('Guardar')),
+        ],
+      )),
+    );
+    controller.dispose();
+    if (result == null) return;
+    await widget.store.saveSetting('workshop.technicians', jsonEncode(result));
+    if (mounted) setState(() => _technicians = result);
+  }
 
   void _refresh() => setState(() => _future = _auth.users());
 
   bool get _canManageUsers => _auth.canManageEnterpriseUsers;
 
   Future<void> _create() async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => UserDialog(auth: _auth),
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => UserDialog(auth: _auth)),
     );
     if (saved == true && mounted) _refresh();
   }
@@ -69,7 +136,7 @@ class _UsersPageState extends State<UsersPage> {
             CheckboxListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              title: Text(permission, style: const TextStyle(fontSize: 11)),
+              title: Text(_permissionLabel(permission), style: const TextStyle(fontSize: 11)),
               value: selected.contains(permission),
               onChanged: (value) => setModal(() {
                 if (value == true) { selected.add(permission); }
@@ -185,7 +252,11 @@ class _UsersPageState extends State<UsersPage> {
       'Usuarios y permisos',
       subtitle: 'Usuarios compartidos por toda la empresa',
       trailing: _canManageUsers
-          ? FilledButton.tonalIcon(onPressed: _create, icon: const Icon(Icons.person_add_alt, size: 17), label: const Text('Nuevo'))
+          ? Wrap(spacing: 6, children: [
+              if (_techniciansEnabled)
+                OutlinedButton.icon(onPressed: _manageTechnicians, icon: const Icon(Icons.engineering_outlined, size: 16), label: const Text('Técnicos')),
+              FilledButton.tonalIcon(onPressed: _create, icon: const Icon(Icons.person_add_alt, size: 17), label: const Text('Nuevo')),
+            ])
           : const Text('Administración en el teléfono principal', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
     ),
     const SizedBox(height: 12),
@@ -240,6 +311,23 @@ class _UsersPageState extends State<UsersPage> {
   }
 }
 
+const Map<String, String> _permissionLabels = {"dashboard.view":"Ver inicio","clients.view":"Ver clientes","clients.manage":"Registrar y editar clientes","clients.delete":"Eliminar clientes","orders.view":"Ver órdenes","orders.manage":"Registrar y editar órdenes","orders.authorize":"Autorizar trabajos adicionales","orders.cancel":"Cancelar órdenes","orders.pay":"Registrar anticipos y cobros","orders.payments.view":"Consultar pagos","inventory.view":"Ver inventario","inventory.manage":"Administrar inventario","inventory.cost.view":"Ver costos de inventario","sales.view":"Ver ventas","sales.manage":"Registrar y administrar ventas","cash.view":"Consultar caja","cash.manage":"Administrar caja y movimientos","purchases.view":"Ver proveedores y compras","purchases.manage":"Administrar proveedores y compras","warranties.view":"Consultar garantías","reports.view":"Ver reportes generales","reports.overview.view":"Reporte: resumen general","reports.orders.view":"Reporte: órdenes y servicios","reports.sales.view":"Reporte: ventas","reports.finance.view":"Reporte: finanzas y caja","reports.inventory.view":"Reporte: inventario","reports.customers.view":"Reporte: clientes y garantías","reports.export":"Exportar reportes","settings.read":"Consultar configuración","settings.view":"Ver configuración","settings.manage":"Modificar configuración","users.manage":"Administrar usuarios y permisos"};
+String _permissionLabel(String key) => _permissionLabels[key] ?? key;
+String _permissionGroup(String key) {
+  if (key.startsWith('dashboard.')) return 'Inicio';
+  if (key.startsWith('clients.')) return 'Clientes';
+  if (key.startsWith('orders.')) return 'Órdenes y servicios';
+  if (key.startsWith('inventory.')) return 'Inventario';
+  if (key.startsWith('sales.')) return 'Ventas';
+  if (key.startsWith('cash.')) return 'Caja y finanzas';
+  if (key.startsWith('purchases.')) return 'Proveedores y compras';
+  if (key.startsWith('warranties.')) return 'Garantías';
+  if (key.startsWith('reports.')) return 'Reportes';
+  if (key.startsWith('settings.')) return 'Configuración';
+  if (key.startsWith('users.')) return 'Usuarios';
+  return 'Otros';
+}
+
 class UserDialog extends StatefulWidget {
   const UserDialog({super.key, required this.auth});
   final AuthService auth;
@@ -248,6 +336,7 @@ class UserDialog extends StatefulWidget {
 }
 
 class _UserDialogState extends State<UserDialog> {
+  static const _permissionGroups = <String>['Inicio','Clientes','Órdenes y servicios','Inventario','Ventas','Caja y finanzas','Proveedores y compras','Garantías','Reportes','Configuración','Usuarios'];
   final username = TextEditingController();
   final name = TextEditingController();
   final password = TextEditingController();
@@ -282,51 +371,72 @@ class _UserDialogState extends State<UserDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Nuevo usuario'),
-    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      _field(username, 'Usuario', required: true),
-      const SizedBox(height: 8),
-      _field(name, 'Nombre visible', required: true),
-      const SizedBox(height: 8),
-      TextField(controller: password, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], obscureText: true, decoration: const InputDecoration(labelText: 'PIN inicial de 6 dígitos')),
-      const SizedBox(height: 8),
-      DropdownButtonFormField<String>(
-        initialValue: role,
-        decoration: const InputDecoration(labelText: 'Rol'),
-        items: const ['PERSONALIZADO','CAJA'].map((v) => DropdownMenuItem(value: v, child: Text(v == 'PERSONALIZADO' ? 'Personalizado' : v))).toList(),
-        onChanged: (v) => setState(() => role = v ?? role),
-      ),
-      if (role == 'PERSONALIZADO') ...[
-        const SizedBox(height: 12),
-        const Align(alignment: Alignment.centerLeft, child: Text('Permisos iniciales', style: TextStyle(fontWeight: FontWeight.w800))),
-        SizedBox(
-          height: 220,
-          width: double.maxFinite,
-          child: ListView(
-            shrinkWrap: true,
-            children: AuthService.availablePermissions.map((permission) =>
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(permission, style: const TextStyle(fontSize: 11)),
-                value: permissions.contains(permission),
-                onChanged: (checked) => setState(() {
-                  if (checked == true) { permissions.add(permission); }
-                  else { permissions.remove(permission); }
-                }),
-              ),
-            ).toList(),
-          ),
-        ),
-      ],
-      const SizedBox(height: 8),
-      const Text('El PIN debe tener exactamente 6 números.', style: TextStyle(fontSize: 10)),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Nuevo usuario'),
+      leading: IconButton(onPressed: busy ? null : () => Navigator.pop(context, false), icon: const Icon(Icons.arrow_back)),
+    ),
+    body: SafeArea(child: Column(children: [
+      Expanded(child: Form(child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Datos de acceso', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 12),
+            _field(username, 'Usuario', required: true),
+            const SizedBox(height: 10),
+            _field(name, 'Nombre visible', required: true),
+            const SizedBox(height: 10),
+            TextField(controller: password, keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+              obscureText: true, decoration: const InputDecoration(labelText: 'PIN inicial de 6 dígitos')),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: role,
+              decoration: const InputDecoration(labelText: 'Rol'),
+              items: const [
+                DropdownMenuItem(value: 'PERSONALIZADO', child: Text('Personalizado')),
+                DropdownMenuItem(value: 'CAJA', child: Text('CAJA')),
+              ],
+              onChanged: (v) => setState(() => role = v ?? role),
+            ),
+            const SizedBox(height: 8),
+            const Text('El PIN debe tener exactamente 6 números.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+          ])),
+          if (role == 'PERSONALIZADO') ...[
+            const SizedBox(height: 12),
+            GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Permisos iniciales', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              const SizedBox(height: 5),
+              const Text('Selecciona únicamente las funciones que podrá utilizar esta cuenta.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+              ..._permissionGroups.map((group) {
+                final items = AuthService.availablePermissions.where((permission) => _permissionGroup(permission) == group).toList();
+                if (items.isEmpty) return const SizedBox.shrink();
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const SizedBox(height: 9),
+                  Text(group, style: const TextStyle(fontWeight: FontWeight.w800, color: eShokPurple)),
+                  ...items.map((permission) => CheckboxListTile(
+                    dense: true, contentPadding: EdgeInsets.zero,
+                    title: Text(_permissionLabel(permission), style: const TextStyle(fontSize: 12)),
+                    value: permissions.contains(permission),
+                    onChanged: (checked) => setState(() {
+                      if (checked == true) { permissions.add(permission); }
+                      else { permissions.remove(permission); }
+                    }),
+                  )),
+                ]);
+              }),
+            ])),
+          ],
+        ],
+      ))),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Row(children: [
+        Expanded(child: OutlinedButton(onPressed: busy ? null : () => Navigator.pop(context, false), child: const Text('Cancelar'))),
+        const SizedBox(width: 10),
+        Expanded(flex: 2, child: FilledButton(onPressed: busy ? null : _save,
+          child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Guardar usuario'))),
+      ])),
     ])),
-    actions: [
-      TextButton(onPressed: busy ? null : () => Navigator.pop(context, false), child: const Text('Cancelar')),
-      FilledButton(onPressed: busy ? null : _save, child: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Guardar')),
-    ],
   );
 }
 
