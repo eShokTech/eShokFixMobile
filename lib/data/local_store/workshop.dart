@@ -639,6 +639,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       await tx.update('inventory_items', {
         'stock': stock - quantity, 'updated_at': now,
       }, where: 'id=?', whereArgs: [itemId]);
+      await tx.update('service_orders', {'materials_reviewed_at': null}, where: 'id=?', whereArgs: [orderId]);
       await _recordInventoryMovement(
         tx, itemId, quantity, 'OUT',
         'Refacción utilizada en expediente ${orderRow['folio']} · incluida en cotización',
@@ -669,6 +670,128 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
     });
   }
+  Future<List<Map<String, Object?>>> orderExternalParts(int orderId) async {
+    requirePermission('orders.view');
+    return db.query('order_external_parts', where: 'order_id=?', whereArgs: [orderId], orderBy: 'id DESC');
+  }
+
+  Future<List<Map<String, Object?>>> orderPartSupplierOptions() async {
+    requirePermission('orders.manage');
+    return db.query('suppliers', columns: ['id', 'name'], orderBy: 'name COLLATE NOCASE');
+  }
+
+  Future<void> addExternalOrderPart(
+    int orderId, {
+    required String description,
+    required double quantity,
+    required double unitPrice,
+    String supplierName = '',
+    int? supplierId,
+  }) async {
+    requirePermission('orders.manage');
+    if (description.trim().isEmpty) throw ArgumentError('Describe la refacción externa.');
+    if (!quantity.isFinite || quantity <= 0 || !unitPrice.isFinite || unitPrice < 0) {
+      throw ArgumentError('La cantidad y el importe deben ser válidos.');
+    }
+    final now = _now();
+    final lineTotal = FinancialRules.money(quantity * unitPrice);
+    await db.transaction((tx) async {
+      final rows = await tx.query('service_orders',
+        columns: ['folio', 'status', 'authorization_status', 'labor', 'parts_total', 'discount'],
+        where: 'id=?', whereArgs: [orderId], limit: 1);
+      if (rows.isEmpty) throw StateError('Orden no encontrada.');
+      final order = rows.first;
+      final status = OrderWorkflow.normalizeStatus(order['status']?.toString() ?? '');
+      if (order['authorization_status'] != 'APPROVED' || const {'ENTREGADO','CANCELADO'}.contains(status)) {
+        throw StateError('La orden debe estar autorizada y abierta para agregar materiales.');
+      }
+      var resolvedSupplierId = supplierId;
+      var resolvedSupplierName = supplierName.trim();
+      if (resolvedSupplierId != null) {
+        final supplier = await tx.query('suppliers', columns: ['id','name'],
+          where: 'id=?', whereArgs: [resolvedSupplierId], limit: 1);
+        if (supplier.isEmpty) throw StateError('El proveedor seleccionado ya no existe.');
+        resolvedSupplierName = supplier.first['name']?.toString() ?? '';
+      } else if (resolvedSupplierName.isNotEmpty) {
+        final existing = await tx.query('suppliers', columns: ['id','name'],
+          where: 'name=? COLLATE NOCASE', whereArgs: [resolvedSupplierName], limit: 1);
+        if (existing.isNotEmpty) {
+          resolvedSupplierId = existing.first['id'] as int;
+          resolvedSupplierName = existing.first['name']?.toString() ?? resolvedSupplierName;
+        } else {
+          resolvedSupplierId = await tx.insert('suppliers', {
+            'name': resolvedSupplierName, 'phone': '', 'whatsapp': '', 'email': '',
+            'tax_id': '', 'address': '', 'notes': 'Alta automática desde refacción externa',
+            'created_at': now, 'updated_at': now,
+          });
+          await tx.insert('sync_outbox', {
+            'entity': 'supplier', 'entity_id': resolvedSupplierId, 'operation': 'CREATE',
+            'payload': jsonEncode({'name': resolvedSupplierName, 'notes': 'Alta automática desde refacción externa'}),
+            'created_at': now,
+          });
+        }
+      }
+      final partId = await tx.insert('order_external_parts', {
+        'order_id': orderId, 'description': description.trim(), 'quantity': quantity,
+        'supplier_id': resolvedSupplierId, 'supplier_name': resolvedSupplierName,
+        'unit_cost': FinancialRules.money(unitPrice), 'line_total': lineTotal, 'created_at': now,
+      });
+      final newParts = FinancialRules.money((order['parts_total'] as num).toDouble() + lineTotal);
+      final newTotal = OrderPartAccounting.orderTotal(
+        labor: (order['labor'] as num).toDouble(),
+        parts: newParts,
+        discount: (order['discount'] as num).toDouble(),
+      );
+      await tx.update('service_orders', {
+        'parts_total': newParts, 'total': newTotal, 'materials_reviewed_at': null,
+      }, where: 'id=?', whereArgs: [orderId]);
+      await tx.insert('audit_log', {
+        'entity': 'service_order', 'entity_id': orderId, 'action': 'EXTERNAL_PART_ADDED',
+        'detail': '\${description.trim()} · \${quantity.toString()} · \${resolvedSupplierName.isEmpty ? 'Proveedor no especificado' : resolvedSupplierName} · \${lineTotal.toStringAsFixed(2)}',
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'order_external_part', 'entity_id': orderId, 'operation': 'CREATE',
+        'payload': jsonEncode({
+          'id': partId, 'order_id': orderId, 'description': description.trim(),
+          'quantity': quantity, 'supplier_id': resolvedSupplierId,
+          'supplier_name': resolvedSupplierName, 'unit_cost': FinancialRules.money(unitPrice),
+          'line_total': lineTotal, 'parts_total': newParts, 'total': newTotal,
+        }),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+  }
+
+  Future<void> confirmOrderMaterialsReview(int orderId) async {
+    requirePermission('orders.manage');
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query('service_orders', columns: ['status'],
+        where: 'id=?', whereArgs: [orderId], limit: 1);
+      if (rows.isEmpty) throw StateError('Orden no encontrada.');
+      final status = OrderWorkflow.normalizeStatus(rows.first['status']?.toString() ?? '');
+      if (const {'ENTREGADO','CANCELADO'}.contains(status)) {
+        throw StateError('El expediente ya está cerrado.');
+      }
+      await tx.update('service_orders', {'materials_reviewed_at': now},
+        where: 'id=?', whereArgs: [orderId]);
+      await tx.insert('audit_log', {
+        'entity': 'service_order', 'entity_id': orderId,
+        'action': 'MATERIALS_REVIEWED',
+        'detail': 'Refacciones y materiales verificados antes de liquidar.',
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order', 'entity_id': orderId, 'operation': 'UPDATE',
+        'payload': jsonEncode({'materials_reviewed_at': now}),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+  }
+
   Future<void> removeOrderPart(int orderId, int orderPartId) async {
     requirePermission('orders.manage');
     final now = _now();
