@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import '../data/secure_storage.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
