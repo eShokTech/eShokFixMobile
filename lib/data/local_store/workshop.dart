@@ -764,6 +764,46 @@ extension LocalStoreWorkshopOperations on LocalStore {
     notifyDataChanged();
   }
 
+  Future<void> removeExternalOrderPart(int orderId, int partId) async {
+    requirePermission('orders.manage');
+    final now = _now();
+    await db.transaction((tx) async {
+      final orders = await tx.query('service_orders',
+        columns: ['status','labor','parts_total','discount','paid'],
+        where: 'id=?', whereArgs: [orderId], limit: 1);
+      if (orders.isEmpty) throw StateError('Orden no encontrada.');
+      final order = orders.first;
+      final status = OrderWorkflow.normalizeStatus(order['status']?.toString() ?? '');
+      if (const {'ENTREGADO','CANCELADO'}.contains(status)) throw StateError('El expediente ya está cerrado.');
+      final rows = await tx.query('order_external_parts',
+        where: 'id=? AND order_id=?', whereArgs: [partId,orderId], limit: 1);
+      if (rows.isEmpty) throw StateError('La pieza externa ya no existe en el expediente.');
+      final part = rows.first;
+      final newParts = FinancialRules.money(((order['parts_total'] as num).toDouble() - (part['line_total'] as num).toDouble()).clamp(0.0,double.infinity).toDouble());
+      final newTotal = OrderPartAccounting.orderTotal(
+        labor: (order['labor'] as num).toDouble(), parts: newParts,
+        discount: (order['discount'] as num).toDouble());
+      if (newTotal + 0.01 < (order['paid'] as num).toDouble()) {
+        throw StateError('No se puede quitar: el total quedaría por debajo de lo ya cobrado.');
+      }
+      await tx.delete('order_external_parts', where: 'id=?', whereArgs: [partId]);
+      await tx.update('service_orders', {
+        'parts_total': newParts, 'total': newTotal, 'materials_reviewed_at': null,
+      }, where: 'id=?', whereArgs: [orderId]);
+      await tx.insert('audit_log', {
+        'entity':'service_order','entity_id':orderId,'action':'EXTERNAL_PART_REMOVED',
+        'detail':'${part['description']} · ${part['quantity']} · ${part['supplier_name']}',
+        'created_at':now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity':'order_external_part','entity_id':orderId,'operation':'DELETE',
+        'payload':jsonEncode({'order_id':orderId,'external_part_id':partId,'parts_total':newParts,'total':newTotal}),
+        'created_at':now,
+      });
+    });
+    notifyDataChanged();
+  }
+
   Future<void> confirmOrderMaterialsReview(int orderId) async {
     requirePermission('orders.manage');
     final now = _now();
@@ -1158,6 +1198,9 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }
     }
     if (canonicalNext == 'ENTREGADO') {
+      if (_str(current['materials_reviewed_at']).isEmpty) {
+        throw StateError('Antes de entregar, revisa y confirma las refacciones y materiales desde Liquidar servicio.');
+      }
       final total = (current['total'] as num?)?.toDouble() ?? 0;
       final balance = FinancialRules.money(total - ((current['paid'] as num?)?.toDouble() ?? 0));
       // A non-repairable diagnostic has no service charge and no warranty to activate.
