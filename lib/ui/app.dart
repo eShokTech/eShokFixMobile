@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import '../data/secure_storage.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -78,6 +79,35 @@ Future<Map<String, String>> _ticketBusinessInfo(LocalStore store) async {
     'facebook': values[3].trim(),
     'address': values[4].trim(),
   };
+}
+
+Future<void> _printForDestination(
+  LocalStore store, {
+  required String destination,
+  required Future<Uint8List> Function(PdfPageFormat) onLayout,
+  String? name,
+}) async {
+  final printerUrl = await store.setting('print.${destination}_printer_url');
+  if (printerUrl.isNotEmpty) {
+    final printers = await Printing.listPrinters();
+    Printer? assigned;
+    for (final printer in printers) {
+      if (printer.url == printerUrl) {
+        assigned = printer;
+        break;
+      }
+    }
+    if (assigned != null) {
+      await Printing.directPrintPdf(
+        printer: assigned,
+        onLayout: onLayout,
+        name: name,
+      );
+      return;
+    }
+  }
+  // Keep printing available if the assigned printer is offline or unavailable.
+  await Printing.layoutPdf(onLayout: onLayout, name: name);
 }
 
 List<pw.Widget> _ticketBusinessHeader(Map<String, String> business) => [
