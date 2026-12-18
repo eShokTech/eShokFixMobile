@@ -3070,6 +3070,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
   void initState() {
     super.initState();
     _loadSettings();
+    _loadMaterials();
   }
 
   @override
@@ -3115,8 +3116,133 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     }
   }
 
+  bool _materialsReviewed = false;
+  bool _materialsLoading = true;
+  List<Map<String, Object?>> _inventoryParts = [];
+  List<Map<String, Object?>> _externalParts = [];
+  List<Map<String, Object?>> _supplierOptions = [];
+
+  Future<void> _loadMaterials() async {
+    try {
+      final values = await Future.wait([
+        widget.store.orderParts(widget.order['id'] as int),
+        widget.store.orderExternalParts(widget.order['id'] as int),
+        widget.store.orderPartSupplierOptions(),
+        widget.store.order(widget.order['id'] as int),
+      ]);
+      if (!mounted) return;
+      final order = values[3] as Map<String, Object?>?;
+      setState(() {
+        _inventoryParts = values[0] as List<Map<String, Object?>>;
+        _externalParts = values[1] as List<Map<String, Object?>>;
+        _supplierOptions = values[2] as List<Map<String, Object?>>;
+        _materialsReviewed = _str(order?['materials_reviewed_at']).isNotEmpty;
+        _materialsLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _materialsLoading = false);
+    }
+  }
+
+  Future<void> _addInventoryPart() async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => OrderPartDialog(store: widget.store, orderId: widget.order['id'] as int),
+    );
+    if (saved == true) await _loadMaterials();
+  }
+
+  Future<void> _addExternalPart() async {
+    final description = TextEditingController();
+    final quantity = TextEditingController(text: '1');
+    final price = TextEditingController();
+    final supplierName = TextEditingController();
+    int? supplierId;
+    bool saving = false;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialog) {
+        final selected = _supplierOptions.where((row) => row['id'] == supplierId).toList();
+        return AlertDialog(
+          title: const Text('Refacción externa'),
+          content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: description, decoration: const InputDecoration(labelText: 'Pieza o material')),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: TextField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad'))),
+                const SizedBox(width: 10),
+                Expanded(child: TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Precio al cliente'))),
+              ]),
+              const SizedBox(height: 10),
+              if (_supplierOptions.isNotEmpty)
+                DropdownButtonFormField<int?>(
+                  value: supplierId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Proveedor registrado (opcional)'),
+                  items: [
+                    const DropdownMenuItem<int?>(value: null, child: Text('Escribir proveedor')),
+                    ..._supplierOptions.map((row) => DropdownMenuItem<int?>(value: row['id'] as int, child: Text(_str(row['name'])))),
+                  ],
+                  onChanged: (value) => setDialog(() => supplierId = value),
+                ),
+              if (supplierId == null)
+                TextField(controller: supplierName, textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Nombre del proveedor', hintText: 'Se dará de alta si aún no existe'))
+              else
+                Text('Proveedor: ${_str(selected.isEmpty ? '' : selected.first['name'])}'),
+              const SizedBox(height: 8),
+              const Text('El importe se agregará al saldo. Verifica que no esté incluido en la cotización original.',
+                style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+            ],
+          ))),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: saving ? null : () async {
+              final qty = double.tryParse(quantity.text.trim().replaceAll(',', '.'));
+              final amount = double.tryParse(price.text.trim().replaceAll(',', '.'));
+              if (description.text.trim().isEmpty || qty == null || amount == null || qty <= 0 || amount < 0) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Completa descripción, cantidad e importe válidos.')));
+                return;
+              }
+              setDialog(() => saving = true);
+              try {
+                await widget.store.addExternalOrderPart(widget.order['id'] as int,
+                  description: description.text, quantity: qty, unitPrice: amount,
+                  supplierId: supplierId, supplierName: supplierName.text);
+                if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+              } catch (error) {
+                if (dialogContext.mounted) {
+                  setDialog(() => saving = false);
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+                }
+              }
+            }, child: Text(saving ? 'Guardando…' : 'Agregar pieza')),
+          ],
+        );
+      }),
+    );
+    description.dispose(); quantity.dispose(); price.dispose(); supplierName.dispose();
+    if (saved == true) await _loadMaterials();
+  }
+
+  Future<void> _confirmMaterialsReviewed() async {
+    try {
+      await widget.store.confirmOrderMaterialsReview(widget.order['id'] as int);
+      await _loadMaterials();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Materiales verificados. Ya puedes liquidar.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   Future<void> _complete({required bool printTicket}) async {
     if (_saving || _settled) return;
+    if (!_materialsReviewed) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Primero revisa y confirma las refacciones y materiales utilizados.')));
+      return;
+    }
     if (_remaining > 0.01) {
       if (_method == 'EFECTIVO') {
         if (_currency == 'USD' && (_exchangeRate <= 0 || ! _exchangeRate.isFinite)) {
@@ -3319,6 +3445,48 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
           _settlementLine('Saldo a liquidar', _money(due), strong: true),
         ])),
         const SizedBox(height: 14),
+        const SizedBox(height: 14),
+        const SectionHeading('Refacciones y materiales', subtitle: 'Revisión obligatoria antes de cobrar'),
+        const SizedBox(height: 8),
+        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.inventory_2_outlined, color: eShokPurple),
+            const SizedBox(width: 8),
+            Expanded(child: Text(_materialsReviewed ? 'Materiales verificados' : 'Confirma qué se utilizó en la reparación', style: const TextStyle(fontWeight: FontWeight.w900))),
+            if (_materialsReviewed) const Icon(Icons.verified, color: Color(0xFF258A62)),
+          ]),
+          const SizedBox(height: 6),
+          const Text('Inventario descuenta existencias sin volver a cobrar piezas ya cotizadas. Las piezas externas se agregan al total.',
+            style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+          if (_materialsLoading)
+            const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+          else ...[
+            if (_inventoryParts.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              const Text('Piezas de inventario', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+              ..._inventoryParts.map((part) => _settlementLine('${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)}', 'Inventario descontado')),
+            ],
+            if (_externalParts.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text('Piezas externas', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+              ..._externalParts.map((part) => _settlementLine('${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)} · ${_str(part['supplier_name'], 'Sin proveedor')}', _money(part['line_total']))),
+            ],
+            if (_inventoryParts.isEmpty && _externalParts.isEmpty)
+              const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('Si el servicio no necesitó refacciones, confirma expresamente que no se utilizaron materiales.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D)))),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton.icon(onPressed: _settled || _saving ? null : _addInventoryPart, icon: const Icon(Icons.search), label: const Text('Pieza de inventario')),
+              OutlinedButton.icon(onPressed: _settled || _saving ? null : _addExternalPart, icon: const Icon(Icons.add_shopping_cart), label: const Text('Pieza externa')),
+            ]),
+            const SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: FilledButton.tonalIcon(
+              onPressed: _settled || _saving ? null : _confirmMaterialsReviewed,
+              icon: Icon(_materialsReviewed ? Icons.refresh : Icons.fact_check_outlined),
+              label: Text(_materialsReviewed ? 'Volver a revisar materiales' : (_inventoryParts.isEmpty && _externalParts.isEmpty ? 'Confirmar: sin refacciones' : 'Confirmar materiales revisados')),
+            )),
+          ],
+        ])),
+        const SizedBox(height: 14),
         if (!_settled && due > 0.01) ...[
           const SectionHeading('Forma de pago', subtitle: 'Se liquida el saldo completo, igual que en el POS.'),
           const SizedBox(height: 8),
@@ -3431,13 +3599,13 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         const SizedBox(height: 16),
         if (!_settled) ...[
           SizedBox(width: double.infinity, child: OutlinedButton.icon(
-            onPressed: _saving ? null : () => _complete(printTicket: false),
+            onPressed: _saving || !_materialsReviewed ? null : () => _complete(printTicket: false),
             icon: const Icon(Icons.check_circle_outline),
             label: Text(_saving ? 'Procesando…' : 'COBRAR SIN TICKET'),
           )),
           const SizedBox(height: 9),
           SizedBox(width: double.infinity, child: FilledButton.icon(
-            onPressed: _saving ? null : () => _complete(printTicket: true),
+            onPressed: _saving || !_materialsReviewed ? null : () => _complete(printTicket: true),
             icon: const Icon(Icons.print_outlined),
             label: const Text('COBRAR CON TICKET'),
           )),
