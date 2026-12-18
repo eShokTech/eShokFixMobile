@@ -1015,7 +1015,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
         ),
       ));
       await ExternalActivitySessionGuard.run(
-        () => Printing.layoutPdf(onLayout: (_) async => document.save()),
+        () => _printForDestination(widget.store, destination: 'ticket', onLayout: (_) async => document.save()),
       );
     } catch (error) {
       if (mounted) {
@@ -1237,7 +1237,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
       final business = await _ticketBusinessInfo(widget.store);
       final bytes = await _buildQuotationImageDocument(quote, business).save();
       await ExternalActivitySessionGuard.run(
-        () => Printing.layoutPdf(onLayout: (_) async => bytes),
+        () => _printForDestination(widget.store, destination: 'ticket', onLayout: (_) async => bytes),
       );
     } catch (error) {
       if (mounted) {
