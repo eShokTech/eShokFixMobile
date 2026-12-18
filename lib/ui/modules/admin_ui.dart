@@ -943,6 +943,9 @@ class _SettingsPageState extends State<SettingsPage> {
       ]));
     }),
     _settingsRow(context, Icons.people_outline, 'Usuarios y roles', 'Catálogo local de perfiles', () => widget.open('usuarios')),
+    _settingsRow(context, Icons.print_outlined, 'Impresoras y tickets', 'Configurar impresora, papel térmico y diseño de comprobantes', () {
+      _openSection('Impresoras y tickets', PrinterTicketSettingsPage(store: widget.store));
+    }),
     _settingsRow(context, Icons.chat_outlined, 'Conectividad de WhatsApp', 'Activar o desactivar el envío de tickets de servicio', () {
       _openSection('Conectividad de WhatsApp', WhatsAppTicketConnectivitySettings(store: widget.store));
     }),
@@ -952,6 +955,269 @@ class _SettingsPageState extends State<SettingsPage> {
     _settingsRow(context, Icons.hub_outlined, 'Interconexión multisucursal', 'Conectar otro teléfono y transferir una copia del taller', () => widget.open('multisucursal')),
   ]));
 
+}
+
+
+class PrinterTicketSettingsPage extends StatefulWidget {
+  const PrinterTicketSettingsPage({super.key, required this.store});
+  final LocalStore store;
+  @override
+  State<PrinterTicketSettingsPage> createState() => _PrinterTicketSettingsPageState();
+}
+
+class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
+  String paper = '80';
+  String alignment = 'center';
+  bool showLogo = true;
+  bool showBusinessPhone = true;
+  bool showAddress = true;
+  bool showClient = true;
+  bool showDevice = true;
+  bool showService = true;
+  bool showAmounts = true;
+  bool showPayments = true;
+  bool showWarranty = true;
+  bool showQr = true;
+  bool showFooter = true;
+  bool compact = false;
+  bool loaded = false;
+  bool busy = false;
+  final footer = TextEditingController(text: 'Gracias por tu preferencia');
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    footer.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final values = await Future.wait<String>([
+      widget.store.setting('print.paper_width', fallback: '80'),
+      widget.store.setting('print.alignment', fallback: 'center'),
+      widget.store.setting('print.show_logo', fallback: '1'),
+      widget.store.setting('print.show_phone', fallback: '1'),
+      widget.store.setting('print.show_address', fallback: '1'),
+      widget.store.setting('print.show_client', fallback: '1'),
+      widget.store.setting('print.show_device', fallback: '1'),
+      widget.store.setting('print.show_service', fallback: '1'),
+      widget.store.setting('print.show_amounts', fallback: '1'),
+      widget.store.setting('print.show_payments', fallback: '1'),
+      widget.store.setting('print.show_warranty', fallback: '1'),
+      widget.store.setting('print.show_qr', fallback: '1'),
+      widget.store.setting('print.show_footer', fallback: '1'),
+      widget.store.setting('print.compact', fallback: '0'),
+      widget.store.setting('print.footer', fallback: 'Gracias por tu preferencia'),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      paper = values[0] == '58' ? '58' : '80';
+      alignment = values[1] == 'left' ? 'left' : 'center';
+      showLogo = values[2] == '1';
+      showBusinessPhone = values[3] == '1';
+      showAddress = values[4] == '1';
+      showClient = values[5] == '1';
+      showDevice = values[6] == '1';
+      showService = values[7] == '1';
+      showAmounts = values[8] == '1';
+      showPayments = values[9] == '1';
+      showWarranty = values[10] == '1';
+      showQr = values[11] == '1';
+      showFooter = values[12] == '1';
+      compact = values[13] == '1';
+      footer.text = values[14];
+      loaded = true;
+    });
+  }
+
+  Future<void> _save() async {
+    final messenger = ScaffoldMessenger.of(context);
+    await widget.store.saveSettings({
+      'print.paper_width': paper,
+      'print.alignment': alignment,
+      'print.show_logo': showLogo ? '1' : '0',
+      'print.show_phone': showBusinessPhone ? '1' : '0',
+      'print.show_address': showAddress ? '1' : '0',
+      'print.show_client': showClient ? '1' : '0',
+      'print.show_device': showDevice ? '1' : '0',
+      'print.show_service': showService ? '1' : '0',
+      'print.show_amounts': showAmounts ? '1' : '0',
+      'print.show_payments': showPayments ? '1' : '0',
+      'print.show_warranty': showWarranty ? '1' : '0',
+      'print.show_qr': showQr ? '1' : '0',
+      'print.show_footer': showFooter ? '1' : '0',
+      'print.compact': compact ? '1' : '0',
+      'print.footer': footer.text.trim(),
+    });
+    if (!mounted) return;
+    messenger.showSnackBar(const SnackBar(content: Text('Configuración de impresión guardada.')));
+  }
+
+  Future<void> _testPrint() async {
+    setState(() => busy = true);
+    try {
+      final business = await _ticketBusinessInfo(widget.store);
+      final width = paper == '58' ? 58.0 : 80.0;
+      final doc = pw.Document();
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat(width * PdfPageFormat.mm, 180 * PdfPageFormat.mm,
+          marginAll: compact ? 2 * PdfPageFormat.mm : 4 * PdfPageFormat.mm),
+        build: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            if (showLogo) pw.Center(child: pw.Text(business['name'] ?? 'eShokFix',
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
+            if (showAddress && (business['address'] ?? '').isNotEmpty)
+              pw.Center(child: pw.Text(business['address']!, textAlign: pw.TextAlign.center,
+                style: const pw.TextStyle(fontSize: 8))),
+            if (showBusinessPhone && (business['phone'] ?? '').isNotEmpty)
+              pw.Center(child: pw.Text('Tel: ${business['phone']}', style: const pw.TextStyle(fontSize: 8))),
+            pw.Divider(),
+            pw.Center(child: pw.Text('PRUEBA DE IMPRESIÓN', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold))),
+            pw.SizedBox(height: 8),
+            pw.Text('Folio: EF-0000-0001'),
+            if (showClient) pw.Text('Cliente: Cliente de prueba'),
+            if (showDevice) pw.Text('Equipo: Samsung Galaxy'),
+            if (showService) pw.Text('Servicio: Diagnóstico'),
+            if (showAmounts) pw.Text('Total: $ 500.00'),
+            if (showPayments) pw.Text('Anticipo: $ 200.00    Saldo: $ 300.00'),
+            if (showWarranty) pw.Text('Garantía: según servicio'),
+            if (showQr) pw.Center(child: pw.BarcodeWidget(
+              barcode: pw.Barcode.qrCode(), data: 'ESHOKFIX:ORDER:TEST',
+              width: 52, height: 52)),
+            if (showFooter) pw.Center(child: pw.Text(footer.text.trim(),
+              textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8))),
+          ],
+        ),
+      ));
+      await ExternalActivitySessionGuard.run(() => Printing.layoutPdf(
+        onLayout: (_) async => doc.save(),
+        name: 'eShokFix-prueba-${paper}mm.pdf',
+      ));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo abrir la impresión: $error')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget _option(String title, String subtitle, bool value, ValueChanged<bool> onChanged) =>
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      value: value, onChanged: loaded ? onChanged : null,
+    );
+
+  @override
+  Widget build(BuildContext context) {
+    final width = paper == '58' ? 58.0 : 80.0;
+    return PageFrame(child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      const SectionHeading('Impresoras y tickets',
+        subtitle: 'Configura el papel, el contenido y la presentación de tus comprobantes.'),
+      const SizedBox(height: 12),
+      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Row(children: [
+          Icon(Icons.print_outlined, color: eShokPurple, size: 24),
+          SizedBox(width: 8),
+          Expanded(child: Text('Impresora', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+        ]),
+        const SizedBox(height: 6),
+        const Text('La selección del dispositivo se realiza en el panel de impresión de Android. Elige una impresora disponible, guarda sus preferencias en el sistema y vuelve aquí para probar el formato.',
+          style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4)),
+        const SizedBox(height: 12),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: '58', label: Text('58 mm'), icon: Icon(Icons.receipt_outlined)),
+            ButtonSegment(value: '80', label: Text('80 mm'), icon: Icon(Icons.receipt_long_outlined)),
+          ],
+          selected: {paper},
+          onSelectionChanged: loaded ? (v) => setState(() => paper = v.first) : null,
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          initialValue: alignment,
+          decoration: const InputDecoration(labelText: 'Alineación del contenido'),
+          items: const [
+            DropdownMenuItem(value: 'center', child: Text('Centrado')),
+            DropdownMenuItem(value: 'left', child: Text('Alineado a la izquierda')),
+          ],
+          onChanged: loaded ? (v) => setState(() => alignment = v ?? 'center') : null,
+        ),
+        _option('Formato compacto', 'Reduce espacios para ahorrar papel.', compact, (v) => setState(() => compact = v)),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: !loaded || busy ? null : _testPrint,
+          icon: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.print),
+          label: const Text('Elegir impresora y probar'),
+        ),
+      ])),
+      const SizedBox(height: 12),
+      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Contenido del ticket', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+        const SizedBox(height: 4),
+        const Text('Activa solo la información que quieres imprimir.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+        _option('Nombre o logotipo del taller', 'Encabezado del comprobante.', showLogo, (v) => setState(() => showLogo = v)),
+        _option('Teléfono', 'Número de contacto del negocio.', showBusinessPhone, (v) => setState(() => showBusinessPhone = v)),
+        _option('Dirección', 'Ubicación del taller.', showAddress, (v) => setState(() => showAddress = v)),
+        const Divider(),
+        _option('Cliente', 'Nombre del cliente.', showClient, (v) => setState(() => showClient = v)),
+        _option('Equipo', 'Marca y modelo del dispositivo.', showDevice, (v) => setState(() => showDevice = v)),
+        _option('Servicio o reparación', 'Trabajo solicitado o realizado.', showService, (v) => setState(() => showService = v)),
+        _option('Importes', 'Total del servicio o venta.', showAmounts, (v) => setState(() => showAmounts = v)),
+        _option('Anticipos y saldo', 'Desglose de pagos y pendiente.', showPayments, (v) => setState(() => showPayments = v)),
+        _option('Garantía', 'Vigencia y condiciones registradas.', showWarranty, (v) => setState(() => showWarranty = v)),
+        _option('Código QR', 'Código para localizar el expediente desde Órdenes.', showQr, (v) => setState(() => showQr = v)),
+        _option('Mensaje al pie', 'Texto de despedida del ticket.', showFooter, (v) => setState(() => showFooter = v)),
+        if (showFooter) TextField(controller: footer, maxLength: 90,
+          decoration: const InputDecoration(labelText: 'Mensaje al pie del ticket')),
+      ])),
+      const SizedBox(height: 12),
+      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Vista previa', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+        const SizedBox(height: 8),
+        Center(child: Container(
+          width: width * 3.0,
+          padding: EdgeInsets.all(compact ? 8 : 13),
+          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: eShokBorder),
+            boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4))]),
+          child: DefaultTextStyle(
+            style: const TextStyle(color: Color(0xFF282431), fontSize: 9, height: 1.35),
+            textAlign: alignment == 'center' ? TextAlign.center : TextAlign.left,
+            child: Column(crossAxisAlignment: alignment == 'center' ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+              children: [
+                if (showLogo) const Text('eShokFix', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+                if (showAddress) const Text('Dirección del taller'),
+                if (showBusinessPhone) const Text('Tel. 899 000 0000'),
+                const Divider(color: Color(0xFFBDB8C5)),
+                const Text('FOLIO EF-0000-0001', style: TextStyle(fontWeight: FontWeight.w900)),
+                if (showClient) const Text('Cliente: Juan Pérez'),
+                if (showDevice) const Text('Equipo: Samsung Galaxy'),
+                if (showService) const Text('Servicio: Cambio de pantalla'),
+                if (showAmounts) const Text('Total: $ 1,200.00'),
+                if (showPayments) const Text('Anticipo: $ 400.00  ·  Saldo: $ 800.00'),
+                if (showWarranty) const Text('Garantía: 30 días'),
+                if (showQr) const Padding(padding: EdgeInsets.all(5), child: Icon(Icons.qr_code_2, size: 48)),
+                if (showFooter) Text(footer.text.isEmpty ? 'Gracias por tu preferencia' : footer.text),
+              ],
+            ),
+          ),
+        )),
+        const SizedBox(height: 6),
+        Text('Papel seleccionado: ${paper} mm', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      ])),
+      const SizedBox(height: 12),
+      FilledButton.icon(onPressed: loaded ? _save : null,
+        icon: const Icon(Icons.save_outlined), label: const Text('Guardar configuración de impresión')),
+    ]));
+  }
 }
 
 
