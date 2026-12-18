@@ -643,7 +643,7 @@ class LecturaSyncService {
   }
 
   String _canonicalEntity(String entity) => switch (entity) {
-    'payment' || 'order_part' => 'service_order',
+    'payment' || 'order_part' || 'order_external_part' => 'service_order',
     _ => entity,
   };
 
@@ -654,6 +654,7 @@ class LecturaSyncService {
     'service_order',
     'payment',
     'order_part',
+    'order_external_part',
     'sale',
     'purchase',
     'cash_movement',
@@ -1041,6 +1042,9 @@ class LecturaSyncService {
         LEFT JOIN inventory_items i ON i.id=op.item_id
         WHERE op.order_id=? ORDER BY op.id ASC
       ''', [localId]);
+      final externalParts = await db.query(
+        'order_external_parts', where: 'order_id=?', whereArgs: [localId], orderBy: 'id ASC',
+      );
       final warrantyRows = await db.query(
         'warranties', where: 'order_id=?', whereArgs: [localId], limit: 1,
       );
@@ -1090,6 +1094,7 @@ class LecturaSyncService {
           return value;
         }).toList(),
         'parts': parts,
+        'external_parts': externalParts.map((row) { final value = Map<String, Object?>.from(row)..remove('id'); value.remove('order_id'); value.remove('supplier_id'); return value; }).toList(),
         'warranty': warrantyRows.isEmpty
             ? null
             : (Map<String, Object?>.from(warrantyRows.first)
@@ -2048,6 +2053,7 @@ class LecturaSyncService {
             await tx.delete('diagnostic_reports', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('extra_findings', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('order_parts', where: 'order_id=?', whereArgs: [localOrderId]);
+            await tx.delete('order_external_parts', where: 'order_id=?', whereArgs: [localOrderId]);
             await tx.delete('service_orders', where: 'id=?', whereArgs: [localOrderId]);
 
             // Keep the client device record as reusable master data.
@@ -2396,6 +2402,37 @@ class LecturaSyncService {
               'line_total': part['line_total'] ?? 0,
               'created_at': part['created_at'] ??
                   DateTime.now().toUtc().toIso8601String(),
+            });
+          }
+        }
+        await tx.delete('order_external_parts', where: 'order_id=?', whereArgs: [orderId]);
+        final rawExternalParts = data['external_parts'];
+        if (rawExternalParts is List) {
+          for (final raw in rawExternalParts) {
+            if (raw is! Map) continue;
+            final part = Map<String, Object?>.from(raw.map((key, value) => MapEntry(key.toString(), value)));
+            final supplierName = part['supplier_name']?.toString().trim() ?? '';
+            int? supplierId;
+            if (supplierName.isNotEmpty) {
+              final existingSupplier = await tx.query('suppliers', columns: ['id'],
+                where: 'name=? COLLATE NOCASE', whereArgs: [supplierName], limit: 1);
+              if (existingSupplier.isNotEmpty) {
+                supplierId = existingSupplier.first['id'] as int;
+              } else {
+                supplierId = await tx.insert('suppliers', {
+                  'name': supplierName, 'phone': '', 'whatsapp': '', 'email': '',
+                  'tax_id': '', 'address': '', 'notes': 'Proveedor recibido por Lectura eShok',
+                  'created_at': part['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+                  'updated_at': part['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
+                });
+              }
+            }
+            await tx.insert('order_external_parts', {
+              'order_id': orderId, 'description': part['description'] ?? '',
+              'quantity': part['quantity'] ?? 1, 'supplier_id': supplierId,
+              'supplier_name': supplierName, 'unit_cost': part['unit_cost'] ?? 0,
+              'line_total': part['line_total'] ?? 0,
+              'created_at': part['created_at'] ?? DateTime.now().toUtc().toIso8601String(),
             });
           }
         }
