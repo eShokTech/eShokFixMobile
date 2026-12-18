@@ -1199,14 +1199,14 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
           children: [
             if (showLogo) pw.Center(child: pw.Text(business['name'] ?? 'eShokFix',
               textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
+              style: const pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
             if (showAddress && (business['address'] ?? '').isNotEmpty)
               pw.Center(child: pw.Text(business['address']!, textAlign: pw.TextAlign.center,
                 style: const pw.TextStyle(fontSize: 8))),
             if (showBusinessPhone && (business['phone'] ?? '').isNotEmpty)
               pw.Center(child: pw.Text('Tel: ${business['phone']}', style: const pw.TextStyle(fontSize: 8))),
             pw.Divider(),
-            pw.Center(child: pw.Text('PRUEBA DE IMPRESIÓN', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold))),
+            pw.Center(child: pw.Text('PRUEBA DE IMPRESIÓN', style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold))),
             pw.SizedBox(height: 8),
             pw.Text('Folio: EF-0000-0001'),
             if (showClient) pw.Text('Cliente: Cliente de prueba'),
@@ -1439,7 +1439,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
           ),
         )),
         const SizedBox(height: 6),
-        Text('Papel seleccionado: ${paper} mm', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+        Text('Papel seleccionado: $paper mm', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
       ])),
       const SizedBox(height: 12),
       FilledButton.icon(onPressed: loaded ? _save : null,
