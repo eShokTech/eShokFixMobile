@@ -101,13 +101,13 @@ Future<void> _printForDestination(
       await Printing.directPrintPdf(
         printer: assigned,
         onLayout: onLayout,
-        name: name,
+        name: name ?? 'eShokFix-ticket.pdf',
       );
       return;
     }
   }
   // Keep printing available if the assigned printer is offline or unavailable.
-  await Printing.layoutPdf(onLayout: onLayout, name: name);
+  await Printing.layoutPdf(onLayout: onLayout, name: name ?? 'eShokFix-ticket.pdf');
 }
 
 List<pw.Widget> _ticketBusinessHeader(Map<String, String> business) => [
