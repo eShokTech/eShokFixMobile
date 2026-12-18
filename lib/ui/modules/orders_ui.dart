@@ -41,7 +41,15 @@ class _OrdersPageState extends State<OrdersPage> {
   Widget build(BuildContext context) => PageFrame(child: Column(children: [
     SectionHeading('Órdenes de servicio', subtitle: 'Recepción, diagnóstico, reparación y entrega', trailing: _can('orders.manage') ? FilledButton.tonalIcon(onPressed: _newOrder, icon: const Icon(Icons.add, size: 18), label: const Text('Nueva')) : null),
     const SizedBox(height: 14),
-    TextField(controller: _search, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar folio, cliente, teléfono o modelo'), onChanged: (_) => setState(_refresh)),
+    Row(children: [
+      Expanded(child: TextField(controller: _search, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar folio, cliente, teléfono o modelo'), onChanged: (_) => setState(_refresh))),
+      const SizedBox(width: 8),
+      IconButton.filledTonal(
+        tooltip: 'Escanear etiqueta de expediente',
+        onPressed: _scanOrderLabel,
+        icon: const Icon(Icons.qr_code_scanner),
+      ),
+    ]),
     const SizedBox(height: 9),
     SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: [
       _filterChip('Todas', ''), ...OrderWorkflow.statuses.map((s) => _filterChip(OrderWorkflow.label(s), s)),
