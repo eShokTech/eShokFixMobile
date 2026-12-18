@@ -96,7 +96,9 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
     requirePermission('warranties.view'); return db.rawQuery('''SELECT w.*, o.folio, c.name client_name, d.brand, d.model FROM warranties w
     JOIN service_orders o ON o.id=w.order_id JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id ORDER BY w.id DESC'''); }
   Future<List<Map<String, Object?>>> reportTechnicianSummary() async {
-    requirePermission('reports.orders.view');
+    if (!(canAccess('reports.orders.view') || canAccess('reports.view') || canAccess('reports.overview.view'))) {
+      throw StateError('No tienes permiso para consultar actividad por responsable.');
+    }
     return db.rawQuery("""
       SELECT COALESCE(NULLIF(TRIM(technician), ''), 'Sin responsable') AS technician,
              COUNT(*) AS orders_count,
