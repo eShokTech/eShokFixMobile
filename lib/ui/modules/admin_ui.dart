@@ -1104,9 +1104,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         ));
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudieron buscar impresoras: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudieron buscar impresoras: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => printerScanBusy = false);
     }
@@ -1146,9 +1148,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         name: 'eShokFix-etiqueta-prueba.pdf',
       ));
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo imprimir la etiqueta: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo imprimir la etiqueta: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -1215,8 +1219,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
             if (showClient) pw.Text('Cliente: Cliente de prueba'),
             if (showDevice) pw.Text('Equipo: Samsung Galaxy'),
             if (showService) pw.Text('Servicio: Diagnóstico'),
-            if (showAmounts) pw.Text('Total: $ 500.00'),
-            if (showPayments) pw.Text('Anticipo: $ 200.00    Saldo: $ 300.00'),
+            if (showAmounts) pw.Text(r'Total: $ 500.00'),
+            if (showPayments) pw.Text(r'Anticipo: $ 200.00    Saldo: $ 300.00'),
             if (showWarranty) pw.Text('Garantía: según servicio'),
             if (showQr) pw.Center(child: pw.BarcodeWidget(
               barcode: pw.Barcode.qrCode(), data: 'ESHOKFIX:ORDER:TEST',
@@ -1232,8 +1236,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         name: 'eShokFix-prueba-${paper}mm.pdf',
       ));
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo abrir la impresión: $error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo abrir la impresión: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -1433,8 +1440,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
                 if (showClient) const Text('Cliente: Juan Pérez'),
                 if (showDevice) const Text('Equipo: Samsung Galaxy'),
                 if (showService) const Text('Servicio: Cambio de pantalla'),
-                if (showAmounts) const Text('Total: $ 1,200.00'),
-                if (showPayments) const Text('Anticipo: $ 400.00  ·  Saldo: $ 800.00'),
+                if (showAmounts) const Text(r'Total: $ 1,200.00'),
+                if (showPayments) const Text(r'Anticipo: $ 400.00  ·  Saldo: $ 800.00'),
                 if (showWarranty) const Text('Garantía: 30 días'),
                 if (showQr) const Padding(padding: EdgeInsets.all(5), child: Icon(Icons.qr_code_2, size: 48)),
                 if (showFooter) Text(footer.text.isEmpty ? 'Gracias por tu preferencia' : footer.text),
