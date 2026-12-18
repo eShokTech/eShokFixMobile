@@ -982,6 +982,16 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   bool compact = false;
   bool loaded = false;
   bool busy = false;
+  bool printerScanBusy = false;
+  List<Printer> availablePrinters = <Printer>[];
+  String ticketPrinterUrl = '';
+  String ticketPrinterName = '';
+  String labelPrinterUrl = '';
+  String labelPrinterName = '';
+  String labelPaper = '40x30';
+  String labelDensity = 'medium';
+  bool labelShowClient = true;
+  bool labelShowService = true;
   final footer = TextEditingController(text: 'Gracias por tu preferencia');
 
   @override
@@ -1013,6 +1023,14 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       widget.store.setting('print.show_footer', fallback: '1'),
       widget.store.setting('print.compact', fallback: '0'),
       widget.store.setting('print.footer', fallback: 'Gracias por tu preferencia'),
+      widget.store.setting('print.ticket_printer_url'),
+      widget.store.setting('print.ticket_printer_name'),
+      widget.store.setting('print.label_printer_url'),
+      widget.store.setting('print.label_printer_name'),
+      widget.store.setting('print.label_paper', fallback: '40x30'),
+      widget.store.setting('print.label_density', fallback: 'medium'),
+      widget.store.setting('print.label_show_client', fallback: '1'),
+      widget.store.setting('print.label_show_service', fallback: '1'),
     ]);
     if (!mounted) return;
     setState(() {
@@ -1031,6 +1049,14 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       showFooter = values[12] == '1';
       compact = values[13] == '1';
       footer.text = values[14];
+      ticketPrinterUrl = values[15];
+      ticketPrinterName = values[16];
+      labelPrinterUrl = values[17];
+      labelPrinterName = values[18];
+      labelPaper = const ['40x30', '50x30', '50x label'].contains(values[19]) ? values[19] : '40x30';
+      labelDensity = const ['low', 'medium', 'high'].contains(values[20]) ? values[20] : 'medium';
+      labelShowClient = values[21] == '1';
+      labelShowService = values[22] == '1';
       loaded = true;
     });
   }
@@ -1053,9 +1079,107 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       'print.show_footer': showFooter ? '1' : '0',
       'print.compact': compact ? '1' : '0',
       'print.footer': footer.text.trim(),
+      'print.ticket_printer_url': ticketPrinterUrl,
+      'print.ticket_printer_name': ticketPrinterName,
+      'print.label_printer_url': labelPrinterUrl,
+      'print.label_printer_name': labelPrinterName,
+      'print.label_paper': labelPaper,
+      'print.label_density': labelDensity,
+      'print.label_show_client': labelShowClient ? '1' : '0',
+      'print.label_show_service': labelShowService ? '1' : '0',
     });
     if (!mounted) return;
     messenger.showSnackBar(const SnackBar(content: Text('Configuración de impresión guardada.')));
+  }
+
+  Future<void> _discoverPrinters() async {
+    setState(() => printerScanBusy = true);
+    try {
+      final printers = await Printing.listPrinters();
+      if (!mounted) return;
+      setState(() => availablePrinters = printers);
+      if (printers.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Android no encontró impresoras disponibles. Verifica Bluetooth, Wi-Fi o el servicio de impresión.'),
+        ));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudieron buscar impresoras: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => printerScanBusy = false);
+    }
+  }
+
+  Future<void> _testLabelPrint() async {
+    setState(() => busy = true);
+    try {
+      final width = labelPaper == '50x30' ? 50.0 : 40.0;
+      final height = 30.0;
+      final doc = pw.Document();
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat(width * PdfPageFormat.mm, height * PdfPageFormat.mm,
+          marginAll: 2 * PdfPageFormat.mm),
+        build: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text('EF-0000-0001', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+            if (labelShowClient) pw.Text('Cliente: Juan Pérez', maxLines: 1,
+              style: const pw.TextStyle(fontSize: 7)),
+            if (labelShowService) pw.Text('Cambio de pantalla', maxLines: 1,
+              style: const pw.TextStyle(fontSize: 7)),
+            pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
+              pw.Expanded(child: pw.Text('eShokFix', style: const pw.TextStyle(fontSize: 6))),
+              pw.BarcodeWidget(barcode: pw.Barcode.qrCode(),
+                data: 'ESHOKFIX:ORDER:TEST', width: 17, height: 17),
+            ]),
+          ],
+        ),
+      ));
+      await ExternalActivitySessionGuard.run(() => Printing.layoutPdf(
+        onLayout: (_) async => doc.save(),
+        name: 'eShokFix-etiqueta-prueba.pdf',
+      ));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo imprimir la etiqueta: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget _printerSelector({
+    required String title,
+    required String description,
+    required String selectedUrl,
+    required ValueChanged<Printer?> onChanged,
+  }) {
+    final selected = availablePrinters.where((printer) => printer.url == selectedUrl).firstOrNull;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+      const SizedBox(height: 3),
+      Text(description, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<Printer>(
+        initialValue: selected,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Dispositivo asignado'),
+        hint: const Text('Sin impresora asignada'),
+        items: availablePrinters.map((printer) => DropdownMenuItem(
+          value: printer,
+          child: Text(printer.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        )).toList(),
+        onChanged: loaded ? onChanged : null,
+      ),
+      if (selectedUrl.isNotEmpty)
+        Align(alignment: Alignment.centerRight, child: TextButton.icon(
+          onPressed: loaded ? () => onChanged(null) : null,
+          icon: const Icon(Icons.link_off, size: 15), label: const Text('Quitar asignación'),
+        )),
+    ]);
   }
 
   Future<void> _testPrint() async {
@@ -1125,6 +1249,107 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       const SizedBox(height: 12),
       GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Row(children: [
+          Icon(Icons.devices_outlined, color: eShokPurple, size: 24),
+          SizedBox(width: 8),
+          Expanded(child: Text('Asignación de impresoras', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+        ]),
+        const SizedBox(height: 6),
+        const Text('Asigna cada dispositivo a una sola función. La aplicación conservará destinos separados para que tickets y etiquetas no se mezclen.',
+          style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4)),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: !loaded || printerScanBusy ? null : _discoverPrinters,
+          icon: printerScanBusy ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.bluetooth_searching),
+          label: const Text('Buscar impresoras disponibles'),
+        ),
+        const SizedBox(height: 12),
+        _printerSelector(
+          title: 'Impresora de tickets',
+          description: 'Recepción, anticipos, liquidaciones, POS y reimpresiones.',
+          selectedUrl: ticketPrinterUrl,
+          onChanged: (printer) => setState(() {
+            ticketPrinterUrl = printer?.url ?? '';
+            ticketPrinterName = printer?.name ?? '';
+            if (printer != null && printer.url == labelPrinterUrl) {
+              labelPrinterUrl = '';
+              labelPrinterName = '';
+            }
+          }),
+        ),
+        const Divider(height: 24),
+        _printerSelector(
+          title: 'Impresora de etiquetas',
+          description: 'Etiquetas pequeñas con folio, cliente, reparación y QR.',
+          selectedUrl: labelPrinterUrl,
+          onChanged: (printer) => setState(() {
+            labelPrinterUrl = printer?.url ?? '';
+            labelPrinterName = printer?.name ?? '';
+            if (printer != null && printer.url == ticketPrinterUrl) {
+              ticketPrinterUrl = '';
+              ticketPrinterName = '';
+            }
+          }),
+        ),
+        if (availablePrinters.isEmpty)
+          const Padding(padding: EdgeInsets.only(top: 6), child: Text(
+            'Todavía no hay dispositivos detectados. Pulsa Buscar impresoras disponibles.',
+            style: TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+          )),
+      ])),
+      const SizedBox(height: 12),
+      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Etiquetas de expedientes', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+        const SizedBox(height: 4),
+        const Text('Configura el tamaño y los datos que se imprimen al registrar una orden.',
+          style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+        const SizedBox(height: 10),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: '40x30', label: Text('40 × 30 mm')),
+            ButtonSegment(value: '50x30', label: Text('50 × 30 mm')),
+          ],
+          selected: {labelPaper},
+          onSelectionChanged: loaded ? (v) => setState(() => labelPaper = v.first) : null,
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          initialValue: labelDensity,
+          decoration: const InputDecoration(labelText: 'Densidad de impresión'),
+          items: const [
+            DropdownMenuItem(value: 'low', child: Text('Baja')),
+            DropdownMenuItem(value: 'medium', child: Text('Media')),
+            DropdownMenuItem(value: 'high', child: Text('Alta')),
+          ],
+          onChanged: loaded ? (v) => setState(() => labelDensity = v ?? 'medium') : null,
+        ),
+        _option('Nombre del cliente', 'Mostrar el nombre en la etiqueta.', labelShowClient, (v) => setState(() => labelShowClient = v)),
+        _option('Tipo de reparación', 'Mostrar el servicio solicitado.', labelShowService, (v) => setState(() => labelShowService = v)),
+        const SizedBox(height: 8),
+        Center(child: Container(
+          width: labelPaper == '50x30' ? 190 : 152,
+          height: 30 * 3.2,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: eShokBorder),
+            boxShadow: const [BoxShadow(color: Color(0x12000000), blurRadius: 8, offset: Offset(0, 3))]),
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Text('EF-0000-0001', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
+              if (labelShowClient) const Text('Juan Pérez', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 8)),
+              if (labelShowService) const Text('Cambio de pantalla', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 8)),
+            ])),
+            const Icon(Icons.qr_code_2, size: 46),
+          ]),
+        )),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: !loaded || busy ? null : _testLabelPrint,
+          icon: const Icon(Icons.local_print_shop_outlined),
+          label: const Text('Probar etiqueta'),
+        ),
+      ])),
+      const SizedBox(height: 12),
+      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Row(children [
           Icon(Icons.print_outlined, color: eShokPurple, size: 24),
           SizedBox(width: 8),
           Expanded(child: Text('Impresora', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
