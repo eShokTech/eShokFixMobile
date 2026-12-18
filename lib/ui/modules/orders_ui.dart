@@ -92,7 +92,23 @@ class _PatternLockPainter extends CustomPainter {
     Offset at(int n)=>Offset((n%3+.5)*w,(n~/3+.5)*h);
     final line=Paint()..color=eShokPurpleLight..strokeWidth=5..strokeCap=StrokeCap.round;
     for(var i=1;i<nodes.length;i++){final a=at(nodes[i-1]),b=at(nodes[i]);canvas.drawLine(a,b,line);final d=b-a,u=d/d.distance,n=Offset(-u.dy,u.dx),tip=b-u*16;final p=Path()..moveTo(tip.dx,tip.dy)..lineTo(tip.dx-u.dx*9+n.dx*5,tip.dy-u.dy*9+n.dy*5)..lineTo(tip.dx-u.dx*9-n.dx*5,tip.dy-u.dy*9-n.dy*5)..close();canvas.drawPath(p,Paint()..color=eShokPurple);}
-    for(var i=0;i<9;i++){final c=at(i),selected=nodes.contains(i);canvas.drawCircle(c,14,Paint()..color=selected?eShokPurpleLight:const Color(0xFFE2DCEB));canvas.drawCircle(c,6,Paint()..color=eShokInk);if(nodes.isNotEmpty&&nodes.first==i){canvas.drawCircle(c,19,Paint()..color=const Color(0xFFFFD76A)..style=PaintingStyle.stroke..strokeWidth=3);canvas.drawCircle(c,4,Paint()..color=const Color(0xFFFFD76A));}if(nodes.isNotEmpty&&nodes.last==i){canvas.drawCircle(c,20,Paint()..color=const Color(0xFF65D9C8)..style=PaintingStyle.stroke..strokeWidth=3);canvas.drawArc(Rect.fromCircle(center:c,radius:24),math.pi,math.pi, false,Paint()..color=const Color(0xFF65D9C8)..strokeWidth=2..style=PaintingStyle.stroke);}}
+    for(var i=0;i<9;i++){
+      final c=at(i),selected=nodes.contains(i);
+      canvas.drawCircle(c,14,Paint()..color=selected?eShokPurpleLight:const Color(0xFFE2DCEB));
+      canvas.drawCircle(c,6,Paint()..color=eShokInk);
+      if(nodes.isNotEmpty&&nodes.first==i){
+        final marker=Paint()..color=eShokPurpleLight..style=PaintingStyle.stroke..strokeWidth=2.5;
+        canvas.drawCircle(c,19,marker);
+        final label=TextPainter(text:const TextSpan(text:'INICIO',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:eShokPurple)),textDirection:TextDirection.ltr)..layout();
+        label.paint(canvas,Offset(c.dx-label.width/2,c.dy-34));
+      }
+      if(nodes.length>1&&nodes.last==i){
+        final marker=Paint()..color=eShokPurple..style=PaintingStyle.stroke..strokeWidth=2.5;
+        canvas.drawCircle(c,20,marker);
+        final label=TextPainter(text:const TextSpan(text:'FINAL',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:eShokPurple)),textDirection:TextDirection.ltr)..layout();
+        label.paint(canvas,Offset(c.dx-label.width/2,c.dy-35));
+      }
+    }
   }
   @override bool shouldRepaint(covariant _PatternLockPainter old)=>old.nodes!=nodes;
 }
@@ -114,7 +130,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
   final _failure = TextEditingController();
   final _condition = TextEditingController();
   final _accessories = TextEditingController(text: 'Equipo solamente');
-  final _technician = TextEditingController(text: 'Técnico');
+  final _technician = TextEditingController();
+  bool _techniciansEnabled = false;
+  List<String> _technicianNames = <String>[];
   final _imei = TextEditingController();
   final _serial = TextEditingController();
   final _labor = TextEditingController(text: '0');
@@ -165,16 +183,21 @@ class _NewOrderPageState extends State<NewOrderPage> {
   @override
   void initState() {
     super.initState();
+    _technician.text = widget.store.authenticatedUser?.displayName ?? 'Administrador';
     _loadClients();
   }
 
   Future<void> _loadClients() async {
     try {
       final rows = await widget.store.clients();
+      final license = await MultibranchLicenseService.shared.restore();
       final settings = await Future.wait([
         widget.store.setting('orders.services', fallback: ''),
         widget.store.setting('warranty.types', fallback: '[]'),
+        widget.store.setting('workshop.technicians', fallback: '[]'),
       ]);
+      final technicianNames = (jsonDecode(settings[2]) as List).whereType<String>().toList();
+      final techniciansEnabled = license?.supportsTechnicianRoster == true;
       final rawServices = settings[0];
       List<Map<String, Object?>> services = [];
       List<Map<String, Object?>> warrantyTypes = [];
@@ -204,6 +227,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
         _clients = rows;
         _services = services;
         _warrantyTypes = warrantyTypes;
+        _techniciansEnabled = techniciansEnabled;
+        _technicianNames = technicianNames;
+        if (techniciansEnabled && technicianNames.isNotEmpty && !technicianNames.contains(_technician.text)) _technician.text = technicianNames.first;
         _serviceName = services.any((s) => s['name'] == _serviceName)
             ? _serviceName : 'Diagnóstico';
         _applyServiceDefaults();
@@ -264,7 +290,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : 'EN_REPARACION',
         brand: _brand.text, model: _model.text,
         failure: _failure.text, condition: _condition.text, accessories: _accessories.text,
-        technician: _technician.text,
+        technician: _techniciansEnabled ? _technician.text : (widget.store.authenticatedUser?.displayName ?? 'Administrador'),
         labor: _isDiagnosis ? 0 : _v(_labor), parts: 0,
         discount: 0,
         deposit: _isDiagnosis || !_can('orders.pay') ? 0 : _v(_deposit),
@@ -400,7 +426,14 @@ class _NewOrderPageState extends State<NewOrderPage> {
               ),
             ),
           _gap(),
-          _field(_technician, 'Técnico asignado'),
+          if (_techniciansEnabled && _technicianNames.isNotEmpty)
+            DropdownButtonFormField<String>(
+              initialValue: _technicianNames.contains(_technician.text) ? _technician.text : _technicianNames.first,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Técnico asignado'),
+              items: _technicianNames.map((name) => DropdownMenuItem(value: name, child: Text(name))).toList(),
+              onChanged: (value) => setState(() => _technician.text = value ?? _technician.text),
+            ),
           _gap(), _field(_notes, 'Notas internas', lines: 2),
           _gap(),
           const Text('ACCESO DEL EQUIPO (OPCIONAL)', style: TextStyle(fontSize:10,letterSpacing:.7,fontWeight:FontWeight.w900,color:eShokPurple)),
@@ -421,8 +454,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             _gap(),
             _field(_accessories, 'Accesorios recibidos'),
             _gap(),
-            _field(_technician, 'Técnico asignado'),
-            _gap(),
+              _gap(),
             _field(_notes, 'Notas internas', lines: 2),
           ],
         ),
