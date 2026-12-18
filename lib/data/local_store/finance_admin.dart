@@ -95,6 +95,20 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
   Future<List<Map<String, Object?>>> warranties() {
     requirePermission('warranties.view'); return db.rawQuery('''SELECT w.*, o.folio, c.name client_name, d.brand, d.model FROM warranties w
     JOIN service_orders o ON o.id=w.order_id JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id ORDER BY w.id DESC'''); }
+  Future<List<Map<String, Object?>>> reportTechnicianSummary() async {
+    requirePermission('reports.orders.view');
+    return db.rawQuery("""
+      SELECT COALESCE(NULLIF(TRIM(technician), ''), 'Sin responsable') AS technician,
+             COUNT(*) AS orders_count,
+             COALESCE(SUM(total), 0) AS orders_total,
+             COALESCE(SUM(paid), 0) AS collected_total
+      FROM service_orders
+      WHERE status != 'CANCELADO'
+      GROUP BY COALESCE(NULLIF(TRIM(technician), ''), 'Sin responsable')
+      ORDER BY orders_count DESC, technician COLLATE NOCASE
+    """);
+  }
+
   Future<Map<String, double>> reportTotals() async {
     final canOverview = canAccess('reports.overview.view') || canAccess('reports.view');
     final canOrders = canAccess('reports.orders.view') || canOverview;
