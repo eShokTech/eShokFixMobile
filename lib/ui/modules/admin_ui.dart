@@ -40,7 +40,7 @@ class _UsersPageState extends State<UsersPage> {
 
   Future<void> _manageTechnicians() async {
     final controller = TextEditingController();
-    final draftTechnicians = List<String>.from(draftTechnicians);
+    final draftTechnicians = List<String>.from(_technicians);
     final result = await showDialog<List<String>>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -74,7 +74,7 @@ class _UsersPageState extends State<UsersPage> {
         )),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, List<String>.from(_technicians)), child: const Text('Guardar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, List<String>.from(draftTechnicians)), child: const Text('Guardar')),
         ],
       )),
     );
