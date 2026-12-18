@@ -3433,48 +3433,96 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         ])),
         const SizedBox(height: 14),
         const SizedBox(height: 14),
-        const SectionHeading('Refacciones y materiales', subtitle: 'Revisión obligatoria antes de cobrar'),
+        const SectionHeading('Refacciones y materiales', subtitle: 'Registra lo utilizado antes de cobrar'),
         const SizedBox(height: 8),
         GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.inventory_2_outlined, color: eShokPurple),
-            const SizedBox(width: 8),
-            Expanded(child: Text(_materialsReviewed ? 'Materiales verificados' : 'Confirma qué se utilizó en la reparación', style: const TextStyle(fontWeight: FontWeight.w900))),
-            if (_materialsReviewed) const Icon(Icons.verified, color: Color(0xFF258A62)),
-          ]),
-          const SizedBox(height: 6),
-          const Text('Inventario descuenta existencias sin volver a cobrar piezas ya cotizadas. Las piezas externas se agregan al total.',
-            style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-          if (_materialsLoading)
-            const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
-          else ...[
-            if (_inventoryParts.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              const Text('Piezas de inventario', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-              ..._inventoryParts.map((part) => _settlementLine('${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)}', 'Inventario descontado')),
-            ],
-            if (_externalParts.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Text('Piezas externas', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-              ..._externalParts.map((part) => _settlementLine('${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)} · ${_str(part['supplier_name'], 'Sin proveedor')}', _money(part['line_total']))),
-            ],
-            if (_inventoryParts.isEmpty && _externalParts.isEmpty)
-              const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('Si el servicio no necesitó refacciones, confirma expresamente que no se utilizaron materiales.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D)))),
-            const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              OutlinedButton.icon(onPressed: _settled || _saving ? null : _addInventoryPart, icon: const Icon(Icons.search), label: const Text('Pieza de inventario')),
-              OutlinedButton.icon(onPressed: _settled || _saving ? null : _addExternalPart, icon: const Icon(Icons.add_shopping_cart), label: const Text('Pieza externa')),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _inventoryEnabled,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Pieza de inventario', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const Text('Buscar por nombre, SKU o código de barras', style: TextStyle(fontSize: 11)),
+            onChanged: _settled || _saving ? null : (value) {
+              setState(() {
+                _inventoryEnabled = value == true;
+                if (_inventoryEnabled) _noMaterials = false;
+              });
+              if (value == true && _inventoryParts.isEmpty) _addInventoryPart();
+            },
+          ),
+          if (_inventoryEnabled) ...[
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(
+                onPressed: _settled || _saving ? null : _addInventoryPart,
+                icon: const Icon(Icons.search),
+                label: const Text('Buscar pieza'),
+              )),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'Escanear código de barras',
+                onPressed: _settled || _saving ? null : _addInventoryPart,
+                icon: const Icon(Icons.qr_code_scanner),
+              ),
             ]),
-            const SizedBox(height: 8),
-            SizedBox(width: double.infinity, child: FilledButton.tonalIcon(
-              onPressed: _settled || _saving ? null : _confirmMaterialsReviewed,
-              icon: Icon(_materialsReviewed ? Icons.refresh : Icons.fact_check_outlined),
-              label: Text(_materialsReviewed ? 'Volver a revisar materiales' : (_inventoryParts.isEmpty && _externalParts.isEmpty ? 'Confirmar: sin refacciones' : 'Confirmar materiales revisados')),
-            )),
+            if (_inventoryParts.isNotEmpty)
+              ..._inventoryParts.map((part) => _settlementLine(
+                '${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)}',
+                'Existencia descontada · incluida en cotización',
+              )),
           ],
+          const Divider(height: 18),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _externalEnabled,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Pieza externa', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const Text('Material comprado fuera del inventario', style: TextStyle(fontSize: 11)),
+            onChanged: _settled || _saving ? null : (value) {
+              setState(() {
+                _externalEnabled = value == true;
+                if (_externalEnabled) _noMaterials = false;
+              });
+              if (value == true && _externalParts.isEmpty) _addExternalPart();
+            },
+          ),
+          if (_externalEnabled) ...[
+            SizedBox(width: double.infinity, child: OutlinedButton.icon(
+              onPressed: _settled || _saving ? null : _addExternalPart,
+              icon: const Icon(Icons.add_shopping_cart),
+              label: const Text('Agregar pieza externa'),
+            )),
+            if (_externalParts.isNotEmpty)
+              ..._externalParts.map((part) => _settlementLine(
+                '${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)} · ${_str(part['supplier_name'], 'Sin proveedor')}',
+                _money(part['line_total']),
+              )),
+          ],
+          const Divider(height: 18),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _noMaterials,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('No se utilizaron refacciones', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const Text('Confirma cuando el servicio no requirió materiales', style: TextStyle(fontSize: 11)),
+            onChanged: _settled || _saving ? null : (value) {
+              setState(() {
+                _noMaterials = value == true;
+                if (_noMaterials) {
+                  _inventoryEnabled = false;
+                  _externalEnabled = false;
+                }
+              });
+            },
+          ),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            onPressed: _settled || _saving || _materialsLoading ? null : _confirmMaterialsReviewed,
+            icon: Icon(_materialsReviewed ? Icons.verified : Icons.fact_check_outlined),
+            label: Text(_materialsReviewed ? 'Materiales confirmados' : 'Confirmar refacciones y materiales'),
+          )),
         ])),
         const SizedBox(height: 14),
-        if (!_settled && due > 0.01) ...[
+                if (!_settled && due > 0.01) ...[
           const SectionHeading('Forma de pago', subtitle: 'Se liquida el saldo completo, igual que en el POS.'),
           const SizedBox(height: 8),
           SegmentedButton<String>(
