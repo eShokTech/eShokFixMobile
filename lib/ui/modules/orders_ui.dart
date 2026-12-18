@@ -88,7 +88,7 @@ class _PatternLockPadState extends State<PatternLockPad> {
 class _PatternLockPainter extends CustomPainter {
   _PatternLockPainter(this.nodes, this.textDirection);
   final List<int> nodes;
-  final TextDirection textDirection;
+  final ui.ui.TextDirection textDirection;
   @override void paint(Canvas canvas,Size size){
     final w=size.width/3,h=size.height/3;
     Offset at(int n)=>Offset((n%3+.5)*w,(n~/3+.5)*h);
