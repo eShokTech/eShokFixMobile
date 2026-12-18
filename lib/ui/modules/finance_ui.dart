@@ -89,6 +89,7 @@ class ReportsPage extends StatefulWidget {
 
 class _ReportsPageState extends State<ReportsPage> {
   late Future<Map<String, double>> _future;
+  late Future<List<Map<String, Object?>>> _technicianFuture;
   int _section = 0;
   static const _sections = <String>[
     'Resumen general', 'Órdenes y servicios', 'Ventas',
@@ -99,9 +100,13 @@ class _ReportsPageState extends State<ReportsPage> {
   void initState() {
     super.initState();
     _future = widget.store.reportTotals();
+    _technicianFuture = widget.store.reportTechnicianSummary();
   }
 
-  void _refresh() => setState(() => _future = widget.store.reportTotals());
+  void _refresh() => setState(() {
+    _future = widget.store.reportTotals();
+    _technicianFuture = widget.store.reportTechnicianSummary();
+  });
 
   @override
   Widget build(BuildContext context) => PageFrame(
@@ -206,6 +211,29 @@ class _ReportsPageState extends State<ReportsPage> {
     const Divider(height: 24),
     _reportLine('Órdenes registradas', (r['orders_count'] ?? 0).toStringAsFixed(0)),
     _reportLine('Ticket promedio', _money((r['orders_count'] ?? 0) == 0 ? 0 : (r['orders_total'] ?? 0) / (r['orders_count'] ?? 1))),
+    const Divider(height: 24),
+    const Text('Actividad por responsable', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+    const SizedBox(height: 8),
+    FutureBuilder<List<Map<String, Object?>>>(
+      future: _technicianFuture,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Text('No se pudo cargar la actividad por responsable.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D)));
+        if (!snapshot.hasData) return const Padding(padding: EdgeInsets.all(8), child: Center(child: CircularProgressIndicator()));
+        if (snapshot.data!.isEmpty) return const Text('Aún no hay órdenes registradas.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D)));
+        return Column(children: snapshot.data!.map((row) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            const Icon(Icons.engineering_outlined, size: 18, color: eShokPurple),
+            const SizedBox(width: 8),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_str(row['technician']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              Text('${(row['orders_count'] as num).toInt()} órdenes · Cobrado ${_money(row['collected_total'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+            ])),
+            Text(_money(row['orders_total']), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+          ]),
+        )).toList());
+      },
+    ),
   ]));
 
   Widget _salesReport(Map<String, double> r) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
