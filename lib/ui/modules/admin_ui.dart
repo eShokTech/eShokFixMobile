@@ -40,6 +40,7 @@ class _UsersPageState extends State<UsersPage> {
 
   Future<void> _manageTechnicians() async {
     final controller = TextEditingController();
+    final draftTechnicians = List<String>.from(draftTechnicians);
     final result = await showDialog<List<String>>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -51,23 +52,23 @@ class _UsersPageState extends State<UsersPage> {
               decoration: InputDecoration(labelText: 'Nombre del técnico',
                 suffixIcon: IconButton(icon: const Icon(Icons.add), onPressed: () {
                   final value = controller.text.trim();
-                  if (value.isNotEmpty && !_technicians.contains(value)) {
-                    setDialog(() => _technicians.add(value));
+                  if (value.isNotEmpty && !draftTechnicians.contains(value)) {
+                    setDialog(() => draftTechnicians.add(value));
                     controller.clear();
                   }
                 })),
               onSubmitted: (value) {
                 final name = value.trim();
-                if (name.isNotEmpty && !_technicians.contains(name)) {
-                  setDialog(() => _technicians.add(name));
+                if (name.isNotEmpty && !draftTechnicians.contains(name)) {
+                  setDialog(() => draftTechnicians.add(name));
                   controller.clear();
                 }
               },
             ),
             const SizedBox(height: 8),
-            Flexible(child: ListView(shrinkWrap: true, children: _technicians.map((name) => ListTile(
+            Flexible(child: ListView(shrinkWrap: true, children: draftTechnicians.map((name) => ListTile(
               dense: true, title: Text(name),
-              trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => setDialog(() => _technicians.remove(name))),
+              trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => setDialog(() => draftTechnicians.remove(name))),
             )).toList())),
           ],
         )),
