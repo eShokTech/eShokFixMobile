@@ -2274,7 +2274,7 @@ Future<void> _printPosTicket(
     ),
   ));
   await ExternalActivitySessionGuard.run(
-    () => _printForDestination(widget.store, destination: 'ticket',
+    () => _printForDestination(store, destination: 'ticket',
       onLayout: (_) async => doc.save(),
       name: 'eShokFix-${sale['folio']}.pdf',
     ),
