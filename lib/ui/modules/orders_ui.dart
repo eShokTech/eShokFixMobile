@@ -1244,52 +1244,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     }
   }
 
-  Future<void> _removePart(Map<String, Object?> part) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Quitar refacción'),
-        content: Text(
-          '¿Quitar ${_str(part['description'])} del expediente? La cantidad se devolverá automáticamente al inventario.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Conservar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Quitar y devolver'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    try {
-      await widget.store.removeOrderPart(widget.orderId, part['id'] as int);
-      if (mounted) setState(_refresh);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Refacción retirada y existencia devuelta al inventario.')),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo retirar la refacción: $error')),
-        );
-      }
-    }
-  }
-
-  Future<void> _addPart() async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => OrderPartDialog(store: widget.store, orderId: widget.orderId),
-    );
-    if (saved == true && mounted) setState(_refresh);
-  }
-
   Future<void> _authorize() async {
     final result = await showDialog<Map<String, String>>(
       context: context,
