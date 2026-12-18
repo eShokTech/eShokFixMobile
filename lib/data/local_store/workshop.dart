@@ -1198,7 +1198,10 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }
     }
     if (canonicalNext == 'ENTREGADO') {
-      if ((current['materials_reviewed_at']?.toString() ?? '').isEmpty) {
+      final inventoryParts = await orderParts(id);
+      final externalParts = await orderExternalParts(id);
+      if ((inventoryParts.isNotEmpty || externalParts.isNotEmpty) &&
+          (current['materials_reviewed_at']?.toString() ?? '').isEmpty) {
         throw StateError('Antes de entregar, revisa y confirma las refacciones y materiales desde Liquidar servicio.');
       }
       final total = (current['total'] as num?)?.toDouble() ?? 0;
