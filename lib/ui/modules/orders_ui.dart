@@ -3092,6 +3092,11 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     _received.dispose();
     _rate.dispose();
     _reference.dispose();
+    _inventorySearch.dispose();
+    _externalDescription.dispose();
+    _externalQuantity.dispose();
+    _externalPrice.dispose();
+    _externalSupplierName.dispose();
     super.dispose();
   }
 
@@ -3138,6 +3143,15 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
   List<Map<String, Object?>> _inventoryParts = [];
   List<Map<String, Object?>> _externalParts = [];
   List<Map<String, Object?>> _supplierOptions = [];
+  List<Map<String, Object?>> _inventoryCatalog = [];
+  final _inventorySearch = TextEditingController();
+  final _externalDescription = TextEditingController();
+  final _externalQuantity = TextEditingController(text: '1');
+  final _externalPrice = TextEditingController();
+  final _externalSupplierName = TextEditingController();
+  int? _externalSupplierId;
+  bool _inventoryEnabled = false;
+  bool _externalEnabled = false;
 
   Future<void> _loadMaterials() async {
     try {
@@ -3146,6 +3160,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         widget.store.orderExternalParts(widget.order['id'] as int),
         widget.store.orderPartSupplierOptions(),
         widget.store.order(widget.order['id'] as int),
+        widget.store.inventory(),
       ]);
       if (!mounted) return;
       final order = values[3] as Map<String, Object?>?;
@@ -3155,6 +3170,8 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         _inventoryParts = inventory;
         _externalParts = external;
         _supplierOptions = values[2] as List<Map<String, Object?>>;
+        _inventoryCatalog = (values[4] as List<Map<String, Object?>>)
+            .where((item) => _num(item['stock']) > 0).toList();
         _inventoryEnabled = inventory.isNotEmpty;
         _externalEnabled = external.isNotEmpty;
         _noMaterials = inventory.isEmpty && external.isEmpty;
@@ -3166,109 +3183,85 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     }
   }
 
-  Future<void> _addInventoryPart() async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => OrderPartDialog(store: widget.store, orderId: widget.order['id'] as int),
-    );
-    if (saved == true) {
-      if (mounted) setState(() { _inventoryEnabled = true; _noMaterials = false; });
+  List<Map<String, Object?>> get _matchingInventory {
+    final query = _inventorySearch.text.trim().toLowerCase();
+    if (query.isEmpty) return _inventoryCatalog.take(8).toList();
+    final compact = query.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+    return _inventoryCatalog.where((item) {
+      final name = _str(item['name']).toLowerCase();
+      final sku = _str(item['sku']).toLowerCase();
+      final barcode = _str(item['barcode']).toLowerCase();
+      final normalizedSku = sku.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+      final normalizedBarcode = barcode.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+      return name.contains(query) || sku.toLowerCase().contains(query) ||
+          barcode.toLowerCase().contains(query) ||
+          (compact.isNotEmpty && (normalizedSku.contains(compact) || normalizedBarcode.contains(compact)));
+    }).take(12).toList();
+  }
+
+  Future<void> _addInventoryItem(Map<String, Object?> item) async {
+    try {
+      await widget.store.addOrderPart(widget.order['id'] as int, item['id'] as int, 1);
+      if (!mounted) return;
+      _inventorySearch.clear();
       await _loadMaterials();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${_str(item['name'])} agregado y descontado del inventario.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
-  Future<void> _addExternalPart() async {
-    final description = TextEditingController();
-    final quantity = TextEditingController(text: '1');
-    final price = TextEditingController();
-    final supplierName = TextEditingController();
-    int? supplierId;
-    bool saving = false;
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialog) {
-        return AlertDialog(
-          title: const Text('Pieza externa'),
-          content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: description, decoration: const InputDecoration(labelText: 'Pieza o material')),
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(child: TextField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad'))),
-                const SizedBox(width: 10),
-                Expanded(child: TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Precio al cliente'))),
-              ]),
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(child: DropdownButtonFormField<int?>(
-                  initialValue: supplierId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Proveedor'),
-                  items: [
-                    const DropdownMenuItem<int?>(value: null, child: Text('Sin seleccionar')),
-                    ..._supplierOptions.map((row) => DropdownMenuItem<int?>(value: row['id'] as int, child: Text(_str(row['name']), overflow: TextOverflow.ellipsis))),
-                  ],
-                  onChanged: (value) => setDialog(() => supplierId = value),
-                )),
-                const SizedBox(width: 7),
-                IconButton.filledTonal(
-                  tooltip: 'Agregar proveedor',
-                  onPressed: saving ? null : () async {
-                    final created = await Navigator.of(dialogContext).push<bool>(
-                      MaterialPageRoute(builder: (_) => SupplierFormPage(store: widget.store)),
-                    );
-                    if (created == true && dialogContext.mounted) {
-                      final refreshed = await widget.store.orderPartSupplierOptions();
-                      if (!dialogContext.mounted) return;
-                      setDialog(() {
-                        _supplierOptions = refreshed;
-                        supplierId = null;
-                      });
-                    }
-                  },
-                  icon: const Icon(Icons.add),
-                ),
-              ]),
-              if (supplierId == null)
-                TextField(controller: supplierName, textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Proveedor externo (opcional)')),
-              const SizedBox(height: 8),
-              const Text('Este importe se agrega al total del servicio. Verifica que no esté incluido en la cotización original.',
-                style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-            ],
-          ))),
-          actions: [
-            TextButton(onPressed: saving ? null : () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: saving ? null : () async {
-              final qty = double.tryParse(quantity.text.trim().replaceAll(',', '.'));
-              final amount = double.tryParse(price.text.trim().replaceAll(',', '.'));
-              if (description.text.trim().isEmpty || qty == null || amount == null || qty <= 0 || amount < 0) {
-                ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Completa descripción, cantidad e importe válidos.')));
-                return;
-              }
-              setDialog(() => saving = true);
-              try {
-                await widget.store.addExternalOrderPart(widget.order['id'] as int,
-                  description: description.text, quantity: qty, unitPrice: amount,
-                  supplierId: supplierId, supplierName: supplierName.text);
-                if (dialogContext.mounted) Navigator.pop(dialogContext, true);
-              } catch (error) {
-                if (dialogContext.mounted) {
-                  setDialog(() => saving = false);
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('$error')));
-                }
-              }
-            }, child: Text(saving ? 'Guardando…' : 'Agregar pieza')),
-          ],
-        );
-      }),
+  Future<void> _scanInventoryPart() async {
+    final code = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
     );
-    description.dispose(); quantity.dispose(); price.dispose(); supplierName.dispose();
-    if (saved == true) {
-      if (mounted) setState(() { _externalEnabled = true; _noMaterials = false; });
-      await _loadMaterials();
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    final item = await widget.store.inventoryItemByCode(code.trim());
+    if (!mounted) return;
+    if (item == null || _num(item['stock']) <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se encontró la pieza o no tiene existencias.')));
+      return;
     }
+    await _addInventoryItem(item);
+  }
+
+  Future<void> _addExternalPart() async {
+    final qty = double.tryParse(_externalQuantity.text.trim().replaceAll(',', '.'));
+    final amount = double.tryParse(_externalPrice.text.trim().replaceAll(',', '.'));
+    if (_externalDescription.text.trim().isEmpty || qty == null || amount == null ||
+        !qty.isFinite || !amount.isFinite || qty <= 0 || amount < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Completa pieza, cantidad e importe válidos.')));
+      return;
+    }
+    try {
+      await widget.store.addExternalOrderPart(widget.order['id'] as int,
+        description: _externalDescription.text, quantity: qty, unitPrice: amount,
+        supplierId: _externalSupplierId, supplierName: _externalSupplierName.text);
+      _externalDescription.clear();
+      _externalQuantity.text = '1';
+      _externalPrice.clear();
+      _externalSupplierName.clear();
+      await _loadMaterials();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pieza externa agregada al servicio.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<void> _createSupplierInline() async {
+    final created = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => SupplierFormPage(store: widget.store)),
+    );
+    if (created != true || !mounted) return;
+    final refreshed = await widget.store.orderPartSupplierOptions();
+    if (!mounted) return;
+    setState(() {
+      _supplierOptions = refreshed;
+      if (refreshed.isNotEmpty) _externalSupplierId = refreshed.last['id'] as int;
+    });
   }
 
   Future<void> _confirmMaterialsReviewed() async {
@@ -3498,69 +3491,116 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         ])),
         const SizedBox(height: 14),
         const SizedBox(height: 14),
-        const SectionHeading('Refacciones y materiales', subtitle: 'Registra lo utilizado antes de cobrar'),
+        const SectionHeading('Refacciones y materiales', subtitle: 'Agrega lo utilizado directamente aquí, antes de cobrar'),
         const SizedBox(height: 8),
         GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: _inventoryEnabled,
             controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('Pieza de inventario', style: TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: const Text('Buscar por nombre, SKU o código de barras', style: TextStyle(fontSize: 11)),
-            onChanged: _settled || _saving ? null : (value) {
-              setState(() {
-                _inventoryEnabled = value == true;
-                if (_inventoryEnabled) _noMaterials = false;
-              });
-              if (value == true && _inventoryParts.isEmpty) _addInventoryPart();
-            },
+            title: const Text('Piezas de inventario', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const Text('Busca por nombre, SKU o código de barras', style: TextStyle(fontSize: 11)),
+            onChanged: _settled || _saving ? null : (value) => setState(() {
+              _inventoryEnabled = value == true;
+              if (_inventoryEnabled) _noMaterials = false;
+            }),
           ),
           if (_inventoryEnabled) ...[
             Row(children: [
-              Expanded(child: OutlinedButton.icon(
-                onPressed: _settled || _saving ? null : _addInventoryPart,
-                icon: const Icon(Icons.search),
-                label: const Text('Buscar pieza'),
+              Expanded(child: TextField(
+                controller: _inventorySearch,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Nombre, SKU o código de barras',
+                  isDense: true,
+                ),
               )),
-              const SizedBox(width: 8),
+              const SizedBox(width: 7),
               IconButton.filledTonal(
-                tooltip: 'Escanear código de barras',
-                onPressed: _settled || _saving ? null : _addInventoryPart,
+                tooltip: 'Escanear con cámara',
+                onPressed: _settled || _saving ? null : _scanInventoryPart,
                 icon: const Icon(Icons.qr_code_scanner),
               ),
             ]),
-            if (_inventoryParts.isNotEmpty)
+            const SizedBox(height: 5),
+            ..._matchingInventory.map((item) => ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(_str(item['name']), style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('SKU: ${_str(item['sku'], 'Sin SKU')} · Stock: ${_num(item['stock']).toStringAsFixed(2)}'),
+              trailing: IconButton(
+                tooltip: 'Agregar pieza',
+                onPressed: _settled || _saving ? null : () => _addInventoryItem(item),
+                icon: const Icon(Icons.add_circle, color: eShokPurple),
+              ),
+            )),
+            if (_matchingInventory.isEmpty)
+              const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No hay coincidencias con existencias disponibles.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D)))),
+            if (_inventoryParts.isNotEmpty) ...[
+              const Divider(),
               ..._inventoryParts.map((part) => _settlementLine(
                 '${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)}',
-                'Existencia descontada · incluida en cotización',
+                'Inventario descontado · sin cargo duplicado',
               )),
+            ],
           ],
           const Divider(height: 18),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: _externalEnabled,
             controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('Pieza externa', style: TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: const Text('Material comprado fuera del inventario', style: TextStyle(fontSize: 11)),
-            onChanged: _settled || _saving ? null : (value) {
-              setState(() {
-                _externalEnabled = value == true;
-                if (_externalEnabled) _noMaterials = false;
-              });
-              if (value == true && _externalParts.isEmpty) _addExternalPart();
-            },
+            title: const Text('Piezas externas', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const Text('Registra materiales comprados fuera del inventario', style: TextStyle(fontSize: 11)),
+            onChanged: _settled || _saving ? null : (value) => setState(() {
+              _externalEnabled = value == true;
+              if (_externalEnabled) _noMaterials = false;
+            }),
           ),
           if (_externalEnabled) ...[
+            TextField(controller: _externalDescription, decoration: const InputDecoration(labelText: 'Pieza o material')),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: TextField(controller: _externalQuantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cantidad'))),
+              const SizedBox(width: 8),
+              Expanded(child: TextField(controller: _externalPrice, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Precio al cliente'))),
+            ]),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: DropdownButtonFormField<int?>(
+                initialValue: _supplierOptions.any((row) => row['id'] == _externalSupplierId) ? _externalSupplierId : null,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Proveedor'),
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('Sin seleccionar')),
+                  ..._supplierOptions.map((row) => DropdownMenuItem<int?>(value: row['id'] as int, child: Text(_str(row['name']), overflow: TextOverflow.ellipsis))),
+                ],
+                onChanged: _settled || _saving ? null : (value) => setState(() => _externalSupplierId = value),
+              )),
+              const SizedBox(width: 7),
+              IconButton.filledTonal(
+                tooltip: 'Registrar proveedor',
+                onPressed: _settled || _saving ? null : _createSupplierInline,
+                icon: const Icon(Icons.add),
+              ),
+            ]),
+            if (_externalSupplierId == null) ...[
+              const SizedBox(height: 7),
+              TextField(controller: _externalSupplierName, decoration: const InputDecoration(labelText: 'Nombre del proveedor (opcional)')),
+            ],
+            const SizedBox(height: 8),
             SizedBox(width: double.infinity, child: OutlinedButton.icon(
               onPressed: _settled || _saving ? null : _addExternalPart,
-              icon: const Icon(Icons.add_shopping_cart),
+              icon: const Icon(Icons.add),
               label: const Text('Agregar pieza externa'),
             )),
-            if (_externalParts.isNotEmpty)
+            if (_externalParts.isNotEmpty) ...[
+              const Divider(),
               ..._externalParts.map((part) => _settlementLine(
                 '${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)} · ${_str(part['supplier_name'], 'Sin proveedor')}',
                 _money(part['line_total']),
               )),
+            ],
           ],
           const Divider(height: 18),
           CheckboxListTile(
@@ -3568,16 +3608,14 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
             value: _noMaterials,
             controlAffinity: ListTileControlAffinity.leading,
             title: const Text('No se utilizaron refacciones', style: TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: const Text('Confirma cuando el servicio no requirió materiales', style: TextStyle(fontSize: 11)),
-            onChanged: _settled || _saving ? null : (value) {
-              setState(() {
-                _noMaterials = value == true;
-                if (_noMaterials) {
-                  _inventoryEnabled = false;
-                  _externalEnabled = false;
-                }
-              });
-            },
+            subtitle: const Text('Confirma si el servicio no requirió materiales', style: TextStyle(fontSize: 11)),
+            onChanged: _settled || _saving ? null : (value) => setState(() {
+              _noMaterials = value == true;
+              if (_noMaterials) {
+                _inventoryEnabled = false;
+                _externalEnabled = false;
+              }
+            }),
           ),
           const SizedBox(height: 8),
           SizedBox(width: double.infinity, child: FilledButton.icon(
@@ -3587,7 +3625,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
           )),
         ])),
         const SizedBox(height: 14),
-                if (!_settled && due > 0.01) ...[
+        if (!_settled && due > 0.01) ...[
           const SectionHeading('Forma de pago', subtitle: 'Se liquida el saldo completo, igual que en el POS.'),
           const SizedBox(height: 8),
           SegmentedButton<String>(
