@@ -1116,25 +1116,27 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     setState(() => busy = true);
     try {
       final width = labelPaper == '50x30' ? 50.0 : 40.0;
-      final height = 30.0;
+      final fontScale = labelDensity == 'high' ? 1.12 : labelDensity == 'low' ? .88 : 1.0;
       final doc = pw.Document();
       doc.addPage(pw.Page(
-        pageFormat: PdfPageFormat(width * PdfPageFormat.mm, height * PdfPageFormat.mm,
-          marginAll: 2 * PdfPageFormat.mm),
-        build: (_) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        pageFormat: PdfPageFormat(width * PdfPageFormat.mm, 30 * PdfPageFormat.mm,
+          marginAll: 1.5 * PdfPageFormat.mm),
+        build: (_) => pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.center,
           children: [
-            pw.Text('EF-0000-0001', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-            if (labelShowClient) pw.Text('Cliente: Juan Pérez', maxLines: 1,
-              style: const pw.TextStyle(fontSize: 7)),
-            if (labelShowService) pw.Text('Cambio de pantalla', maxLines: 1,
-              style: const pw.TextStyle(fontSize: 7)),
-            pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
-              pw.Expanded(child: pw.Text('eShokFix', style: const pw.TextStyle(fontSize: 6))),
-              pw.BarcodeWidget(barcode: pw.Barcode.qrCode(),
-                data: 'ESHOKFIX:ORDER:TEST', width: 17, height: 17),
-            ]),
+            pw.Expanded(child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              mainAxisAlignment: pw.MainAxisAlignment.center,
+              children: [
+                pw.Text('EF-0000-0001', style: pw.TextStyle(fontSize: 8 * fontScale, fontWeight: pw.FontWeight.bold)),
+                if (labelShowClient) pw.Text('Juan Pérez', maxLines: 1,
+                  style: pw.TextStyle(fontSize: 6.5 * fontScale)),
+                if (labelShowService) pw.Text('Cambio de pantalla', maxLines: 1,
+                  style: pw.TextStyle(fontSize: 6.5 * fontScale)),
+              ],
+            )),
+            pw.BarcodeWidget(barcode: pw.Barcode.qrCode(),
+              data: 'ESHOKFIX:ORDER:TEST', width: 17, height: 17),
           ],
         ),
       ));
@@ -1319,7 +1321,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
           initialValue: labelDensity,
-          decoration: const InputDecoration(labelText: 'Densidad de impresión'),
+          decoration: const InputDecoration(labelText: 'Tamaño de texto en etiqueta'),
           items: const [
             DropdownMenuItem(value: 'low', child: Text('Baja')),
             DropdownMenuItem(value: 'medium', child: Text('Media')),
