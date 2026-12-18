@@ -387,7 +387,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
   }
 
   Future<void> _printOrderLabel(int orderId, {required String clientName, required String service, required String equipment}) async {
-    final folio = await widget.store.orderFolio(orderId);
+    final savedOrder = await widget.store.order(orderId);
+    final folio = _str(savedOrder?['folio'], 'EF-$orderId');
     final doc = pw.Document();
     doc.addPage(pw.Page(
       pageFormat: const PdfPageFormat(70 * PdfPageFormat.mm, 35 * PdfPageFormat.mm, marginAll: 2.5 * PdfPageFormat.mm),
