@@ -713,7 +713,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, 240 * PdfPageFormat.mm),
         margin: const pw.EdgeInsets.all(12),
         build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          pw.Center(child: pw.Text('eShokFix', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
+          pw.Center(child: pw.Text('eShokFix', style: const pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
           pw.Center(child: pw.Text('COMPROBANTE DE SERVICIO', style: const pw.TextStyle(fontSize: 9))),
           pw.Divider(),
           pw.Text('Folio: ${_str(order['folio'])}'),
@@ -724,14 +724,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           pw.Text('Mano de obra: ${_money(order['labor'])}'),
           pw.Text('Refacciones: ${_money(order['parts_total'])}'),
           pw.Text('Descuento: ${_money(order['discount'])}'),
-          pw.Text('TOTAL: ${_money(order['total'])}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          pw.Text('TOTAL: ${_money(order['total'])}', style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
           pw.Text('Anticipos y pagos: ${_money(order['paid'])}'),
           pw.Text('Saldo: ${_money((_num(order['total']) - _num(order['paid'])).clamp(0.0, double.infinity))}'),
           pw.Divider(),
           pw.Text(_num(order['warranty_days']) > 0
             ? 'GARANTÍA: ${_str(order['warranty_type_name'], 'Garantía registrada')} · ${_num(order['warranty_days']).round()} días'
             : 'SERVICIO SIN GARANTÍA',
-            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+            style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
           if (_str(order['warranty_coverage']).isNotEmpty) pw.Text('Cubre: ${_str(order['warranty_coverage'])}'),
           if (_str(order['warranty_claim_process']).isNotEmpty) pw.Text('Cómo hacerla válida: ${_str(order['warranty_claim_process'])}'),
           if (_str(order['warranty_resolution']).isNotEmpty) pw.Text('Solución: ${_str(order['warranty_resolution'])}'),
@@ -745,9 +745,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         name: 'eShokFix-${_str(order['folio'])}-reimpresion.pdf',
       ));
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo reimprimir el ticket: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo reimprimir el ticket: $error')),
+        );
+      }
     }
   }
 
@@ -3226,13 +3228,13 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         widget.store.inventory(),
       ]);
       if (!mounted) return;
-      final inventory = values[0] as List<Map<String, Object?>>;
-      final external = values[1] as List<Map<String, Object?>>;
+      final inventory = values[0];
+      final external = values[1];
       setState(() {
         _inventoryParts = inventory;
         _externalParts = external;
-        _supplierOptions = values[2] as List<Map<String, Object?>>;
-        _inventoryCatalog = (values[3] as List<Map<String, Object?>>)
+        _supplierOptions = values[2];
+        _inventoryCatalog = values[3]
             .where((item) => _num(item['stock']) > 0).toList();
         _inventoryEnabled = _inventoryEnabled || inventory.isNotEmpty;
         _externalEnabled = _externalEnabled || external.isNotEmpty;
@@ -3517,6 +3519,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
   Widget build(BuildContext context) {
     final due = _remaining;
     final preset = _isPresetWarranty;
+    final messenger = ScaffoldMessenger.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Liquidar servicio')),
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -3594,7 +3597,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
                   icon: const Icon(Icons.delete_outline, color: Color(0xFFB65E69)),
                   onPressed: _settled || _saving ? null : () async {
                     try { await widget.store.removeOrderPart(widget.order['id'] as int, part['id'] as int); await _loadMaterials(); }
-                    catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error'))); }
+                    catch (error) { if (mounted) messenger.showSnackBar(SnackBar(content: Text('$error'))); }
                   },
                 ),
               )),
@@ -3660,7 +3663,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
                   icon: const Icon(Icons.delete_outline, color: Color(0xFFB65E69)),
                   onPressed: _settled || _saving ? null : () async {
                     try { await widget.store.removeExternalOrderPart(widget.order['id'] as int, part['id'] as int); await _loadMaterials(); }
-                    catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error'))); }
+                    catch (error) { if (mounted) messenger.showSnackBar(SnackBar(content: Text('$error'))); }
                   },
                 ),
               )),
