@@ -396,6 +396,7 @@ class LocalStore {
           authorized_by TEXT DEFAULT '', authorization_method TEXT DEFAULT '', authorization_note TEXT DEFAULT '',
           evidence_missing_categories TEXT NOT NULL DEFAULT '[]',
           evidence_notice_deleted_at TEXT, evidence_notice_deleted_by TEXT DEFAULT '', evidence_locked_at TEXT,
+          materials_reviewed_at TEXT,
           FOREIGN KEY(client_id) REFERENCES clients(id), FOREIGN KEY(device_id) REFERENCES devices(id))''');
         batch.execute('''CREATE TABLE order_events(
           id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL,
