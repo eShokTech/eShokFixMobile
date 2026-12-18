@@ -1138,7 +1138,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
           ],
         ),
       ));
-      await ExternalActivitySessionGuard.run(() => Printing.layoutPdf(
+      await ExternalActivitySessionGuard.run(() => _printForDestination(
+        widget.store, destination: 'label',
         onLayout: (_) async => doc.save(),
         name: 'eShokFix-etiqueta-prueba.pdf',
       ));
@@ -1223,7 +1224,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
           ],
         ),
       ));
-      await ExternalActivitySessionGuard.run(() => Printing.layoutPdf(
+      await ExternalActivitySessionGuard.run(() => _printForDestination(
+        widget.store, destination: 'ticket',
         onLayout: (_) async => doc.save(),
         name: 'eShokFix-prueba-${paper}mm.pdf',
       ));
