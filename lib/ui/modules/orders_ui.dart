@@ -3075,7 +3075,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialog) {
-        final selected = _supplierOptions.where((row) => row['id'] == supplierId).toList();
         return AlertDialog(
           title: const Text('Pieza externa'),
           content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
