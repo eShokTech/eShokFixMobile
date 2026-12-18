@@ -1157,7 +1157,10 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     required String selectedUrl,
     required ValueChanged<Printer?> onChanged,
   }) {
-    final selected = availablePrinters.where((printer) => printer.url == selectedUrl).firstOrNull;
+    Printer? selected;
+    for (final printer in availablePrinters) {
+      if (printer.url == selectedUrl) { selected = printer; break; }
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
       const SizedBox(height: 3),
@@ -1349,7 +1352,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       ])),
       const SizedBox(height: 12),
       GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Row(children [
+        const Row(children: [
           Icon(Icons.print_outlined, color: eShokPurple, size: 24),
           SizedBox(width: 8),
           Expanded(child: Text('Impresora', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
