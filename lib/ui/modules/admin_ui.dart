@@ -1257,7 +1257,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final width = paper == '58' ? 58.0 : 80.0;
-    return PageFrame(child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SectionHeading('Impresoras y tickets',
         subtitle: 'Configura el papel, el contenido y la presentación de tus comprobantes.'),
       const SizedBox(height: 12),
@@ -1455,7 +1455,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       const SizedBox(height: 12),
       FilledButton.icon(onPressed: loaded ? _save : null,
         icon: const Icon(Icons.save_outlined), label: const Text('Guardar configuración de impresión')),
-    ]));
+    ]);
   }
 }
 
