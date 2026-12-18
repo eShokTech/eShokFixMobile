@@ -426,7 +426,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         ),
       ]),
     ));
-    await Printing.layoutPdf(onLayout: (_) async => doc.save(), name: 'Etiqueta-$folio.pdf');
+    await _printForDestination(widget.store, destination: 'label', onLayout: (_) async => doc.save(), name: 'Etiqueta-$folio.pdf');
   }
 
   Widget _section(String title, String subtitle, IconData icon, List<Widget> children) =>
@@ -740,7 +740,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           pw.Center(child: pw.Text('Gracias por confiar en nuestro taller.')),
         ]),
       ));
-      await ExternalActivitySessionGuard.run(() => Printing.layoutPdf(
+      await ExternalActivitySessionGuard.run(() => _printForDestination(widget.store,
+        destination: 'ticket',
         onLayout: (_) async => doc.save(),
         name: 'eShokFix-${_str(order['folio'])}-reimpresion.pdf',
       ));
@@ -3478,7 +3479,8 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     setState(() => _printBusy = true);
     try {
       final bytes = await _ticketPdf();
-      await ExternalActivitySessionGuard.run(() => Printing.layoutPdf(
+      await ExternalActivitySessionGuard.run(() => _printForDestination(widget.store,
+        destination: 'ticket',
         onLayout: (_) async => bytes,
         name: 'eShokFix-${_str(widget.order['folio'])}-garantia.pdf',
       ));
