@@ -3160,8 +3160,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
   final _externalPrice = TextEditingController();
   final _externalSupplierName = TextEditingController();
   int? _externalSupplierId;
-  bool _inventoryEnabled = false;
-  bool _externalEnabled = false;
 
   Future<void> _loadMaterials() async {
     try {
