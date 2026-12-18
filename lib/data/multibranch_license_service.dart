@@ -87,6 +87,9 @@ class MultibranchLicenseState {
   int get branchLimit => (payload['branch_limit'] as num?)?.toInt() ?? 1;
   int get devicesPerBranch =>
       (payload['devices_per_branch'] as num?)?.toInt() ?? 1;
+  bool get supportsTechnicianRoster =>
+      syncAuthorized && devicesPerBranch > 1 && branchLimit <= 1 &&
+      payload['technicians_enabled'] != false;
 
   DateTime? get expiresAt {
     final value = payload['expires_at']?.toString();
