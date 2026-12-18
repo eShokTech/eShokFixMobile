@@ -171,6 +171,19 @@ Future<void> _createOrderPartsTable(DatabaseExecutor db) async {
   await db.execute('CREATE INDEX idx_order_parts_order ON order_parts(order_id)');
 }
 
+Future<void> _createExternalOrderPartsTable(DatabaseExecutor db) async {
+  await db.execute('''CREATE TABLE order_external_parts(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL,
+    description TEXT NOT NULL, quantity REAL NOT NULL DEFAULT 1,
+    supplier_id INTEGER, supplier_name TEXT NOT NULL DEFAULT '',
+    unit_cost REAL NOT NULL DEFAULT 0, line_total REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(order_id) REFERENCES service_orders(id) ON DELETE CASCADE,
+    FOREIGN KEY(supplier_id) REFERENCES suppliers(id)
+  )''');
+  await db.execute('CREATE INDEX idx_order_external_parts_order ON order_external_parts(order_id)');
+}
+
 Future<void> _createPurchaseTables(DatabaseExecutor db) async {
   await db.execute('''CREATE TABLE suppliers(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -351,7 +364,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 22,
+      version: 23,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -494,6 +507,7 @@ class LocalStore {
         await batch.commit(noResult: true);
         await _createPurchaseTables(db);
         await _createOrderPartsTable(db);
+        await _createExternalOrderPartsTable(db);
         await _createFinancialTables(db);
         await _createOrderRefundTable(db);
         await _createAppNotificationsTable(db);
@@ -574,6 +588,10 @@ class LocalStore {
         }
         if (oldVersion < 16) {
           await db.execute("ALTER TABLE service_orders ADD COLUMN service_name TEXT NOT NULL DEFAULT 'Diagnóstico'");
+        }
+        if (oldVersion < 23) {
+          await db.execute('ALTER TABLE service_orders ADD COLUMN materials_reviewed_at TEXT');
+          await _createExternalOrderPartsTable(db);
         }
         if (oldVersion < 22) {
           await db.execute("ALTER TABLE users ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '[]'");
