@@ -3178,7 +3178,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
               const SizedBox(height: 10),
               if (_supplierOptions.isNotEmpty)
                 DropdownButtonFormField<int?>(
-                  value: supplierId,
+                  initialValue: supplierId,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Proveedor registrado (opcional)'),
                   items: [
@@ -3215,7 +3215,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
               } catch (error) {
                 if (dialogContext.mounted) {
                   setDialog(() => saving = false);
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('$error')));
                 }
               }
             }, child: Text(saving ? 'Guardando…' : 'Agregar pieza')),
