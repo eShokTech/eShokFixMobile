@@ -379,9 +379,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
             equipment: '${_brand.text.trim()} ${_model.text.trim()}'.trim(),
           );
         } catch (error) {
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('El expediente se creó, pero no se pudo imprimir la etiqueta: $error')),
-          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('El expediente se creó, pero no se pudo imprimir la etiqueta: $error')),
+            );
+          }
         }
       }
       if (mounted) widget.onCreated();
@@ -406,13 +408,13 @@ class _NewOrderPageState extends State<NewOrderPage> {
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           mainAxisAlignment: pw.MainAxisAlignment.center,
           children: [
-            pw.Text('eShokFix', style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold)),
+            pw.Text('eShokFix', style: const pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 2),
-            pw.Text(folio, style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+            pw.Text(folio, style: const pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 3),
             pw.Text(clientName, maxLines: 1, style: const pw.TextStyle(fontSize: 7)),
             pw.Text(equipment, maxLines: 1, style: const pw.TextStyle(fontSize: 6)),
-            pw.Text(service, maxLines: 2, style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold)),
+            pw.Text(service, maxLines: 2, style: const pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold)),
           ],
         )),
         pw.SizedBox(width: 2 * PdfPageFormat.mm),
@@ -3213,9 +3215,11 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
       if (!mounted) return;
       _inventorySearch.clear();
       await _loadMaterials();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${_str(item['name'])} agregado y descontado del inventario.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${_str(item['name'])} agregado y descontado del inventario.')),
+        );
+      }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     }
