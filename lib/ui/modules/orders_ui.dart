@@ -196,7 +196,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
         widget.store.setting('warranty.types', fallback: '[]'),
         widget.store.setting('workshop.technicians', fallback: '[]'),
       ]);
-      final technicianNames = (jsonDecode(settings[2]) as List).whereType<String>().toList();
+      List<String> technicianNames = <String>[];
+      try { technicianNames = (jsonDecode(settings[2]) as List).whereType<String>().toList(); } catch (_) {}
       final techniciansEnabled = license?.supportsTechnicianRoster == true;
       final rawServices = settings[0];
       List<Map<String, Object?>> services = [];
