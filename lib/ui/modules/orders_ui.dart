@@ -80,13 +80,15 @@ class _PatternLockPadState extends State<PatternLockPad> {
     const SizedBox(height:8),
     SizedBox(width:270,height:270,child:LayoutBuilder(builder:(context,c){
       final size=Size(c.maxWidth,c.maxHeight);
-      return GestureDetector(onPanStart:(d){_nodes.clear();_add(d.localPosition,size);},onPanUpdate:(d)=>_add(d.localPosition,size),onPanEnd:(_)=>widget.onChanged(List.unmodifiable(_nodes)),child:CustomPaint(size:size,painter:_PatternLockPainter(List.unmodifiable(_nodes))));
+      return GestureDetector(onPanStart:(d){_nodes.clear();_add(d.localPosition,size);},onPanUpdate:(d)=>_add(d.localPosition,size),onPanEnd:(_)=>widget.onChanged(List.unmodifiable(_nodes)),child:CustomPaint(size:size,painter:_PatternLockPainter(List.unmodifiable(_nodes), Directionality.of(context))));
     })),
     Text(_nodes.length<4?'Selecciona al menos 4 puntos.':'${_nodes.length} puntos seleccionados',style:const TextStyle(fontSize:10,color:eShokPurple,fontWeight:FontWeight.w700)),
   ]);
 }
 class _PatternLockPainter extends CustomPainter {
-  _PatternLockPainter(this.nodes); final List<int> nodes;
+  _PatternLockPainter(this.nodes, this.textDirection);
+  final List<int> nodes;
+  final TextDirection textDirection;
   @override void paint(Canvas canvas,Size size){
     final w=size.width/3,h=size.height/3;
     Offset at(int n)=>Offset((n%3+.5)*w,(n~/3+.5)*h);
@@ -99,13 +101,13 @@ class _PatternLockPainter extends CustomPainter {
       if(nodes.isNotEmpty&&nodes.first==i){
         final marker=Paint()..color=eShokPurpleLight..style=PaintingStyle.stroke..strokeWidth=2.5;
         canvas.drawCircle(c,19,marker);
-        final label=TextPainter(text:const TextSpan(text:'INICIO',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:eShokPurple)),textDirection:TextDirection.values.first)..layout();
+        final label=TextPainter(text:const TextSpan(text:'INICIO',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:eShokPurple)),textDirection:textDirection)..layout();
         label.paint(canvas,Offset(c.dx-label.width/2,c.dy-34));
       }
       if(nodes.length>1&&nodes.last==i){
         final marker=Paint()..color=eShokPurple..style=PaintingStyle.stroke..strokeWidth=2.5;
         canvas.drawCircle(c,20,marker);
-        final label=TextPainter(text:const TextSpan(text:'FINAL',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:eShokPurple)),textDirection:TextDirection.values.first)..layout();
+        final label=TextPainter(text:const TextSpan(text:'FINAL',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:eShokPurple)),textDirection:textDirection)..layout();
         label.paint(canvas,Offset(c.dx-label.width/2,c.dy-35));
       }
     }
