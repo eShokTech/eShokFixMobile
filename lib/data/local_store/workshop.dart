@@ -1198,12 +1198,6 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }
     }
     if (canonicalNext == 'ENTREGADO') {
-      final inventoryParts = await orderParts(id);
-      final externalParts = await orderExternalParts(id);
-      if ((inventoryParts.isNotEmpty || externalParts.isNotEmpty) &&
-          (current['materials_reviewed_at']?.toString() ?? '').isEmpty) {
-        throw StateError('Antes de entregar, revisa y confirma las refacciones y materiales desde Liquidar servicio.');
-      }
       final total = (current['total'] as num?)?.toDouble() ?? 0;
       final balance = FinancialRules.money(total - ((current['paid'] as num?)?.toDouble() ?? 0));
       // A non-repairable diagnostic has no service charge and no warranty to activate.
