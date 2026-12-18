@@ -3193,7 +3193,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
 
   List<Map<String, Object?>> get _matchingInventory {
     final query = _inventorySearch.text.trim().toLowerCase();
-    if (query.isEmpty) return _inventoryCatalog.take(8).toList();
+    if (query.isEmpty) return const [];
     final compact = query.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
     return _inventoryCatalog.where((item) {
       final name = _str(item['name']).toLowerCase();
