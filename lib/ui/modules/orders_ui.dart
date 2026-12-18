@@ -99,13 +99,13 @@ class _PatternLockPainter extends CustomPainter {
       if(nodes.isNotEmpty&&nodes.first==i){
         final marker=Paint()..color=eShokPurpleLight..style=PaintingStyle.stroke..strokeWidth=2.5;
         canvas.drawCircle(c,19,marker);
-        final label=TextPainter(text:const TextSpan(text:'INICIO',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:eShokPurple)),textDirection:TextDirection.ltr)..layout();
+        final label=TextPainter(text:const TextSpan(text:'INICIO',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:eShokPurple)),textDirection:TextDirection.values.first)..layout();
         label.paint(canvas,Offset(c.dx-label.width/2,c.dy-34));
       }
       if(nodes.length>1&&nodes.last==i){
         final marker=Paint()..color=eShokPurple..style=PaintingStyle.stroke..strokeWidth=2.5;
         canvas.drawCircle(c,20,marker);
-        final label=TextPainter(text:const TextSpan(text:'FINAL',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:eShokPurple)),textDirection:TextDirection.ltr)..layout();
+        final label=TextPainter(text:const TextSpan(text:'FINAL',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:eShokPurple)),textDirection:TextDirection.values.first)..layout();
         label.paint(canvas,Offset(c.dx-label.width/2,c.dy-35));
       }
     }
