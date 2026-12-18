@@ -3105,6 +3105,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     _rate.dispose();
     _reference.dispose();
     _inventorySearch.dispose();
+    _inventoryQuantity.dispose();
     _externalDescription.dispose();
     _externalQuantity.dispose();
     _externalPrice.dispose();
@@ -3147,16 +3148,15 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     }
   }
 
-  bool _materialsReviewed = false;
   bool _materialsLoading = true;
   bool _inventoryEnabled = false;
   bool _externalEnabled = false;
-  bool _noMaterials = false;
   List<Map<String, Object?>> _inventoryParts = [];
   List<Map<String, Object?>> _externalParts = [];
   List<Map<String, Object?>> _supplierOptions = [];
   List<Map<String, Object?>> _inventoryCatalog = [];
   final _inventorySearch = TextEditingController();
+  final _inventoryQuantity = TextEditingController(text: '1');
   final _externalDescription = TextEditingController();
   final _externalQuantity = TextEditingController(text: '1');
   final _externalPrice = TextEditingController();
@@ -3169,11 +3169,9 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         widget.store.orderParts(widget.order['id'] as int),
         widget.store.orderExternalParts(widget.order['id'] as int),
         widget.store.orderPartSupplierOptions(),
-        widget.store.order(widget.order['id'] as int),
         widget.store.inventory(),
       ]);
       if (!mounted) return;
-      final order = values[3] as Map<String, Object?>?;
       final inventory = values[0] as List<Map<String, Object?>>;
       final external = values[1] as List<Map<String, Object?>>;
       setState(() {
@@ -3182,10 +3180,8 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         _supplierOptions = values[2] as List<Map<String, Object?>>;
         _inventoryCatalog = (values[4] as List<Map<String, Object?>>)
             .where((item) => _num(item['stock']) > 0).toList();
-        _inventoryEnabled = inventory.isNotEmpty;
-        _externalEnabled = external.isNotEmpty;
-        _noMaterials = inventory.isEmpty && external.isEmpty;
-        _materialsReviewed = _str(order?['materials_reviewed_at']).isNotEmpty;
+        _inventoryEnabled = _inventoryEnabled || inventory.isNotEmpty;
+        _externalEnabled = _externalEnabled || external.isNotEmpty;
         _materialsLoading = false;
       });
     } catch (_) {
@@ -3211,9 +3207,12 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
 
   Future<void> _addInventoryItem(Map<String, Object?> item) async {
     try {
-      await widget.store.addOrderPart(widget.order['id'] as int, item['id'] as int, 1);
+      final quantity = double.tryParse(_inventoryQuantity.text.trim().replaceAll(',', '.')) ?? 1;
+      if (!quantity.isFinite || quantity <= 0) throw ArgumentError('Indica una cantidad válida.');
+      await widget.store.addOrderPart(widget.order['id'] as int, item['id'] as int, quantity);
       if (!mounted) return;
       _inventorySearch.clear();
+      _inventoryQuantity.text = '1';
       await _loadMaterials();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -3276,30 +3275,8 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     });
   }
 
-  Future<void> _confirmMaterialsReviewed() async {
-    if (!_inventoryEnabled && !_externalEnabled && !_noMaterials) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Selecciona inventario, pieza externa o confirma que no se usaron materiales.')));
-      return;
-    }
-    if (_noMaterials && (_inventoryParts.isNotEmpty || _externalParts.isNotEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Hay materiales registrados. No puedes confirmar que no se utilizaron refacciones.')));
-      return;
-    }
-    try {
-      await widget.store.confirmOrderMaterialsReview(widget.order['id'] as int);
-      await _loadMaterials();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Materiales verificados. Ya puedes liquidar.')));
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
-    }
-  }
-
   Future<void> _complete({required bool printTicket}) async {
     if (_saving || _settled) return;
-    if (!_materialsReviewed) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Primero revisa y confirma las refacciones y materiales utilizados.')));
-      return;
-    }
     if (_remaining > 0.01) {
       if (_method == 'EFECTIVO') {
         if (_currency == 'USD' && (_exchangeRate <= 0 || ! _exchangeRate.isFinite)) {
@@ -3366,7 +3343,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
       widget.onSettled();
       if (printTicket) await _printTicket();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servicio cobrado. Garantía activada y equipo marcado como entregado.')));
+      Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
         setState(() => _saving = false);
@@ -3514,7 +3491,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
             subtitle: const Text('Busca por nombre, SKU o código de barras', style: TextStyle(fontSize: 11)),
             onChanged: _settled || _saving ? null : (value) => setState(() {
               _inventoryEnabled = value == true;
-              if (_inventoryEnabled) _noMaterials = false;
             }),
           ),
           if (_inventoryEnabled) ...[
@@ -3536,6 +3512,11 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
               ),
             ]),
             const SizedBox(height: 5),
+            SizedBox(width: 120, child: TextField(
+              controller: _inventoryQuantity,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Cantidad', isDense: true),
+            )),
             ..._matchingInventory.map((item) => ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
@@ -3551,9 +3532,19 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
               const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No hay coincidencias con existencias disponibles.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D)))),
             if (_inventoryParts.isNotEmpty) ...[
               const Divider(),
-              ..._inventoryParts.map((part) => _settlementLine(
-                '${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)}',
-                'Inventario descontado · sin cargo duplicado',
+              ..._inventoryParts.map((part) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text('${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Inventario descontado · sin cargo duplicado', style: TextStyle(fontSize: 10)),
+                trailing: IconButton(
+                  tooltip: 'Quitar pieza de la orden',
+                  icon: const Icon(Icons.delete_outline, color: Color(0xFFB65E69)),
+                  onPressed: _settled || _saving ? null : () async {
+                    try { await widget.store.removeOrderPart(widget.order['id'] as int, part['id'] as int); await _loadMaterials(); }
+                    catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error'))); }
+                  },
+                ),
               )),
             ],
           ],
@@ -3566,7 +3557,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
             subtitle: const Text('Registra materiales comprados fuera del inventario', style: TextStyle(fontSize: 11)),
             onChanged: _settled || _saving ? null : (value) => setState(() {
               _externalEnabled = value == true;
-              if (_externalEnabled) _noMaterials = false;
             }),
           ),
           if (_externalEnabled) ...[
@@ -3608,33 +3598,22 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
             )),
             if (_externalParts.isNotEmpty) ...[
               const Divider(),
-              ..._externalParts.map((part) => _settlementLine(
-                '${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)} · ${_str(part['supplier_name'], 'Sin proveedor')}',
-                _money(part['line_total']),
+              ..._externalParts.map((part) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text('${_str(part['description'])} × ${_num(part['quantity']).toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('${_str(part['supplier_name'], 'Sin proveedor')} · ${_money(part['line_total'])}', style: const TextStyle(fontSize: 10)),
+                trailing: IconButton(
+                  tooltip: 'Quitar pieza externa',
+                  icon: const Icon(Icons.delete_outline, color: Color(0xFFB65E69)),
+                  onPressed: _settled || _saving ? null : () async {
+                    try { await widget.store.removeExternalOrderPart(widget.order['id'] as int, part['id'] as int); await _loadMaterials(); }
+                    catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error'))); }
+                  },
+                ),
               )),
             ],
           ],
-          const Divider(height: 18),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _noMaterials,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('No se utilizaron refacciones', style: TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: const Text('Confirma si el servicio no requirió materiales', style: TextStyle(fontSize: 11)),
-            onChanged: _settled || _saving ? null : (value) => setState(() {
-              _noMaterials = value == true;
-              if (_noMaterials) {
-                _inventoryEnabled = false;
-                _externalEnabled = false;
-              }
-            }),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(width: double.infinity, child: FilledButton.icon(
-            onPressed: _settled || _saving || _materialsLoading ? null : _confirmMaterialsReviewed,
-            icon: Icon(_materialsReviewed ? Icons.verified : Icons.fact_check_outlined),
-            label: Text(_materialsReviewed ? 'Materiales confirmados' : 'Confirmar refacciones y materiales'),
-          )),
         ])),
         const SizedBox(height: 14),
         if (!_settled && due > 0.01) ...[
@@ -3684,6 +3663,12 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
               ),
             ],
             const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: _settlementMoneyHighlight('Anticipo', _money(_paid), color: const Color(0xFF6F647E))),
+              const SizedBox(width: 9),
+              Expanded(child: _settlementMoneyHighlight('Faltante', _money(due), color: eShokPurple, prominent: true)),
+            ]),
+            const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerLeft,
               child: ConstrainedBox(
@@ -3727,11 +3712,11 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
                 Expanded(child: GlassCard(
                   padding: const EdgeInsets.all(13),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Cambio', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 5),
+                    const Text('Cambio', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 7),
                     FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
                       child: Text(_money((_receivedInMxn - due).clamp(0.0, double.infinity).toDouble()),
-                        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: eShokPurple))),
+                        style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: eShokPurple))),
                   ]),
                 )),
               ],
@@ -3772,13 +3757,13 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         const SizedBox(height: 16),
         if (!_settled) ...[
           SizedBox(width: double.infinity, child: OutlinedButton.icon(
-            onPressed: _saving || !_materialsReviewed ? null : () => _complete(printTicket: false),
+            onPressed: _saving ? null : () => _complete(printTicket: false),
             icon: const Icon(Icons.check_circle_outline),
             label: Text(_saving ? 'Procesando…' : 'COBRAR SIN TICKET'),
           )),
           const SizedBox(height: 9),
           SizedBox(width: double.infinity, child: FilledButton.icon(
-            onPressed: _saving || !_materialsReviewed ? null : () => _complete(printTicket: true),
+            onPressed: _saving ? null : () => _complete(printTicket: true),
             icon: const Icon(Icons.print_outlined),
             label: const Text('COBRAR CON TICKET'),
           )),
@@ -3797,6 +3782,16 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     );
   }
 }
+
+Widget _settlementMoneyHighlight(String label, String value, {required Color color, bool prominent = false}) => GlassCard(
+  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+    const SizedBox(height: 5),
+    FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+      child: Text(value, style: TextStyle(fontSize: prominent ? 24 : 20, fontWeight: FontWeight.w900, color: color))),
+  ]),
+);
 
 Widget _settlementLine(String label, String value, {bool strong = false}) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 4),
