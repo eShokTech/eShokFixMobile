@@ -3578,7 +3578,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(_currency == 'USD' ? 'Dólares recibidos' : 'Efectivo recibido',
+                      Text(_currency == 'USD' ? 'Dólares' : 'Efectivo',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 7),
                       TextField(
@@ -3596,8 +3596,31 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            Text('Equivalente: ${_money(_receivedInMxn)} · Cambio: ${_money((_receivedInMxn - due).clamp(0.0, double.infinity).toDouble())}', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (_currency == 'USD') Expanded(child: GlassCard(
+                  padding: const EdgeInsets.all(13),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Equivalente en MXN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 5),
+                    FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+                      child: Text(_money(_receivedInMxn), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: eShokPurple))),
+                  ]),
+                )),
+                if (_currency == 'USD') const SizedBox(width: 8),
+                Expanded(child: GlassCard(
+                  padding: const EdgeInsets.all(13),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Cambio', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 5),
+                    FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+                      child: Text(_money((_receivedInMxn - due).clamp(0.0, double.infinity).toDouble()),
+                        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: eShokPurple))),
+                  ]),
+                )),
+              ],
+            ),
           ],
           if (_method == 'TRANSFERENCIA' || _method == 'TARJETA') ...[
             const SizedBox(height: 10),
