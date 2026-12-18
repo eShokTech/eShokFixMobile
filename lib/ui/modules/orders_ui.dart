@@ -29,6 +29,64 @@ class _OrdersPageState extends State<OrdersPage> {
     super.dispose();
   }
   void _newOrder() => widget.open('nueva_orden');
+
+  Future<void> _scanOrderLabel() async {
+    final code = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
+    );
+    if (code == null || !mounted) return;
+    final match = RegExp(r'^ESHOKFIX:ORDER:(\\d+)
+  @override
+  Widget build(BuildContext context) => PageFrame(child: Column(children: [
+    SectionHeading('Órdenes de servicio', subtitle: 'Recepción, diagnóstico, reparación y entrega', trailing: _can('orders.manage') ? FilledButton.tonalIcon(onPressed: _newOrder, icon: const Icon(Icons.add, size: 18), label: const Text('Nueva')) : null),
+    const SizedBox(height: 14),
+    TextField(controller: _search, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar folio, cliente, teléfono o modelo'), onChanged: (_) => setState(_refresh)),
+    const SizedBox(height: 9),
+    SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: [
+      _filterChip('Todas', ''), ...OrderWorkflow.statuses.map((s) => _filterChip(OrderWorkflow.label(s), s)),
+    ])),
+    const SizedBox(height: 7),
+    Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) {
+      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      final rows = snap.data!;
+      if (rows.isEmpty) return const EmptyState(title: 'No hay expedientes', message: 'Prueba otra búsqueda o registra una nueva orden.');
+      return RefreshIndicator(onRefresh: () async => setState(_refresh), child: ListView.builder(physics: const AlwaysScrollableScrollPhysics(), itemCount: rows.length, itemBuilder: (_, i) {
+        final row = rows[i];
+        return OrderListTile(order: row, onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => OrderDetailPage(store: widget.store, orderId: row['id'] as int)),
+          );
+          if (!mounted) return;
+          final freshOrders = await widget.store.orders(query: _search.text, status: _status);
+          if (!mounted) return;
+          setState(() => _future = Future.value(freshOrders));
+        });
+      }));
+    })),
+  ]));
+  Widget _filterChip(String label, String value) => Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(label), selected: _status == value, onSelected: (_) => setState(() { _status = value; _refresh(); }), labelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: _status == value ? eShokPurple : const Color(0xFF766D81)), selectedColor: eShokPurpleLight.withValues(alpha: .35), backgroundColor: Colors.white, side: const BorderSide(color: eShokBorder)));
+}
+
+).firstMatch(code.trim());
+    if (match == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El código no corresponde a una etiqueta de expediente eShokFix.')));
+      return;
+    }
+    final orderId = int.tryParse(match.group(1)!);
+    if (orderId == null) return;
+    final order = await widget.store.order(orderId);
+    if (!mounted) return;
+    if (order == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se encontró el expediente asociado a esta etiqueta.')));
+      return;
+    }
+    await Navigator.push(context, MaterialPageRoute(
+      builder: (_) => OrderDetailPage(store: widget.store, orderId: orderId),
+    ));
+    if (mounted) setState(_refresh);
+  }
   @override
   Widget build(BuildContext context) => PageFrame(child: Column(children: [
     SectionHeading('Órdenes de servicio', subtitle: 'Recepción, diagnóstico, reparación y entrega', trailing: _can('orders.manage') ? FilledButton.tonalIcon(onPressed: _newOrder, icon: const Icon(Icons.add, size: 18), label: const Text('Nueva')) : null),
@@ -154,6 +212,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
   final String _depositMethod = 'EFECTIVO';
   bool _saving = false;
   bool _loading = true;
+  bool _printLabelAfterCreate = false;
 
   Map<String, Object?>? get _selectedService {
     for (final service in _services) {
@@ -302,6 +361,20 @@ class _NewOrderPageState extends State<NewOrderPage> {
       );
       final credential = _accessType == 'pattern' ? jsonEncode(_patternNodes) : _accessValue.text;
       await widget.store.saveOrderAccess(orderId, _accessType, credential);
+      if (_printLabelAfterCreate) {
+        final client = _clients.where((row) => row['id'] == _clientId).firstOrNull;
+        try {
+          await _printOrderLabel(orderId,
+            clientName: _str(client?['name'], 'Cliente'),
+            service: _serviceName,
+            equipment: '${_brand.text.trim()} ${_model.text.trim()}'.trim(),
+          );
+        } catch (error) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('El expediente se creó, pero no se pudo imprimir la etiqueta: $error')),
+          );
+        }
+      }
       if (mounted) widget.onCreated();
     } catch (error) {
       if (mounted) {
@@ -311,6 +384,37 @@ class _NewOrderPageState extends State<NewOrderPage> {
       }
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _printOrderLabel(int orderId, {required String clientName, required String service, required String equipment}) async {
+    final folio = await widget.store.orderFolio(orderId);
+    final doc = pw.Document();
+    doc.addPage(pw.Page(
+      pageFormat: const PdfPageFormat(70 * PdfPageFormat.mm, 35 * PdfPageFormat.mm, marginAll: 2.5 * PdfPageFormat.mm),
+      build: (_) => pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
+        pw.Expanded(child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          mainAxisAlignment: pw.MainAxisAlignment.center,
+          children: [
+            pw.Text('eShokFix', style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 2),
+            pw.Text(folio, style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 3),
+            pw.Text(clientName, maxLines: 1, style: const pw.TextStyle(fontSize: 7)),
+            pw.Text(equipment, maxLines: 1, style: const pw.TextStyle(fontSize: 6)),
+            pw.Text(service, maxLines: 2, style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold)),
+          ],
+        )),
+        pw.SizedBox(width: 2 * PdfPageFormat.mm),
+        pw.BarcodeWidget(
+          barcode: pw.Barcode.qrCode(),
+          data: 'ESHOKFIX:ORDER:$orderId',
+          width: 20 * PdfPageFormat.mm,
+          height: 20 * PdfPageFormat.mm,
+        ),
+      ]),
+    ));
+    await Printing.layoutPdf(onLayout: (_) async => doc.save(), name: 'Etiqueta-$folio.pdf');
   }
 
   Widget _section(String title, String subtitle, IconData icon, List<Widget> children) =>
@@ -462,6 +566,14 @@ class _NewOrderPageState extends State<NewOrderPage> {
           ],
         ),
         _gap(),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _printLabelAfterCreate,
+          onChanged: _saving ? null : (value) => setState(() => _printLabelAfterCreate = value),
+          title: const Text('Imprimir etiqueta del equipo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+          subtitle: const Text('Etiqueta 70 × 35 mm con folio, cliente, reparación y QR para abrir el expediente.', style: TextStyle(fontSize: 10)),
+          secondary: const Icon(Icons.qr_code_2, color: eShokPurple),
+        ),
         const Padding(padding: EdgeInsets.symmetric(vertical: 4),
           child: Text('Al crear el expediente se genera el folio, historial y evento de recepción.',
             style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
