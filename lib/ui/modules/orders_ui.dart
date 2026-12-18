@@ -2201,58 +2201,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         ])),
         const SizedBox(height: 12),
         ])),
-        _sectionLaunchButton('Refacciones y materiales', Icons.build_circle_outlined, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          const Expanded(child: SectionHeading('Refacciones y materiales')),
-          if (_can('orders.manage')) FilledButton.tonalIcon(
-            onPressed: status == 'ENTREGADO' || status == 'CANCELADO' || _str(o['authorization_status'], 'PENDING') != 'APPROVED' ? null : _addPart,
-            icon: const Icon(Icons.add, size: 17),
-            label: const Text('Agregar'),
-          ),
-        ]),
-        const SizedBox(height: 7),
-        FutureBuilder<List<Map<String, Object?>>>(
-          future: widget.store.orderParts(widget.orderId),
-          builder: (context, partsSnap) {
-            if (!partsSnap.hasData) return const LinearProgressIndicator();
-            final rows = partsSnap.data!;
-            if (rows.isEmpty) {
-              return const EmptyState(
-              title: 'Sin refacciones asignadas',
-              message: 'Las refacciones agregadas aquí solo descuentan existencias. Su importe ya está incluido en la cotización y no genera otro cargo.',
-            );
-            }
-            return GlassCard(child: Column(children: rows.map((part) => ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.build_circle_outlined, color: eShokPurple),
-              title: Text(_str(part['description']), style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: Text(
-                _num(part['line_total']) > 0
-                    ? 'Registro anterior · ${_num(part['quantity'])} × ${_money(part['unit_price'])}'
-                    : 'Cantidad: ${_num(part['quantity'])} · Salida de inventario',
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_num(part['line_total']) > 0)
-                    Text(_money(part['line_total']), style: const TextStyle(fontWeight: FontWeight.w900))
-                  else
-                    const Text('Incluida', style: TextStyle(fontSize: 10, color: Color(0xFF746A80), fontWeight: FontWeight.w700)),
-                  if (_can('orders.manage') && status != 'ENTREGADO' && status != 'CANCELADO')
-                    IconButton(
-                      tooltip: 'Quitar refacción y devolver existencia',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _removePart(part),
-                      icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFB65E69)),
-                    ),
-                ],
-              ),
-            )).toList()));
-          },
-        ),
-        const SizedBox(height: 12),
-        ])),
         _sectionLaunchButton('Evidencias', Icons.photo_library_outlined, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SectionHeading('Evidencias', subtitle: 'Registro, consulta y exportación de fotografías'),
         const SizedBox(height: 8),
@@ -3118,6 +3066,9 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
 
   bool _materialsReviewed = false;
   bool _materialsLoading = true;
+  bool _inventoryEnabled = false;
+  bool _externalEnabled = false;
+  bool _noMaterials = false;
   List<Map<String, Object?>> _inventoryParts = [];
   List<Map<String, Object?>> _externalParts = [];
   List<Map<String, Object?>> _supplierOptions = [];
@@ -3132,10 +3083,15 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
       ]);
       if (!mounted) return;
       final order = values[3] as Map<String, Object?>?;
+      final inventory = values[0] as List<Map<String, Object?>>;
+      final external = values[1] as List<Map<String, Object?>>;
       setState(() {
-        _inventoryParts = values[0] as List<Map<String, Object?>>;
-        _externalParts = values[1] as List<Map<String, Object?>>;
+        _inventoryParts = inventory;
+        _externalParts = external;
         _supplierOptions = values[2] as List<Map<String, Object?>>;
+        _inventoryEnabled = inventory.isNotEmpty;
+        _externalEnabled = external.isNotEmpty;
+        _noMaterials = inventory.isEmpty && external.isEmpty;
         _materialsReviewed = _str(order?['materials_reviewed_at']).isNotEmpty;
         _materialsLoading = false;
       });
@@ -3149,7 +3105,10 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
       context: context,
       builder: (_) => OrderPartDialog(store: widget.store, orderId: widget.order['id'] as int),
     );
-    if (saved == true) await _loadMaterials();
+    if (saved == true) {
+      if (mounted) setState(() { _inventoryEnabled = true; _noMaterials = false; });
+      await _loadMaterials();
+    }
   }
 
   Future<void> _addExternalPart() async {
@@ -3164,7 +3123,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
       builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialog) {
         final selected = _supplierOptions.where((row) => row['id'] == supplierId).toList();
         return AlertDialog(
-          title: const Text('Refacción externa'),
+          title: const Text('Pieza externa'),
           content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -3176,24 +3135,41 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
                 Expanded(child: TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Precio al cliente'))),
               ]),
               const SizedBox(height: 10),
-              if (_supplierOptions.isNotEmpty)
-                DropdownButtonFormField<int?>(
+              Row(children: [
+                Expanded(child: DropdownButtonFormField<int?>(
                   initialValue: supplierId,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Proveedor registrado (opcional)'),
+                  decoration: const InputDecoration(labelText: 'Proveedor'),
                   items: [
-                    const DropdownMenuItem<int?>(value: null, child: Text('Escribir proveedor')),
-                    ..._supplierOptions.map((row) => DropdownMenuItem<int?>(value: row['id'] as int, child: Text(_str(row['name'])))),
+                    const DropdownMenuItem<int?>(value: null, child: Text('Sin seleccionar')),
+                    ..._supplierOptions.map((row) => DropdownMenuItem<int?>(value: row['id'] as int, child: Text(_str(row['name']), overflow: TextOverflow.ellipsis))),
                   ],
                   onChanged: (value) => setDialog(() => supplierId = value),
+                )),
+                const SizedBox(width: 7),
+                IconButton.filledTonal(
+                  tooltip: 'Agregar proveedor',
+                  onPressed: saving ? null : () async {
+                    final created = await Navigator.of(dialogContext).push<bool>(
+                      MaterialPageRoute(builder: (_) => SupplierFormPage(store: widget.store)),
+                    );
+                    if (created == true && dialogContext.mounted) {
+                      final refreshed = await widget.store.orderPartSupplierOptions();
+                      if (!dialogContext.mounted) return;
+                      setDialog(() {
+                        _supplierOptions = refreshed;
+                        supplierId = null;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.add),
                 ),
+              ]),
               if (supplierId == null)
                 TextField(controller: supplierName, textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Nombre del proveedor', hintText: 'Se dará de alta si aún no existe'))
-              else
-                Text('Proveedor: ${_str(selected.isEmpty ? '' : selected.first['name'])}'),
+                  decoration: const InputDecoration(labelText: 'Proveedor externo (opcional)')),
               const SizedBox(height: 8),
-              const Text('El importe se agregará al saldo. Verifica que no esté incluido en la cotización original.',
+              const Text('Este importe se agrega al total del servicio. Verifica que no esté incluido en la cotización original.',
                 style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
             ],
           ))),
@@ -3203,7 +3179,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
               final qty = double.tryParse(quantity.text.trim().replaceAll(',', '.'));
               final amount = double.tryParse(price.text.trim().replaceAll(',', '.'));
               if (description.text.trim().isEmpty || qty == null || amount == null || qty <= 0 || amount < 0) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Completa descripción, cantidad e importe válidos.')));
+                ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Completa descripción, cantidad e importe válidos.')));
                 return;
               }
               setDialog(() => saving = true);
@@ -3224,10 +3200,21 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
       }),
     );
     description.dispose(); quantity.dispose(); price.dispose(); supplierName.dispose();
-    if (saved == true) await _loadMaterials();
+    if (saved == true) {
+      if (mounted) setState(() { _externalEnabled = true; _noMaterials = false; });
+      await _loadMaterials();
+    }
   }
 
   Future<void> _confirmMaterialsReviewed() async {
+    if (!_inventoryEnabled && !_externalEnabled && !_noMaterials) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Selecciona inventario, pieza externa o confirma que no se usaron materiales.')));
+      return;
+    }
+    if (_noMaterials && (_inventoryParts.isNotEmpty || _externalParts.isNotEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Hay materiales registrados. No puedes confirmar que no se utilizaron refacciones.')));
+      return;
+    }
     try {
       await widget.store.confirmOrderMaterialsReview(widget.order['id'] as int);
       await _loadMaterials();
