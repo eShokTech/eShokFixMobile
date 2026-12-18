@@ -399,30 +399,39 @@ class _NewOrderPageState extends State<NewOrderPage> {
 
   Future<void> _printOrderLabel(int orderId, {required String clientName, required String service, required String equipment}) async {
     final savedOrder = await widget.store.order(orderId);
+    final settings = await Future.wait<String>([
+      widget.store.setting('print.label_paper', fallback: '40x30'),
+      widget.store.setting('print.label_density', fallback: 'medium'),
+      widget.store.setting('print.label_show_client', fallback: '1'),
+      widget.store.setting('print.label_show_service', fallback: '1'),
+    ]);
     final folio = _str(savedOrder?['folio'], 'EF-$orderId');
+    final width = settings[0] == '50x30' ? 50.0 : 40.0;
+    final fontScale = settings[1] == 'high' ? 1.12 : settings[1] == 'low' ? .88 : 1.0;
+    final showClient = settings[2] == '1';
+    final showService = settings[3] == '1';
     final doc = pw.Document();
     doc.addPage(pw.Page(
-      pageFormat: const PdfPageFormat(70 * PdfPageFormat.mm, 35 * PdfPageFormat.mm, marginAll: 2.5 * PdfPageFormat.mm),
+      pageFormat: PdfPageFormat(width * PdfPageFormat.mm, 30 * PdfPageFormat.mm, marginAll: 1.5 * PdfPageFormat.mm),
       build: (_) => pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
         pw.Expanded(child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           mainAxisAlignment: pw.MainAxisAlignment.center,
           children: [
-            pw.Text('eShokFix', style: const pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold)),
-            pw.SizedBox(height: 2),
-            pw.Text(folio, style: const pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
-            pw.SizedBox(height: 3),
-            pw.Text(clientName, maxLines: 1, style: const pw.TextStyle(fontSize: 7)),
-            pw.Text(equipment, maxLines: 1, style: const pw.TextStyle(fontSize: 6)),
-            pw.Text(service, maxLines: 2, style: const pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold)),
+            pw.Text('eShokFix', style: pw.TextStyle(fontSize: 6.5 * fontScale, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 1),
+            pw.Text(folio, style: pw.TextStyle(fontSize: 8 * fontScale, fontWeight: pw.FontWeight.bold)),
+            if (showClient) pw.Text(clientName, maxLines: 1, style: pw.TextStyle(fontSize: 6.5 * fontScale)),
+            pw.Text(equipment, maxLines: 1, style: pw.TextStyle(fontSize: 5.5 * fontScale)),
+            if (showService) pw.Text(service, maxLines: 2, style: pw.TextStyle(fontSize: 6.5 * fontScale, fontWeight: pw.FontWeight.bold)),
           ],
         )),
-        pw.SizedBox(width: 2 * PdfPageFormat.mm),
+        pw.SizedBox(width: 1 * PdfPageFormat.mm),
         pw.BarcodeWidget(
           barcode: pw.Barcode.qrCode(),
           data: 'ESHOKFIX:ORDER:$orderId',
-          width: 20 * PdfPageFormat.mm,
-          height: 20 * PdfPageFormat.mm,
+          width: 17 * PdfPageFormat.mm,
+          height: 17 * PdfPageFormat.mm,
         ),
       ]),
     ));
