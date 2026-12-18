@@ -365,10 +365,16 @@ class _NewOrderPageState extends State<NewOrderPage> {
       final credential = _accessType == 'pattern' ? jsonEncode(_patternNodes) : _accessValue.text;
       await widget.store.saveOrderAccess(orderId, _accessType, credential);
       if (_printLabelAfterCreate) {
-        final client = _clients.where((row) => row['id'] == _clientId).firstOrNull;
+        var clientName = 'Cliente';
+        for (final row in _clients) {
+          if (row['id'] == _clientId) {
+            clientName = _str(row['name'], 'Cliente');
+            break;
+          }
+        }
         try {
           await _printOrderLabel(orderId,
-            clientName: _str(client?['name'], 'Cliente'),
+            clientName: clientName,
             service: _serviceName,
             equipment: '${_brand.text.trim()} ${_model.text.trim()}'.trim(),
           );
