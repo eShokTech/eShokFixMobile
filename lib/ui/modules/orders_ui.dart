@@ -706,6 +706,51 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     unawaited(_ensurePresetOrderStarted());
   }
 
+  Future<void> _reprintOrderTicket(Map<String, Object?> order) async {
+    try {
+      final doc = pw.Document();
+      doc.addPage(pw.Page(
+        pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, 240 * PdfPageFormat.mm),
+        margin: const pw.EdgeInsets.all(12),
+        build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          pw.Center(child: pw.Text('eShokFix', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
+          pw.Center(child: pw.Text('COMPROBANTE DE SERVICIO', style: const pw.TextStyle(fontSize: 9))),
+          pw.Divider(),
+          pw.Text('Folio: ${_str(order['folio'])}'),
+          pw.Text('Cliente: ${_str(order['client_name'])}'),
+          pw.Text('Equipo: ${_str(order['brand'])} ${_str(order['model'])}'),
+          pw.Text('Servicio: ${_str(order['service_name'])}'),
+          pw.Divider(),
+          pw.Text('Mano de obra: ${_money(order['labor'])}'),
+          pw.Text('Refacciones: ${_money(order['parts_total'])}'),
+          pw.Text('Descuento: ${_money(order['discount'])}'),
+          pw.Text('TOTAL: ${_money(order['total'])}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Anticipos y pagos: ${_money(order['paid'])}'),
+          pw.Text('Saldo: ${_money((_num(order['total']) - _num(order['paid'])).clamp(0.0, double.infinity))}'),
+          pw.Divider(),
+          pw.Text(_num(order['warranty_days']) > 0
+            ? 'GARANTÍA: ${_str(order['warranty_type_name'], 'Garantía registrada')} · ${_num(order['warranty_days']).round()} días'
+            : 'SERVICIO SIN GARANTÍA',
+            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+          if (_str(order['warranty_coverage']).isNotEmpty) pw.Text('Cubre: ${_str(order['warranty_coverage'])}'),
+          if (_str(order['warranty_claim_process']).isNotEmpty) pw.Text('Cómo hacerla válida: ${_str(order['warranty_claim_process'])}'),
+          if (_str(order['warranty_resolution']).isNotEmpty) pw.Text('Solución: ${_str(order['warranty_resolution'])}'),
+          if (_str(order['warranty_conditions']).isNotEmpty) pw.Text('Condiciones: ${_str(order['warranty_conditions'])}'),
+          pw.Divider(),
+          pw.Center(child: pw.Text('Gracias por confiar en nuestro taller.')),
+        ]),
+      ));
+      await ExternalActivitySessionGuard.run(() => Printing.layoutPdf(
+        onLayout: (_) async => doc.save(),
+        name: 'eShokFix-${_str(order['folio'])}-reimpresion.pdf',
+      ));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo reimprimir el ticket: $error')),
+      );
+    }
+  }
+
   DateTime? _warrantyStart(Map<String, Object?> order) {
     final warrantyAt = _str(order['warranty_starts_at']).trim();
     final started = warrantyAt.isNotEmpty ? warrantyAt : _str(order['delivered_at']).trim();
@@ -2207,8 +2252,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 },
               ),
             ],
-            if (status == 'ENTREGADO')
+            if (status == 'ENTREGADO') ...[
               const Text('Este expediente ya fue entregado y está cerrado.', style: TextStyle(fontSize: 11, color: Color(0xFF258A62), fontWeight: FontWeight.w700)),
+              if (balance <= 0.01 && _can('orders.view'))
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                    onPressed: () => _reprintOrderTicket(o),
+                    icon: const Icon(Icons.print_outlined),
+                    label: const Text('Reimprimir ticket'),
+                  )),
+                ),
+            ],
             if (evidenceNoticeActive) ...[
               const SizedBox(height: 10),
               Container(
@@ -3148,7 +3203,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     }
   }
 
-  bool _materialsLoading = true;
   bool _inventoryEnabled = false;
   bool _externalEnabled = false;
   List<Map<String, Object?>> _inventoryParts = [];
@@ -3178,14 +3232,12 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         _inventoryParts = inventory;
         _externalParts = external;
         _supplierOptions = values[2] as List<Map<String, Object?>>;
-        _inventoryCatalog = (values[4] as List<Map<String, Object?>>)
+        _inventoryCatalog = (values[3] as List<Map<String, Object?>>)
             .where((item) => _num(item['stock']) > 0).toList();
         _inventoryEnabled = _inventoryEnabled || inventory.isNotEmpty;
         _externalEnabled = _externalEnabled || external.isNotEmpty;
-        _materialsLoading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _materialsLoading = false);
     }
   }
 
