@@ -747,7 +747,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('audit_log', {
         'entity': 'service_order', 'entity_id': orderId, 'action': 'EXTERNAL_PART_ADDED',
-        'detail': '\${description.trim()} · \${quantity.toString()} · \${resolvedSupplierName.isEmpty ? 'Proveedor no especificado' : resolvedSupplierName} · \${lineTotal.toStringAsFixed(2)}',
+        'detail': '${description.trim()} · ${quantity.toString()} · ${resolvedSupplierName.isEmpty ? 'Proveedor no especificado' : resolvedSupplierName} · ${lineTotal.toStringAsFixed(2)}',
         'created_at': now,
       });
       await tx.insert('sync_outbox', {
@@ -1198,7 +1198,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }
     }
     if (canonicalNext == 'ENTREGADO') {
-      if (_str(current['materials_reviewed_at']).isEmpty) {
+      if ((current['materials_reviewed_at']?.toString() ?? '').isEmpty) {
         throw StateError('Antes de entregar, revisa y confirma las refacciones y materiales desde Liquidar servicio.');
       }
       final total = (current['total'] as num?)?.toDouble() ?? 0;
