@@ -86,7 +86,11 @@ Future<void> _printForDestination(
   required Future<Uint8List> Function(PdfPageFormat) onLayout,
   String? name,
 }) async {
-  final printerUrl = await store.setting('print.${destination}_printer_url');
+  final legacyTicketUrl = await store.setting('print.ticket_printer_url');
+  final printerUrl = await store.setting(
+    'print.${destination}_printer_url',
+    fallback: destination == 'service' || destination == 'pos' ? legacyTicketUrl : '',
+  );
   if (printerUrl.isNotEmpty) {
     final printers = await Printing.listPrinters();
     Printer? assigned;
