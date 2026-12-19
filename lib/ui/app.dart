@@ -65,14 +65,14 @@ String _day(Object? v) {
 
 Future<Map<String, String>> _ticketBusinessInfo(LocalStore store) async {
   final values = await Future.wait<String>([
-    store.setting('shop_name', fallback: 'eShokFix'),
+    store.setting('shop_name', fallback: ''),
     store.setting('business.phone'),
     store.setting('business.whatsapp'),
     store.setting('business.facebook'),
     store.setting('business.address'),
   ]);
   return {
-    'name': values[0].trim().isEmpty ? 'eShokFix' : values[0].trim(),
+    'name': values[0].trim(),
     'phone': values[1].trim(),
     'whatsapp': values[2].trim(),
     'facebook': values[3].trim(),
@@ -110,13 +110,14 @@ Future<void> _printForDestination(
 }
 
 List<pw.Widget> _ticketBusinessHeader(Map<String, String> business) => [
-  pw.Center(
-    child: pw.Text(
-      business['name'] ?? 'eShokFix',
-      textAlign: pw.TextAlign.center,
-      style: const pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
+  if ((business['name'] ?? '').isNotEmpty)
+    pw.Center(
+      child: pw.Text(
+        business['name']!,
+        textAlign: pw.TextAlign.center,
+        style: const pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
+      ),
     ),
-  ),
   if ((business['address'] ?? '').isNotEmpty)
     pw.Center(
       child: pw.Text(
