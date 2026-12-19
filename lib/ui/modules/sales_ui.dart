@@ -2233,10 +2233,7 @@ Future<void> _printPosTicket(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         ..._ticketBusinessHeader(business),
-        pw.Center(
-          child: pw.Text('Ticket de venta',
-            style: const pw.TextStyle(fontSize: 9)),
-        ),
+        pw.Center(child: pw.Text(await store.setting('print.pos_heading', fallback: 'Ticket de venta'), style: const pw.TextStyle(fontSize: 9))),
         pw.SizedBox(height: 8),
         pw.Divider(),
         pw.Text('Folio: ${sale['folio']}'),
@@ -2266,10 +2263,7 @@ Future<void> _printPosTicket(
           pw.Text('Detalle: ${_str(sale['notes'])}',
             style: const pw.TextStyle(fontSize: 8)),
         pw.SizedBox(height: 10),
-        pw.Center(
-          child: pw.Text('Gracias por tu compra',
-            style: const pw.TextStyle(fontSize: 8)),
-        ),
+        pw.Center(child: pw.Text(await store.setting('print.footer', fallback: 'Gracias por tu compra'), style: const pw.TextStyle(fontSize: 8))),
       ],
     ),
   ));
@@ -2407,7 +2401,7 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
           ..._ticketBusinessHeader(business),
-          pw.Center(child: pw.Text('Ticket de venta', style: const pw.TextStyle(fontSize: 9))),
+          pw.Center(child: pw.Text(await widget.store.setting('print.pos_heading', fallback: 'Ticket de venta'), style: const pw.TextStyle(fontSize: 9))),
           pw.SizedBox(height: 8),
           pw.Divider(),
           pw.Text('Folio: ${sale['folio']}'),
@@ -2428,7 +2422,7 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
           pw.Text('TOTAL: ${_money(sale['total'])}', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 13)),
           pw.Text('Pago: ${_str(sale['payment_method'])}'),
           pw.SizedBox(height: 10),
-          pw.Center(child: pw.Text('Gracias por tu compra', style: const pw.TextStyle(fontSize: 8))),
+          pw.Center(child: pw.Text(await widget.store.setting('print.footer', fallback: 'Gracias por tu compra'), style: const pw.TextStyle(fontSize: 8))),
         ],
       ),
     ));
