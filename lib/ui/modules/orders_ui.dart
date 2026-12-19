@@ -720,9 +720,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       final business = await _ticketBusinessInfo(widget.store);
       final ticketHeading = await widget.store.setting('print.ticket_heading', fallback: 'COMPROBANTE DE SERVICIO');
       final ticketFooter = await widget.store.setting('print.footer', fallback: 'Gracias por confiar en nuestro taller.');
+      final serviceFormat = await widget.store.setting('print.service_format', fallback: 'thermal');
       final doc = pw.Document();
       doc.addPage(pw.Page(
-        pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, 240 * PdfPageFormat.mm),
+        pageFormat: serviceFormat == 'half_letter_landscape'
+            ? PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm)
+            : const PdfPageFormat(80 * PdfPageFormat.mm, 240 * PdfPageFormat.mm),
         margin: const pw.EdgeInsets.all(12),
         build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           ..._ticketBusinessHeader(business),
@@ -3424,6 +3427,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     final business = await _ticketBusinessInfo(widget.store);
     final ticketHeading = await widget.store.setting('print.ticket_heading', fallback: 'COMPROBANTE DE SERVICIO');
     final ticketFooter = await widget.store.setting('print.footer', fallback: 'Gracias por confiar en nuestro taller.');
+    final serviceFormat = await widget.store.setting('print.service_format', fallback: 'thermal');
     final warrantyStart = DateTime.tryParse(_str(order['warranty_starts_at']))?.toLocal() ?? DateTime.now();
     final warrantyEnd = DateTime.tryParse(_str(order['warranty_ends_at']))?.toLocal() ?? (_finalWarrantyDays > 0 ? warrantyStart.add(Duration(days: _finalWarrantyDays)) : null);
     final warrantyCharacters = _presetWarrantyCoverage.length +
@@ -3434,7 +3438,9 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         .clamp(220.0, 650.0).toDouble();
     final doc = pw.Document();
     doc.addPage(pw.Page(
-      pageFormat: PdfPageFormat(80 * PdfPageFormat.mm, ticketHeightMm * PdfPageFormat.mm),
+      pageFormat: serviceFormat == 'half_letter_landscape'
+          ? PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm)
+          : PdfPageFormat(80 * PdfPageFormat.mm, ticketHeightMm * PdfPageFormat.mm),
       margin: const pw.EdgeInsets.all(12),
       build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         ..._ticketBusinessHeader(business),
