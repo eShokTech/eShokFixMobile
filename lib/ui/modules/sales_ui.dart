@@ -2270,7 +2270,7 @@ Future<void> _printPosTicket(
     ),
   ));
   await ExternalActivitySessionGuard.run(
-    () => _printForDestination(store, destination: 'ticket',
+    () => _printForDestination(store, destination: 'pos',
       onLayout: (_) async => doc.save(),
       name: 'eShokFix-${sale['folio']}.pdf',
     ),
@@ -2431,7 +2431,7 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
       ),
     ));
     await ExternalActivitySessionGuard.run(
-      () => _printForDestination(widget.store, destination: 'ticket',
+      () => _printForDestination(widget.store, destination: 'pos',
         onLayout: (_) async => doc.save(),
         name: 'eShokFix-${sale['folio']}.pdf',
       ),
