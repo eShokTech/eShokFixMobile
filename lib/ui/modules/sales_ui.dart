@@ -2225,6 +2225,8 @@ Future<void> _printPosTicket(
   List<Map<String, Object?>> items,
 ) async {
   final business = await _ticketBusinessInfo(store);
+  final ticketHeading = ticketHeading;
+  final ticketFooter = ticketFooter;
   final doc = pw.Document();
   doc.addPage(pw.Page(
     pageFormat: PdfPageFormat.roll80,
@@ -2393,6 +2395,8 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
   Future<void> _printTicket(List<Map<String, Object?>> items) async {
     final sale = widget.sale;
     final business = await _ticketBusinessInfo(widget.store);
+    final ticketHeading = ticketHeading;
+    final ticketFooter = ticketFooter;
     final doc = pw.Document();
     doc.addPage(pw.Page(
       pageFormat: PdfPageFormat.roll80,
