@@ -615,7 +615,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _load() async {
-    shop.text = await widget.store.setting('shop_name', fallback: 'eShokFix');
+    shop.text = await widget.store.setting('shop_name', fallback: '');
     businessPhone.text = await widget.store.setting('business.phone');
     businessWhatsapp.text = await widget.store.setting('business.whatsapp');
     businessFacebook.text = await widget.store.setting('business.facebook');
@@ -1427,15 +1427,15 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Identidad y textos del ticket', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
        const SizedBox(height: 8),
-       TextField(controller: businessName, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nombre del negocio', hintText: 'Escribe el nombre que aparecerá en el ticket')),
+       TextField(controller: businessName, textCapitalization: TextCapitalization.words, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Nombre del negocio', hintText: 'Escribe el nombre que aparecerá en el ticket')),
        const SizedBox(height: 8),
-       TextField(controller: businessAddress, maxLines: 2, decoration: const InputDecoration(labelText: 'Dirección del negocio')),
+       TextField(controller: businessAddress, maxLines: 2, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Dirección del negocio')),
        const SizedBox(height: 8),
-       TextField(controller: businessPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Teléfono del negocio')),
+       TextField(controller: businessPhone, keyboardType: TextInputType.phone, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Teléfono del negocio')),
        const SizedBox(height: 8),
-       TextField(controller: ticketHeading, decoration: const InputDecoration(labelText: 'Título del comprobante de servicio')),
+       TextField(controller: ticketHeading, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Título del comprobante de servicio')),
        const SizedBox(height: 8),
-       TextField(controller: posHeading, decoration: const InputDecoration(labelText: 'Título del ticket de venta')),
+       TextField(controller: posHeading, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Título del ticket de venta')),
        const SizedBox(height: 8),
        const Text('Contenido del ticket', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
         const SizedBox(height: 4),
@@ -1452,7 +1452,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         _option('Garantía', 'Vigencia y condiciones registradas.', showWarranty, (v) => setState(() => showWarranty = v)),
         _option('Código QR', 'Código para localizar el expediente desde Órdenes.', showQr, (v) => setState(() => showQr = v)),
         _option('Mensaje al pie', 'Texto de despedida del ticket.', showFooter, (v) => setState(() => showFooter = v)),
-        if (showFooter) TextField(controller: footer, maxLength: 90,
+        if (showFooter) TextField(controller: footer, onChanged: (_) => setState(() {}), maxLength: 90,
           decoration: const InputDecoration(labelText: 'Mensaje al pie del ticket')),
       ])),
       const SizedBox(height: 12),
