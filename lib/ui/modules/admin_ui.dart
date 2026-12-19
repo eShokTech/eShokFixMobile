@@ -997,6 +997,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   final businessAddress = TextEditingController();
   final businessPhone = TextEditingController();
   final ticketHeading = TextEditingController(text: 'COMPROBANTE DE SERVICIO');
+  final posHeading = TextEditingController(text: 'Ticket de venta');
 
   @override
   void initState() {
@@ -1011,6 +1012,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     businessAddress.dispose();
     businessPhone.dispose();
     ticketHeading.dispose();
+    posHeading.dispose();
     super.dispose();
   }
 
@@ -1043,6 +1045,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       widget.store.setting('print.label_density', fallback: 'medium'),
       widget.store.setting('print.label_show_client', fallback: '1'),
       widget.store.setting('print.label_show_service', fallback: '1'),
+      widget.store.setting('print.pos_heading', fallback: 'Ticket de venta'),
     ]);
     if (!mounted) return;
     setState(() {
@@ -1073,6 +1076,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       labelDensity = const ['low', 'medium', 'high'].contains(values[24]) ? values[24] : 'medium';
       labelShowClient = values[25] == '1';
       labelShowService = values[26] == '1';
+      posHeading.text = values[27];
       loaded = true;
     });
   }
@@ -1084,6 +1088,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       'business.address': businessAddress.text.trim(),
       'business.phone': businessPhone.text.trim(),
       'print.ticket_heading': ticketHeading.text.trim(),
+      'print.pos_heading': posHeading.text.trim(),
       'print.paper_width': paper,
       'print.alignment': alignment,
       'print.show_logo': showLogo ? '1' : '0',
@@ -1233,7 +1238,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
             if (showBusinessPhone && (business['phone'] ?? '').isNotEmpty)
               pw.Center(child: pw.Text('Tel: ${business['phone']}', style: const pw.TextStyle(fontSize: 8))),
             pw.Divider(),
-            pw.Center(child: pw.Text('PRUEBA DE IMPRESIÓN', style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold))),
+            pw.Center(child: pw.Text(ticketHeading.text.trim().isEmpty ? 'PRUEBA DE IMPRESIÓN' : ticketHeading.text.trim(), style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold))),
             pw.SizedBox(height: 8),
             pw.Text('Folio: EF-0000-0001'),
             if (showClient) pw.Text('Cliente: Cliente de prueba'),
@@ -1245,7 +1250,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
             if (showQr) pw.Center(child: pw.BarcodeWidget(
               barcode: pw.Barcode.qrCode(), data: 'ESHOKFIX:ORDER:TEST',
               width: 52, height: 52)),
-            if (showFooter) pw.Center(child: pw.Text(footer.text.trim(),
+            if (showFooter && footer.text.trim().isNotEmpty) pw.Center(child: pw.Text(footer.text.trim(),
               textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8))),
           ],
         ),
@@ -1428,7 +1433,9 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
        const SizedBox(height: 8),
        TextField(controller: businessPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Teléfono del negocio')),
        const SizedBox(height: 8),
-       TextField(controller: ticketHeading, decoration: const InputDecoration(labelText: 'Título del comprobante')),
+       TextField(controller: ticketHeading, decoration: const InputDecoration(labelText: 'Título del comprobante de servicio')),
+       const SizedBox(height: 8),
+       TextField(controller: posHeading, decoration: const InputDecoration(labelText: 'Título del ticket de venta')),
        const SizedBox(height: 8),
        const Text('Contenido del ticket', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
         const SizedBox(height: 4),
