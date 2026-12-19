@@ -1282,9 +1282,9 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         ),
       ));
       await ExternalActivitySessionGuard.run(() => _printForDestination(
-        widget.store, destination: 'ticket',
+        widget.store, destination: isPos ? 'pos' : 'service',
         onLayout: (_) async => doc.save(),
-        name: 'eShokFix-prueba-${paper}mm.pdf',
+        name: isPos ? 'prueba-ticket-pos.pdf' : isHalfLetter ? 'prueba-orden-media-carta.pdf' : 'prueba-orden-ticket.pdf',
       ));
     } catch (error) {
       if (mounted) {
