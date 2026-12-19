@@ -1432,7 +1432,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
           ButtonSegment(value: 'service', label: Text('Orden ticket')),
           ButtonSegment(value: 'half_letter', label: Text('Media carta')),
         ],
-        onSelectionChanged: loaded ? (v) => setState(() => activeTicket = v.first) : null,
+        onSelectionChanged: loaded ? (v) => setState(() {
+          activeTicket = v.first;
+          if (v.first == 'half_letter') serviceFormat = 'half_letter_landscape';
+          if (v.first == 'service') serviceFormat = 'thermal';
+        }) : null,
       ),
       const SizedBox(height: 14),
       if (activeTicket != 'pos')
