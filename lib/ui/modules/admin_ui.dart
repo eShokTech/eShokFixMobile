@@ -983,6 +983,13 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   bool loaded = false;
   bool busy = false;
   bool printerScanBusy = false;
+  String activePanel = 'printers';
+  String activeTicket = 'service';
+  String serviceFormat = 'thermal';
+  String posPrinterUrl = '';
+  String posPrinterName = '';
+  String servicePrinterUrl = '';
+  String servicePrinterName = '';
   List<Printer> availablePrinters = <Printer>[];
   String ticketPrinterUrl = '';
   String ticketPrinterName = '';
@@ -1046,6 +1053,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       widget.store.setting('print.label_show_client', fallback: '1'),
       widget.store.setting('print.label_show_service', fallback: '1'),
       widget.store.setting('print.pos_heading', fallback: 'Ticket de venta'),
+      widget.store.setting('print.pos_printer_url'),
+      widget.store.setting('print.pos_printer_name'),
+      widget.store.setting('print.service_printer_url'),
+      widget.store.setting('print.service_printer_name'),
+      widget.store.setting('print.service_format', fallback: 'thermal'),
     ]);
     if (!mounted) return;
     setState(() {
@@ -1077,6 +1089,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       labelShowClient = values[25] == '1';
       labelShowService = values[26] == '1';
       posHeading.text = values[27];
+      posPrinterUrl = values[28];
+      posPrinterName = values[29];
+      servicePrinterUrl = values[30];
+      servicePrinterName = values[31];
+      serviceFormat = values[32] == 'half_letter_landscape' ? 'half_letter_landscape' : 'thermal';
       loaded = true;
     });
   }
@@ -1089,6 +1106,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       'business.phone': businessPhone.text.trim(),
       'print.ticket_heading': ticketHeading.text.trim(),
       'print.pos_heading': posHeading.text.trim(),
+      'print.pos_printer_url': posPrinterUrl,
+      'print.pos_printer_name': posPrinterName,
+      'print.service_printer_url': servicePrinterUrl,
+      'print.service_printer_name': servicePrinterName,
+      'print.service_format': serviceFormat,
       'print.paper_width': paper,
       'print.alignment': alignment,
       'print.show_logo': showLogo ? '1' : '0',
