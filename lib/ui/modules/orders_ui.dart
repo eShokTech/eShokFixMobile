@@ -3422,6 +3422,8 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
   Future<Uint8List> _ticketPdf() async {
     final order = _settledOrder ?? widget.order;
     final business = await _ticketBusinessInfo(widget.store);
+    final ticketHeading = await widget.store.setting('print.ticket_heading', fallback: 'COMPROBANTE DE SERVICIO');
+    final ticketFooter = await widget.store.setting('print.footer', fallback: 'Gracias por confiar en nuestro taller.');
     final warrantyStart = DateTime.tryParse(_str(order['warranty_starts_at']))?.toLocal() ?? DateTime.now();
     final warrantyEnd = DateTime.tryParse(_str(order['warranty_ends_at']))?.toLocal() ?? (_finalWarrantyDays > 0 ? warrantyStart.add(Duration(days: _finalWarrantyDays)) : null);
     final warrantyCharacters = _presetWarrantyCoverage.length +
@@ -3436,7 +3438,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
       margin: const pw.EdgeInsets.all(12),
       build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         ..._ticketBusinessHeader(business),
-        pw.Center(child: pw.Text('COMPROBANTE DE SERVICIO', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))),
+        pw.Center(child: pw.Text(ticketHeading, style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))),
         pw.SizedBox(height: 7),
         pw.Divider(),
         pw.Text('Folio: ${_str(order['folio'])}'),
@@ -3480,7 +3482,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         ] else
           pw.Text('Este servicio no cuenta con cobertura de garantía.', style: const pw.TextStyle(fontSize: 8)),
         pw.Divider(),
-        pw.Center(child: pw.Text('Gracias por confiar en nuestro taller.', style: const pw.TextStyle(fontSize: 8))),
+        pw.Center(child: pw.Text(ticketFooter, style: const pw.TextStyle(fontSize: 8))),
       ]),
     ));
     return doc.save();
