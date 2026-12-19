@@ -753,7 +753,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         ]),
       ));
       await ExternalActivitySessionGuard.run(() => _printForDestination(widget.store,
-        destination: 'ticket',
+        destination: 'service',
         onLayout: (_) async => doc.save(),
         name: 'eShokFix-${_str(order['folio'])}-reimpresion.pdf',
       ));
@@ -3494,7 +3494,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
     try {
       final bytes = await _ticketPdf();
       await ExternalActivitySessionGuard.run(() => _printForDestination(widget.store,
-        destination: 'ticket',
+        destination: 'service',
         onLayout: (_) async => bytes,
         name: 'eShokFix-${_str(widget.order['folio'])}-garantia.pdf',
       ));
