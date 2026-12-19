@@ -399,6 +399,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
 
   Future<void> _printOrderLabel(int orderId, {required String clientName, required String service, required String equipment}) async {
     final savedOrder = await widget.store.order(orderId);
+    final shopName = await widget.store.setting('shop_name', fallback: '');
     final settings = await Future.wait<String>([
       widget.store.setting('print.label_paper', fallback: '40x30'),
       widget.store.setting('print.label_density', fallback: 'medium'),
@@ -418,7 +419,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           mainAxisAlignment: pw.MainAxisAlignment.center,
           children: [
-            pw.Text('eShokFix', style: pw.TextStyle(fontSize: 6.5 * fontScale, fontWeight: pw.FontWeight.bold)),
+            if (shopName.trim().isNotEmpty) pw.Text(shopName.trim(), style: pw.TextStyle(fontSize: 6.5 * fontScale, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 1),
             pw.Text(folio, style: pw.TextStyle(fontSize: 8 * fontScale, fontWeight: pw.FontWeight.bold)),
             if (showClient) pw.Text(clientName, maxLines: 1, style: pw.TextStyle(fontSize: 6.5 * fontScale)),
