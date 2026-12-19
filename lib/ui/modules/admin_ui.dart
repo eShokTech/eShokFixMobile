@@ -993,6 +993,10 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   bool labelShowClient = true;
   bool labelShowService = true;
   final footer = TextEditingController(text: 'Gracias por tu preferencia');
+  final businessName = TextEditingController();
+  final businessAddress = TextEditingController();
+  final businessPhone = TextEditingController();
+  final ticketHeading = TextEditingController(text: 'COMPROBANTE DE SERVICIO');
 
   @override
   void initState() {
@@ -1003,11 +1007,19 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   @override
   void dispose() {
     footer.dispose();
+    businessName.dispose();
+    businessAddress.dispose();
+    businessPhone.dispose();
+    ticketHeading.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     final values = await Future.wait<String>([
+      widget.store.setting('shop_name', fallback: ''),
+      widget.store.setting('business.address'),
+      widget.store.setting('business.phone'),
+      widget.store.setting('print.ticket_heading', fallback: 'COMPROBANTE DE SERVICIO'),
       widget.store.setting('print.paper_width', fallback: '80'),
       widget.store.setting('print.alignment', fallback: 'center'),
       widget.store.setting('print.show_logo', fallback: '1'),
@@ -1034,29 +1046,33 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     ]);
     if (!mounted) return;
     setState(() {
-      paper = values[0] == '58' ? '58' : '80';
-      alignment = values[1] == 'left' ? 'left' : 'center';
-      showLogo = values[2] == '1';
-      showBusinessPhone = values[3] == '1';
-      showAddress = values[4] == '1';
-      showClient = values[5] == '1';
-      showDevice = values[6] == '1';
-      showService = values[7] == '1';
-      showAmounts = values[8] == '1';
-      showPayments = values[9] == '1';
-      showWarranty = values[10] == '1';
-      showQr = values[11] == '1';
-      showFooter = values[12] == '1';
-      compact = values[13] == '1';
-      footer.text = values[14];
-      ticketPrinterUrl = values[15];
-      ticketPrinterName = values[16];
-      labelPrinterUrl = values[17];
-      labelPrinterName = values[18];
-      labelPaper = const ['40x30', '50x30', '50x label'].contains(values[19]) ? values[19] : '40x30';
-      labelDensity = const ['low', 'medium', 'high'].contains(values[20]) ? values[20] : 'medium';
-      labelShowClient = values[21] == '1';
-      labelShowService = values[22] == '1';
+      businessName.text = values[0];
+      businessAddress.text = values[25];
+      businessPhone.text = values[26];
+      ticketHeading.text = values[23];
+      paper = values[24] == '58' ? '58' : '80';
+      alignment = values[25] == 'left' ? 'left' : 'center';
+      showLogo = values[26] == '1';
+      showBusinessPhone = values[23] == '1';
+      showAddress = values[24] == '1';
+      showClient = values[25] == '1';
+      showDevice = values[26] == '1';
+      showService = values[23] == '1';
+      showAmounts = values[24] == '1';
+      showPayments = values[25] == '1';
+      showWarranty = values[26] == '1';
+      showQr = values[23] == '1';
+      showFooter = values[24] == '1';
+      compact = values[25] == '1';
+      footer.text = values[26];
+      ticketPrinterUrl = values[23];
+      ticketPrinterName = values[24];
+      labelPrinterUrl = values[25];
+      labelPrinterName = values[26];
+      labelPaper = const ['40x30', '50x30', '50x label'].contains(values[23]) ? values[23] : '40x30';
+      labelDensity = const ['low', 'medium', 'high'].contains(values[24]) ? values[24] : 'medium';
+      labelShowClient = values[25] == '1';
+      labelShowService = values[26] == '1';
       loaded = true;
     });
   }
@@ -1064,6 +1080,10 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   Future<void> _save() async {
     final messenger = ScaffoldMessenger.of(context);
     await widget.store.saveSettings({
+      'shop_name': businessName.text.trim(),
+      'business.address': businessAddress.text.trim(),
+      'business.phone': businessPhone.text.trim(),
+      'print.ticket_heading': ticketHeading.text.trim(),
       'print.paper_width': paper,
       'print.alignment': alignment,
       'print.show_logo': showLogo ? '1' : '0',
@@ -1400,7 +1420,17 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       ])),
       const SizedBox(height: 12),
       GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Contenido del ticket', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+        const Text('Identidad y textos del ticket', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+       const SizedBox(height: 8),
+       TextField(controller: businessName, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nombre del negocio', hintText: 'Escribe el nombre que aparecerá en el ticket')),
+       const SizedBox(height: 8),
+       TextField(controller: businessAddress, maxLines: 2, decoration: const InputDecoration(labelText: 'Dirección del negocio')),
+       const SizedBox(height: 8),
+       TextField(controller: businessPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Teléfono del negocio')),
+       const SizedBox(height: 8),
+       TextField(controller: ticketHeading, decoration: const InputDecoration(labelText: 'Título del comprobante')),
+       const SizedBox(height: 8),
+       const Text('Contenido del ticket', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
         const SizedBox(height: 4),
         const Text('Activa solo la información que quieres imprimir.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
         _option('Nombre o logotipo del taller', 'Encabezado del comprobante.', showLogo, (v) => setState(() => showLogo = v)),
@@ -1436,7 +1466,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
                 if (showAddress) const Text('Dirección del taller'),
                 if (showBusinessPhone) const Text('Tel. 899 000 0000'),
                 const Divider(color: Color(0xFFBDB8C5)),
-                const Text('FOLIO EF-0000-0001', style: TextStyle(fontWeight: FontWeight.w900)),
+                Text(ticketHeading.text.trim().isEmpty ? 'COMPROBANTE' : ticketHeading.text.trim(), style: const TextStyle(fontWeight: FontWeight.w900)),
+                 const Text('FOLIO EF-0000-0001', style: TextStyle(fontWeight: FontWeight.w900)),
                 if (showClient) const Text('Cliente: Juan Pérez'),
                 if (showDevice) const Text('Equipo: Samsung Galaxy'),
                 if (showService) const Text('Servicio: Cambio de pantalla'),
