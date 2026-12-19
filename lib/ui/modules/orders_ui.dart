@@ -718,15 +718,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
   Future<void> _reprintOrderTicket(Map<String, Object?> order) async {
     try {
       final business = await _ticketBusinessInfo(widget.store);
-      final ticketHeading = ticketHeading;
-      final ticketFooter = ticketFooter;
+      final ticketHeading = await widget.store.setting('print.ticket_heading', fallback: 'COMPROBANTE DE SERVICIO');
+      final ticketFooter = await widget.store.setting('print.footer', fallback: 'Gracias por confiar en nuestro taller.');
       final doc = pw.Document();
       doc.addPage(pw.Page(
         pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, 240 * PdfPageFormat.mm),
         margin: const pw.EdgeInsets.all(12),
         build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           ..._ticketBusinessHeader(business),
-          pw.Center(child: pw.Text(await widget.store.setting('print.ticket_heading', fallback: 'COMPROBANTE DE SERVICIO'), style: const pw.TextStyle(fontSize: 9))),
+          pw.Center(child: pw.Text(ticketHeading, style: const pw.TextStyle(fontSize: 9))),
           pw.Divider(),
           pw.Text('Folio: ${_str(order['folio'])}'),
           pw.Text('Cliente: ${_str(order['client_name'])}'),
@@ -749,7 +749,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           if (_str(order['warranty_resolution']).isNotEmpty) pw.Text('Solución: ${_str(order['warranty_resolution'])}'),
           if (_str(order['warranty_conditions']).isNotEmpty) pw.Text('Condiciones: ${_str(order['warranty_conditions'])}'),
           pw.Divider(),
-          pw.Center(child: pw.Text(await widget.store.setting('print.footer', fallback: 'Gracias por confiar en nuestro taller.'))),
+          pw.Center(child: pw.Text(ticketFooter)),
         ]),
       ));
       await ExternalActivitySessionGuard.run(() => _printForDestination(widget.store,
