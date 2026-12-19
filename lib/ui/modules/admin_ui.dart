@@ -1244,14 +1244,18 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     try {
       final business = await _ticketBusinessInfo(widget.store);
       final width = paper == '58' ? 58.0 : 80.0;
+      final isPos = activeTicket == 'pos';
+      final isHalfLetter = activeTicket == 'half_letter' || serviceFormat == 'half_letter_landscape';
       final doc = pw.Document();
       doc.addPage(pw.Page(
-        pageFormat: PdfPageFormat(width * PdfPageFormat.mm, 180 * PdfPageFormat.mm,
+        pageFormat: isHalfLetter
+          ? PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm)
+          : PdfPageFormat((isPos ? 80.0 : width) * PdfPageFormat.mm, 180 * PdfPageFormat.mm,
           marginAll: compact ? 2 * PdfPageFormat.mm : 4 * PdfPageFormat.mm),
         build: (_) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
-            if (showLogo) pw.Center(child: pw.Text(business['name'] ?? 'eShokFix',
+            if (showLogo && (business['name'] ?? '').isNotEmpty) pw.Center(child: pw.Text(business['name']!,
               textAlign: pw.TextAlign.center,
               style: const pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
             if (showAddress && (business['address'] ?? '').isNotEmpty)
