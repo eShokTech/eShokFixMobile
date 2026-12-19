@@ -1301,220 +1301,279 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       value: value, onChanged: loaded ? onChanged : null,
     );
 
+  Widget _sectionTitle(String title, String subtitle) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+      const SizedBox(height: 3),
+      Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+    ]),
+  );
+
+  Widget _businessFields() => Column(children: [
+    TextField(controller: businessName, textCapitalization: TextCapitalization.words,
+      onChanged: (_) => setState(() {}),
+      decoration: const InputDecoration(labelText: 'Nombre comercial', hintText: 'Nombre de tu negocio')),
+    const SizedBox(height: 8),
+    TextField(controller: businessAddress, maxLines: 2, onChanged: (_) => setState(() {}),
+      decoration: const InputDecoration(labelText: 'Dirección (opcional)')),
+    const SizedBox(height: 8),
+    TextField(controller: businessPhone, keyboardType: TextInputType.phone,
+      onChanged: (_) => setState(() {}),
+      decoration: const InputDecoration(labelText: 'Teléfono (opcional)')),
+  ]);
+
+  Widget _ticketPreview() {
+    final isPos = activeTicket == 'pos';
+    final isHalfLetter = activeTicket == 'half_letter';
+    final title = isPos ? posHeading.text.trim() : ticketHeading.text.trim();
+    final width = isHalfLetter ? 590.0 : (paper == '58' ? 174.0 : 240.0);
+    return Center(child: Container(
+      width: width,
+      constraints: const BoxConstraints(maxWidth: double.infinity),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: eShokBorder),
+        boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(0, 3))]),
+      child: DefaultTextStyle(
+        style: const TextStyle(color: Color(0xFF282431), fontSize: 10, height: 1.3),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (businessName.text.trim().isNotEmpty)
+            Text(businessName.text.trim(), textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+          if (businessAddress.text.trim().isNotEmpty)
+            Text(businessAddress.text.trim(), textAlign: TextAlign.center),
+          if (businessPhone.text.trim().isNotEmpty)
+            Text('Tel. ${businessPhone.text.trim()}', textAlign: TextAlign.center),
+          const Divider(color: Color(0xFFBDB8C5)),
+          Text(title.isEmpty ? (isPos ? 'TICKET DE VENTA' : 'COMPROBANTE DE SERVICIO') : title,
+            textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900)),
+          const SizedBox(height: 5),
+          if (isPos) ...[
+            const Text('Folio: V-000001'),
+            const Text('Fecha: 18/12/2026'),
+            const Text('Cliente: Cliente de mostrador'),
+            const Divider(color: Color(0xFFBDB8C5)),
+            const Text('1 × Cable USB-C                 $120.00'),
+            const Text('2 × Cargador                  $300.00'),
+            const Divider(color: Color(0xFFBDB8C5)),
+            const Text('Subtotal:                         $420.00'),
+            const Text('Descuento:                         $0.00'),
+            const Text('TOTAL:                            $420.00',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
+            const Text('Pago: Efectivo'),
+          ] else ...[
+            const Text('Folio: EF-0000-0001', style: TextStyle(fontWeight: FontWeight.w800)),
+            const Text('Cliente: Juan Pérez'),
+            const Text('Equipo: Samsung Galaxy'),
+            const Text('Servicio: Cambio de pantalla'),
+            const Divider(color: Color(0xFFBDB8C5)),
+            const Text('Mano de obra:                         $500.00'),
+            const Text('Refacciones:                          $700.00'),
+            const Text('TOTAL:                              $1,200.00',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
+            const Text('Anticipo: $400.00  ·  Saldo: $800.00'),
+            if (showWarranty) const Text('Garantía: 30 días'),
+            if (showQr) const Padding(padding: EdgeInsets.all(5),
+              child: Icon(Icons.qr_code_2, size: 42, color: Colors.black)),
+          ],
+          if (showFooter && footer.text.trim().isNotEmpty)
+            Padding(padding: const EdgeInsets.only(top: 8),
+              child: Text(footer.text.trim(), textAlign: TextAlign.center)),
+        ]),
+      ),
+    ));
+  }
+
+  Widget _printersPanel() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('Asignación de impresoras',
+        'Una misma impresora puede atender ventas POS y órdenes de servicio. Cada formato conserva su diseño.'),
+      OutlinedButton.icon(
+        onPressed: !loaded || printerScanBusy ? null : _discoverPrinters,
+        icon: printerScanBusy
+          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.search),
+        label: const Text('Buscar impresoras'),
+      ),
+      const Divider(height: 22),
+      _printerSelector(title: 'Ticket de venta POS',
+        description: 'Comprobantes de artículos y ventas de mostrador.',
+        selectedUrl: posPrinterUrl,
+        onChanged: (p) => setState(() { posPrinterUrl = p?.url ?? ''; posPrinterName = p?.name ?? ''; })),
+      const Divider(height: 22),
+      _printerSelector(title: 'Orden de servicio',
+        description: 'Ticket térmico o media carta horizontal. Puede usar la misma impresora POS.',
+        selectedUrl: servicePrinterUrl,
+        onChanged: (p) => setState(() { servicePrinterUrl = p?.url ?? ''; servicePrinterName = p?.name ?? ''; })),
+      const Divider(height: 22),
+      _printerSelector(title: 'Etiquetas de órdenes',
+        description: 'Identificación de equipos con folio y QR. Asignación independiente.',
+        selectedUrl: labelPrinterUrl,
+        onChanged: (p) => setState(() { labelPrinterUrl = p?.url ?? ''; labelPrinterName = p?.name ?? ''; })),
+      if (availablePrinters.isEmpty)
+        const Padding(padding: EdgeInsets.only(top: 8),
+          child: Text('Busca impresoras para asignar los dispositivos disponibles.',
+            style: TextStyle(fontSize: 11, color: Color(0xFF81778D)))),
+    ])),
+  ]);
+
+  Widget _ticketsPanel() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('Formato que vas a editar',
+        'Cada diseño tiene su propia vista previa, configuración y prueba de impresión.'),
+      SegmentedButton<String>(
+        isSelected: {
+          'pos': activeTicket == 'pos',
+          'service': activeTicket == 'service',
+          'half_letter': activeTicket == 'half_letter',
+        },
+        segments: const [
+          ButtonSegment(value: 'pos', label: Text('Venta POS')),
+          ButtonSegment(value: 'service', label: Text('Orden ticket')),
+          ButtonSegment(value: 'half_letter', label: Text('Media carta')),
+        ],
+        onSelectionChanged: loaded ? (v) => setState(() => activeTicket = v.first) : null,
+      ),
+      const SizedBox(height: 14),
+      if (activeTicket != 'pos')
+        SegmentedButton<String>(
+          isSelected: {
+            'thermal': serviceFormat == 'thermal',
+            'half_letter_landscape': serviceFormat == 'half_letter_landscape',
+          },
+          segments: const [
+            ButtonSegment(value: 'thermal', label: Text('Ticket térmico')),
+            ButtonSegment(value: 'half_letter_landscape', label: Text('Media carta horizontal')),
+          ],
+          onSelectionChanged: loaded ? (v) => setState(() {
+            serviceFormat = v.first;
+            activeTicket = v.first == 'thermal' ? 'service' : 'half_letter';
+          }) : null,
+        ),
+      const SizedBox(height: 12),
+      _sectionTitle('Datos del negocio', 'Se comparten entre los tres formatos.'),
+      _businessFields(),
+      const SizedBox(height: 12),
+      TextField(
+        controller: activeTicket == 'pos' ? posHeading : ticketHeading,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(labelText: activeTicket == 'pos'
+          ? 'Título del ticket de venta' : 'Título de la orden de servicio'),
+      ),
+      const SizedBox(height: 8),
+      TextField(controller: footer, onChanged: (_) => setState(() {}),
+        maxLength: 90, decoration: const InputDecoration(labelText: 'Mensaje al pie')),
+      if (activeTicket != 'pos') ...[
+        const Divider(height: 20),
+        const Text('Información estándar de la orden',
+          style: TextStyle(fontWeight: FontWeight.w800)),
+        const Text('Cliente, equipo, servicio, folio, importes y pagos se incluyen automáticamente.',
+          style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+        _option('Incluir garantía', 'Añade la cobertura registrada.', showWarranty,
+          (v) => setState(() => showWarranty = v)),
+        _option('Incluir código QR', 'Permite localizar el expediente.', showQr,
+          (v) => setState(() => showQr = v)),
+      ],
+      if (activeTicket == 'pos')
+        const Text('El ticket POS incluye automáticamente cliente, artículos, cantidades, precios, subtotal, descuento, total y forma de pago.',
+          style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+      const Divider(height: 22),
+      const Text('Vista previa en vivo',
+        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+      const SizedBox(height: 10),
+      FittedBox(fit: BoxFit.scaleDown, child: _ticketPreview()),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: OutlinedButton.icon(
+          onPressed: !loaded || busy ? null : _testPrint,
+          icon: const Icon(Icons.print_outlined), label: const Text('Probar impresión'))),
+        const SizedBox(width: 8),
+        Expanded(child: FilledButton.icon(
+          onPressed: loaded ? _save : null,
+          icon: const Icon(Icons.save_outlined), label: const Text('Guardar diseño'))),
+      ]),
+    ])),
+  ]);
+
+  Widget _labelsPanel() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('Etiquetas de identificación',
+        'Formato pequeño e independiente de los comprobantes de venta y servicio.'),
+      SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: '40x30', label: Text('40 × 30 mm')),
+          ButtonSegment(value: '50x30', label: Text('50 × 30 mm')),
+        ],
+        selected: {labelPaper},
+        onSelectionChanged: loaded ? (v) => setState(() => labelPaper = v.first) : null,
+      ),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        initialValue: labelDensity,
+        decoration: const InputDecoration(labelText: 'Densidad de texto'),
+        items: const [
+          DropdownMenuItem(value: 'low', child: Text('Pequeña')),
+          DropdownMenuItem(value: 'medium', child: Text('Normal')),
+          DropdownMenuItem(value: 'high', child: Text('Grande')),
+        ],
+        onChanged: loaded ? (v) => setState(() => labelDensity = v ?? 'medium') : null,
+      ),
+      _option('Nombre del cliente', 'Mostrar cliente en etiqueta.', labelShowClient,
+        (v) => setState(() => labelShowClient = v)),
+      _option('Servicio', 'Mostrar reparación solicitada.', labelShowService,
+        (v) => setState(() => labelShowService = v)),
+      const SizedBox(height: 10),
+      Center(child: Container(
+        width: labelPaper == '50x30' ? 190 : 152, height: 96,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: eShokBorder)),
+        child: Row(children: [
+          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('EF-0000-0001', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 10)),
+              if (labelShowClient) const Text('Juan Pérez', style: TextStyle(fontSize: 8)),
+              const Text('Samsung Galaxy', style: TextStyle(fontSize: 8)),
+              if (labelShowService) const Text('Cambio de pantalla', style: TextStyle(fontSize: 8)),
+            ])),
+          const Icon(Icons.qr_code_2, size: 42),
+        ]),
+      )),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: OutlinedButton.icon(
+          onPressed: !loaded || busy ? null : _testLabelPrint,
+          icon: const Icon(Icons.print_outlined), label: const Text('Probar etiqueta'))),
+        const SizedBox(width: 8),
+        Expanded(child: FilledButton.icon(
+          onPressed: loaded ? _save : null,
+          icon: const Icon(Icons.save_outlined), label: const Text('Guardar'))),
+      ]),
+    ])),
+  ]);
+
   @override
   Widget build(BuildContext context) {
-    final width = paper == '58' ? 58.0 : 80.0;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SectionHeading('Impresoras y tickets',
-        subtitle: 'Configura el papel, el contenido y la presentación de tus comprobantes.'),
+        subtitle: 'Asigna dispositivos y diseña cada formato por separado.'),
       const SizedBox(height: 12),
-      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Row(children: [
-          Icon(Icons.devices_outlined, color: eShokPurple, size: 24),
-          SizedBox(width: 8),
-          Expanded(child: Text('Asignación de impresoras', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
-        ]),
-        const SizedBox(height: 6),
-        const Text('Asigna cada dispositivo a una sola función. La aplicación conservará destinos separados para que tickets y etiquetas no se mezclen.',
-          style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4)),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: !loaded || printerScanBusy ? null : _discoverPrinters,
-          icon: printerScanBusy ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.bluetooth_searching),
-          label: const Text('Buscar impresoras disponibles'),
-        ),
-        const SizedBox(height: 12),
-        _printerSelector(
-          title: 'Impresora de tickets',
-          description: 'Recepción, anticipos, liquidaciones, POS y reimpresiones.',
-          selectedUrl: ticketPrinterUrl,
-          onChanged: (printer) => setState(() {
-            ticketPrinterUrl = printer?.url ?? '';
-            ticketPrinterName = printer?.name ?? '';
-            if (printer != null && printer.url == labelPrinterUrl) {
-              labelPrinterUrl = '';
-              labelPrinterName = '';
-            }
-          }),
-        ),
-        const Divider(height: 24),
-        _printerSelector(
-          title: 'Impresora de etiquetas',
-          description: 'Etiquetas pequeñas con folio, cliente, reparación y QR.',
-          selectedUrl: labelPrinterUrl,
-          onChanged: (printer) => setState(() {
-            labelPrinterUrl = printer?.url ?? '';
-            labelPrinterName = printer?.name ?? '';
-            if (printer != null && printer.url == ticketPrinterUrl) {
-              ticketPrinterUrl = '';
-              ticketPrinterName = '';
-            }
-          }),
-        ),
-        if (availablePrinters.isEmpty)
-          const Padding(padding: EdgeInsets.only(top: 6), child: Text(
-            'Todavía no hay dispositivos detectados. Pulsa Buscar impresoras disponibles.',
-            style: TextStyle(fontSize: 10, color: Color(0xFF81778D)),
-          )),
-      ])),
+      SegmentedButton<String>(
+        isSelected: {
+          'printers': activePanel == 'printers',
+          'tickets': activePanel == 'tickets',
+          'labels': activePanel == 'labels',
+        },
+        segments: const [
+          ButtonSegment(value: 'printers', icon: Icon(Icons.print_outlined), label: Text('Impresoras')),
+          ButtonSegment(value: 'tickets', icon: Icon(Icons.receipt_long_outlined), label: Text('Tickets')),
+          ButtonSegment(value: 'labels', icon: Icon(Icons.qr_code_2), label: Text('Etiquetas')),
+        ],
+        onSelectionChanged: loaded ? (v) => setState(() => activePanel = v.first) : null,
+      ),
       const SizedBox(height: 12),
-      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Etiquetas de expedientes', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-        const SizedBox(height: 4),
-        const Text('Configura el tamaño y los datos que se imprimen al registrar una orden.',
-          style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-        const SizedBox(height: 10),
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: '40x30', label: Text('40 × 30 mm')),
-            ButtonSegment(value: '50x30', label: Text('50 × 30 mm')),
-          ],
-          selected: {labelPaper},
-          onSelectionChanged: loaded ? (v) => setState(() => labelPaper = v.first) : null,
-        ),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          initialValue: labelDensity,
-          decoration: const InputDecoration(labelText: 'Tamaño de texto en etiqueta'),
-          items: const [
-            DropdownMenuItem(value: 'low', child: Text('Baja')),
-            DropdownMenuItem(value: 'medium', child: Text('Media')),
-            DropdownMenuItem(value: 'high', child: Text('Alta')),
-          ],
-          onChanged: loaded ? (v) => setState(() => labelDensity = v ?? 'medium') : null,
-        ),
-        _option('Nombre del cliente', 'Mostrar el nombre en la etiqueta.', labelShowClient, (v) => setState(() => labelShowClient = v)),
-        _option('Tipo de reparación', 'Mostrar el servicio solicitado.', labelShowService, (v) => setState(() => labelShowService = v)),
-        const SizedBox(height: 8),
-        Center(child: Container(
-          width: labelPaper == '50x30' ? 190 : 152,
-          height: 30 * 3.2,
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: eShokBorder),
-            boxShadow: const [BoxShadow(color: Color(0x12000000), blurRadius: 8, offset: Offset(0, 3))]),
-          child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Text('EF-0000-0001', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
-              if (labelShowClient) const Text('Juan Pérez', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 8)),
-              if (labelShowService) const Text('Cambio de pantalla', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 8)),
-            ])),
-            const Icon(Icons.qr_code_2, size: 46),
-          ]),
-        )),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: !loaded || busy ? null : _testLabelPrint,
-          icon: const Icon(Icons.local_print_shop_outlined),
-          label: const Text('Probar etiqueta'),
-        ),
-      ])),
-      const SizedBox(height: 12),
-      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Row(children: [
-          Icon(Icons.print_outlined, color: eShokPurple, size: 24),
-          SizedBox(width: 8),
-          Expanded(child: Text('Impresora', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
-        ]),
-        const SizedBox(height: 6),
-        const Text('La selección del dispositivo se realiza en el panel de impresión de Android. Elige una impresora disponible, guarda sus preferencias en el sistema y vuelve aquí para probar el formato.',
-          style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4)),
-        const SizedBox(height: 12),
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: '58', label: Text('58 mm'), icon: Icon(Icons.receipt_outlined)),
-            ButtonSegment(value: '80', label: Text('80 mm'), icon: Icon(Icons.receipt_long_outlined)),
-          ],
-          selected: {paper},
-          onSelectionChanged: loaded ? (v) => setState(() => paper = v.first) : null,
-        ),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          initialValue: alignment,
-          decoration: const InputDecoration(labelText: 'Alineación del contenido'),
-          items: const [
-            DropdownMenuItem(value: 'center', child: Text('Centrado')),
-            DropdownMenuItem(value: 'left', child: Text('Alineado a la izquierda')),
-          ],
-          onChanged: loaded ? (v) => setState(() => alignment = v ?? 'center') : null,
-        ),
-        _option('Formato compacto', 'Reduce espacios para ahorrar papel.', compact, (v) => setState(() => compact = v)),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          onPressed: !loaded || busy ? null : _testPrint,
-          icon: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.print),
-          label: const Text('Elegir impresora y probar'),
-        ),
-      ])),
-      const SizedBox(height: 12),
-      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Identidad y textos del ticket', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-       const SizedBox(height: 8),
-       TextField(controller: businessName, textCapitalization: TextCapitalization.words, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Nombre del negocio', hintText: 'Escribe el nombre que aparecerá en el ticket')),
-       const SizedBox(height: 8),
-       TextField(controller: businessAddress, maxLines: 2, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Dirección del negocio')),
-       const SizedBox(height: 8),
-       TextField(controller: businessPhone, keyboardType: TextInputType.phone, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Teléfono del negocio')),
-       const SizedBox(height: 8),
-       TextField(controller: ticketHeading, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Título del comprobante de servicio')),
-       const SizedBox(height: 8),
-       TextField(controller: posHeading, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Título del ticket de venta')),
-       const SizedBox(height: 8),
-       const Text('Contenido del ticket', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-        const SizedBox(height: 4),
-        const Text('Activa solo la información que quieres imprimir.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-        _option('Nombre o logotipo del taller', 'Encabezado del comprobante.', showLogo, (v) => setState(() => showLogo = v)),
-        _option('Teléfono', 'Número de contacto del negocio.', showBusinessPhone, (v) => setState(() => showBusinessPhone = v)),
-        _option('Dirección', 'Ubicación del taller.', showAddress, (v) => setState(() => showAddress = v)),
-        const Divider(),
-        _option('Cliente', 'Nombre del cliente.', showClient, (v) => setState(() => showClient = v)),
-        _option('Equipo', 'Marca y modelo del dispositivo.', showDevice, (v) => setState(() => showDevice = v)),
-        _option('Servicio o reparación', 'Trabajo solicitado o realizado.', showService, (v) => setState(() => showService = v)),
-        _option('Importes', 'Total del servicio o venta.', showAmounts, (v) => setState(() => showAmounts = v)),
-        _option('Anticipos y saldo', 'Desglose de pagos y pendiente.', showPayments, (v) => setState(() => showPayments = v)),
-        _option('Garantía', 'Vigencia y condiciones registradas.', showWarranty, (v) => setState(() => showWarranty = v)),
-        _option('Código QR', 'Código para localizar el expediente desde Órdenes.', showQr, (v) => setState(() => showQr = v)),
-        _option('Mensaje al pie', 'Texto de despedida del ticket.', showFooter, (v) => setState(() => showFooter = v)),
-        if (showFooter) TextField(controller: footer, onChanged: (_) => setState(() {}), maxLength: 90,
-          decoration: const InputDecoration(labelText: 'Mensaje al pie del ticket')),
-      ])),
-      const SizedBox(height: 12),
-      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Vista previa', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-        const SizedBox(height: 8),
-        Center(child: Container(
-          width: width * 3.0,
-          padding: EdgeInsets.all(compact ? 8 : 13),
-          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: eShokBorder),
-            boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4))]),
-          child: DefaultTextStyle(
-            style: const TextStyle(color: Color(0xFF282431), fontSize: 9, height: 1.35),
-            textAlign: alignment == 'center' ? TextAlign.center : TextAlign.left,
-            child: Column(crossAxisAlignment: alignment == 'center' ? CrossAxisAlignment.center : CrossAxisAlignment.start,
-              children: [
-                if (showLogo) const Text('eShokFix', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
-                if (showAddress) const Text('Dirección del taller'),
-                if (showBusinessPhone) const Text('Tel. 899 000 0000'),
-                const Divider(color: Color(0xFFBDB8C5)),
-                Text(ticketHeading.text.trim().isEmpty ? 'COMPROBANTE' : ticketHeading.text.trim(), style: const TextStyle(fontWeight: FontWeight.w900)),
-                 const Text('FOLIO EF-0000-0001', style: TextStyle(fontWeight: FontWeight.w900)),
-                if (showClient) const Text('Cliente: Juan Pérez'),
-                if (showDevice) const Text('Equipo: Samsung Galaxy'),
-                if (showService) const Text('Servicio: Cambio de pantalla'),
-                if (showAmounts) const Text(r'Total: $ 1,200.00'),
-                if (showPayments) const Text(r'Anticipo: $ 400.00  ·  Saldo: $ 800.00'),
-                if (showWarranty) const Text('Garantía: 30 días'),
-                if (showQr) const Padding(padding: EdgeInsets.all(5), child: Icon(Icons.qr_code_2, size: 48)),
-                if (showFooter) Text(footer.text.isEmpty ? 'Gracias por tu preferencia' : footer.text),
-              ],
-            ),
-          ),
-        )),
-        const SizedBox(height: 6),
-        Text('Papel seleccionado: $paper mm', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-      ])),
-      const SizedBox(height: 12),
-      FilledButton.icon(onPressed: loaded ? _save : null,
-        icon: const Icon(Icons.save_outlined), label: const Text('Guardar configuración de impresión')),
+      if (activePanel == 'printers') _printersPanel(),
+      if (activePanel == 'tickets') _ticketsPanel(),
+      if (activePanel == 'labels') _labelsPanel(),
     ]);
   }
 }
