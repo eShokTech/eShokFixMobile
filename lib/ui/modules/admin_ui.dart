@@ -1080,12 +1080,12 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     if (!mounted) return;
     setState(() {
       if (activeWarranty != null) {
-        previewWarrantyName = _str(activeWarranty!['name'], 'Garantía del local');
-        previewWarrantyDays = _num(activeWarranty!['days']).round();
-        previewWarrantyCoverage = _str(activeWarranty!['coverage']);
-        previewWarrantyClaim = _str(activeWarranty!['claim_process']);
-        previewWarrantyResolution = _str(activeWarranty!['resolution']);
-        previewWarrantyConditions = _str(activeWarranty!['conditions']);
+        previewWarrantyName = _str(activeWarranty['name'], 'Garantía del local');
+        previewWarrantyDays = _num(activeWarranty['days']).round();
+        previewWarrantyCoverage = _str(activeWarranty['coverage']);
+        previewWarrantyClaim = _str(activeWarranty['claim_process']);
+        previewWarrantyResolution = _str(activeWarranty['resolution']);
+        previewWarrantyConditions = _str(activeWarranty['conditions']);
       }
       businessName.text = values[0];
       businessAddress.text = values[1];
