@@ -1264,7 +1264,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
             if (showBusinessPhone && (business['phone'] ?? '').isNotEmpty)
               pw.Center(child: pw.Text('Tel: ${business['phone']}', style: const pw.TextStyle(fontSize: 8))),
             pw.Divider(),
-            pw.Center(child: pw.Text(ticketHeading.text.trim().isEmpty ? 'PRUEBA DE IMPRESIÓN' : ticketHeading.text.trim(), style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold))),
+            pw.Center(child: pw.Text((isPos ? posHeading.text : ticketHeading.text).trim().isEmpty ? 'PRUEBA DE IMPRESIÓN' : (isPos ? posHeading.text : ticketHeading.text).trim(), style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold))),
             pw.SizedBox(height: 8),
             pw.Text('Folio: EF-0000-0001'),
             if (showClient) pw.Text('Cliente: Cliente de prueba'),
@@ -1426,11 +1426,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       _sectionTitle('Formato que vas a editar',
         'Cada diseño tiene su propia vista previa, configuración y prueba de impresión.'),
       SegmentedButton<String>(
-        isSelected: {
-          'pos': activeTicket == 'pos',
-          'service': activeTicket == 'service',
-          'half_letter': activeTicket == 'half_letter',
-        },
+        selected: {activeTicket},
         segments: const [
           ButtonSegment(value: 'pos', label: Text('Venta POS')),
           ButtonSegment(value: 'service', label: Text('Orden ticket')),
@@ -1562,11 +1558,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         subtitle: 'Asigna dispositivos y diseña cada formato por separado.'),
       const SizedBox(height: 12),
       SegmentedButton<String>(
-        isSelected: {
-          'printers': activePanel == 'printers',
-          'tickets': activePanel == 'tickets',
-          'labels': activePanel == 'labels',
-        },
+        selected: {activePanel},
         segments: const [
           ButtonSegment(value: 'printers', icon: Icon(Icons.print_outlined), label: Text('Impresoras')),
           ButtonSegment(value: 'tickets', icon: Icon(Icons.receipt_long_outlined), label: Text('Tickets')),
