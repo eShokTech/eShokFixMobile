@@ -999,6 +999,12 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   String labelDensity = 'medium';
   bool labelShowClient = true;
   bool labelShowService = true;
+  String previewWarrantyName = 'Garantía del local';
+  int previewWarrantyDays = 0;
+  String previewWarrantyCoverage = '';
+  String previewWarrantyClaim = '';
+  String previewWarrantyResolution = '';
+  String previewWarrantyConditions = '';
   final footer = TextEditingController(text: 'Gracias por tu preferencia');
   final businessName = TextEditingController();
   final businessAddress = TextEditingController();
@@ -1024,6 +1030,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   }
 
   Future<void> _load() async {
+    final warrantyRaw = await widget.store.setting('warranty.types', fallback: '[]');
     final values = await Future.wait<String>([
       widget.store.setting('shop_name', fallback: ''),
       widget.store.setting('business.address'),
@@ -1059,8 +1066,27 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       widget.store.setting('print.service_printer_name'),
       widget.store.setting('print.service_format', fallback: 'thermal'),
     ]);
+    Map<String, Object?>? activeWarranty;
+    try {
+      final decoded = jsonDecode(warrantyRaw);
+      if (decoded is List) {
+        final types = decoded.whereType<Map>().map((e) => Map<String, Object?>.from(e)).toList();
+        activeWarranty = types.cast<Map<String, Object?>?>().firstWhere(
+          (type) => type != null && (type['active'] == true || type['is_default'] == true),
+          orElse: () => types.isNotEmpty ? types.first : null,
+        );
+      }
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
+      if (activeWarranty != null) {
+        previewWarrantyName = _str(activeWarranty!['name'], 'Garantía del local');
+        previewWarrantyDays = _num(activeWarranty!['days']).round();
+        previewWarrantyCoverage = _str(activeWarranty!['coverage']);
+        previewWarrantyClaim = _str(activeWarranty!['claim_process']);
+        previewWarrantyResolution = _str(activeWarranty!['resolution']);
+        previewWarrantyConditions = _str(activeWarranty!['conditions']);
+      }
       businessName.text = values[0];
       businessAddress.text = values[1];
       businessPhone.text = values[2];
@@ -1377,14 +1403,24 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
               style: TextStyle(fontWeight: FontWeight.w800)),
             if (showWarranty) ...[
               const Divider(color: Color(0xFFBDB8C5)),
-              const Text('GARANTÍA APLICADA: Garantía del local · 30 días',
-                style: TextStyle(fontWeight: FontWeight.w900)),
-              const Text('QUÉ CUBRE', style: TextStyle(fontWeight: FontWeight.w800)),
-              const Text('Cobertura conforme a las condiciones de garantía del establecimiento.'),
-              const Text('CÓMO HACERLA VÁLIDA', style: TextStyle(fontWeight: FontWeight.w800)),
-              const Text('Presentar este comprobante y el equipo en el establecimiento.'),
-              const Text('CONDICIONES Y EXCLUSIONES', style: TextStyle(fontWeight: FontWeight.w800)),
-              const Text('Sujeto a las condiciones registradas para el servicio.'),
+              Text('GARANTÍA APLICADA: $previewWarrantyName · $previewWarrantyDays días',
+                style: const TextStyle(fontWeight: FontWeight.w900)),
+              if (previewWarrantyCoverage.isNotEmpty) ...[
+                const Text('QUÉ CUBRE', style: TextStyle(fontWeight: FontWeight.w800)),
+                Text(previewWarrantyCoverage),
+              ],
+              if (previewWarrantyClaim.isNotEmpty) ...[
+                const Text('CÓMO HACERLA VÁLIDA', style: TextStyle(fontWeight: FontWeight.w800)),
+                Text(previewWarrantyClaim),
+              ],
+              if (previewWarrantyResolution.isNotEmpty) ...[
+                const Text('SOLUCIÓN APLICABLE', style: TextStyle(fontWeight: FontWeight.w800)),
+                Text(previewWarrantyResolution),
+              ],
+              if (previewWarrantyConditions.isNotEmpty) ...[
+                const Text('CONDICIONES Y EXCLUSIONES', style: TextStyle(fontWeight: FontWeight.w800)),
+                Text(previewWarrantyConditions),
+              ],
             ],
             if (showQr) const Padding(padding: EdgeInsets.all(5),
               child: Icon(Icons.qr_code_2, size: 42, color: Colors.black)),
@@ -1479,8 +1515,6 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
           style: TextStyle(fontWeight: FontWeight.w800)),
         const Text('Cliente, equipo, servicio, folio, importes y pagos se incluyen automáticamente.',
           style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-        _option('Incluir garantía', 'Añade la cobertura registrada.', showWarranty,
-          (v) => setState(() => showWarranty = v)),
         _option('Incluir código QR', 'Permite localizar el expediente.', showQr,
           (v) => setState(() => showQr = v)),
       ],
