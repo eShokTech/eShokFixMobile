@@ -87,10 +87,10 @@ Future<void> _printForDestination(
   String? name,
 }) async {
   final legacyTicketUrl = await store.setting('print.ticket_printer_url');
-  final printerUrl = await store.setting(
-    'print.${destination}_printer_url',
-    fallback: destination == 'service' || destination == 'pos' ? legacyTicketUrl : '',
-  );
+  final configuredUrl = await store.setting('print.${destination}_printer_url');
+  final printerUrl = configuredUrl.isNotEmpty
+      ? configuredUrl
+      : (destination == 'service' || destination == 'pos' ? legacyTicketUrl : '');
   if (printerUrl.isNotEmpty) {
     final printers = await Printing.listPrinters();
     Printer? assigned;
