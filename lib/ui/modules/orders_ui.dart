@@ -717,12 +717,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
 
   Future<void> _reprintOrderTicket(Map<String, Object?> order) async {
     try {
+      final business = await _ticketBusinessInfo(widget.store);
+      final ticketHeading = ticketHeading;
+      final ticketFooter = ticketFooter;
       final doc = pw.Document();
       doc.addPage(pw.Page(
         pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, 240 * PdfPageFormat.mm),
         margin: const pw.EdgeInsets.all(12),
         build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          if ((await _ticketBusinessInfo(widget.store))['name']!.isNotEmpty) pw.Center(child: pw.Text((await _ticketBusinessInfo(widget.store))['name']!, style: const pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
+          ..._ticketBusinessHeader(business),
           pw.Center(child: pw.Text(await widget.store.setting('print.ticket_heading', fallback: 'COMPROBANTE DE SERVICIO'), style: const pw.TextStyle(fontSize: 9))),
           pw.Divider(),
           pw.Text('Folio: ${_str(order['folio'])}'),
