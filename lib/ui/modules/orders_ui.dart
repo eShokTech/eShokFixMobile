@@ -722,6 +722,21 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       final ticketHeading = await widget.store.setting('print.ticket_heading', fallback: 'COMPROBANTE DE SERVICIO');
       final ticketFooter = await widget.store.setting('print.footer', fallback: 'Gracias por confiar en nuestro taller.');
       final serviceFormat = await widget.store.setting('print.service_format', fallback: 'thermal');
+      final total = _num(order['total']);
+      final paid = _num(order['paid']);
+      final fullyPaid = total > 0 && paid >= total;
+      final warrantyDays = _num(order['warranty_days']).round();
+      final warrantyName = _str(order['warranty_record_type_name'],
+          _str(order['warranty_type_name'], 'Garantía del local'));
+      final warrantyCoverage = _str(order['warranty_record_coverage'], _str(order['warranty_coverage']));
+      final warrantyClaim = _str(order['warranty_record_claim_process'], _str(order['warranty_claim_process']));
+      final warrantyResolution = _str(order['warranty_record_resolution'], _str(order['warranty_resolution']));
+      final warrantyConditions = _str(order['warranty_record_conditions'],
+          _str(order['warranty_conditions'], _str(order['warranty_terms'])));
+      final warrantyStart = _str(order['warranty_starts_at']).isNotEmpty
+          ? _str(order['warranty_starts_at'])
+          : _str(order['delivered_at']);
+      final warrantyEnd = _str(order['warranty_ends_at']);
       final doc = pw.Document();
       doc.addPage(pw.Page(
         pageFormat: serviceFormat == 'half_letter_landscape'
@@ -733,25 +748,47 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           pw.Center(child: pw.Text(ticketHeading, style: const pw.TextStyle(fontSize: 9))),
           pw.Divider(),
           pw.Text('Folio: ${_str(order['folio'])}'),
+          pw.Text('Fecha: ${_date(DateTime.now().toIso8601String())}'),
           pw.Text('Cliente: ${_str(order['client_name'])}'),
           pw.Text('Equipo: ${_str(order['brand'])} ${_str(order['model'])}'),
           pw.Text('Servicio: ${_str(order['service_name'])}'),
           pw.Divider(),
-          pw.Text('Mano de obra: ${_money(order['labor'])}'),
-          pw.Text('Refacciones: ${_money(order['parts_total'])}'),
-          pw.Text('Descuento: ${_money(order['discount'])}'),
-          pw.Text('TOTAL: ${_money(order['total'])}', style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-          pw.Text('Anticipos y pagos: ${_money(order['paid'])}'),
-          pw.Text('Saldo: ${_money((_num(order['total']) - _num(order['paid'])).clamp(0.0, double.infinity))}'),
+          pw.Text('TOTAL: ${_money(total)}', style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          if (fullyPaid)
+            pw.Text('PAGADO EN SU TOTALIDAD', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))
+          else
+            pw.Text('ANTICIPO RECIBIDO: ${_money(paid)}', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
           pw.Divider(),
-          pw.Text(_num(order['warranty_days']) > 0
-            ? 'GARANTÍA: ${_str(order['warranty_type_name'], 'Garantía registrada')} · ${_num(order['warranty_days']).round()} días'
+          pw.Text(warrantyDays > 0
+            ? 'GARANTÍA APLICADA: $warrantyName · $warrantyDays días'
             : 'SERVICIO SIN GARANTÍA',
             style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-          if (_str(order['warranty_coverage']).isNotEmpty) pw.Text('Cubre: ${_str(order['warranty_coverage'])}'),
-          if (_str(order['warranty_claim_process']).isNotEmpty) pw.Text('Cómo hacerla válida: ${_str(order['warranty_claim_process'])}'),
-          if (_str(order['warranty_resolution']).isNotEmpty) pw.Text('Solución: ${_str(order['warranty_resolution'])}'),
-          if (_str(order['warranty_conditions']).isNotEmpty) pw.Text('Condiciones: ${_str(order['warranty_conditions'])}'),
+          if (warrantyDays > 0 && warrantyStart.isNotEmpty)
+            pw.Text('Inicio de garantía: ${_date(warrantyStart)}'),
+          if (warrantyDays > 0 && warrantyEnd.isNotEmpty)
+            pw.Text('Vigencia hasta: ${_date(warrantyEnd)}'),
+          if (warrantyDays > 0 && warrantyCoverage.isNotEmpty) ...[
+            pw.SizedBox(height: 4),
+            pw.Text('QUÉ CUBRE', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(warrantyCoverage, style: const pw.TextStyle(fontSize: 8)),
+          ],
+          if (warrantyDays > 0 && warrantyClaim.isNotEmpty) ...[
+            pw.SizedBox(height: 4),
+            pw.Text('CÓMO HACERLA VÁLIDA', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(warrantyClaim, style: const pw.TextStyle(fontSize: 8)),
+          ],
+          if (warrantyDays > 0 && warrantyResolution.isNotEmpty) ...[
+            pw.SizedBox(height: 4),
+            pw.Text('SOLUCIÓN APLICABLE', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(warrantyResolution, style: const pw.TextStyle(fontSize: 8)),
+          ],
+          if (warrantyDays > 0 && warrantyConditions.isNotEmpty) ...[
+            pw.SizedBox(height: 4),
+            pw.Text('CONDICIONES Y EXCLUSIONES', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(warrantyConditions, style: const pw.TextStyle(fontSize: 8)),
+          ],
+          if (warrantyDays <= 0)
+            pw.Text('Este servicio no cuenta con cobertura de garantía.', style: const pw.TextStyle(fontSize: 8)),
           pw.Divider(),
           pw.Center(child: pw.Text(ticketFooter)),
         ]),
