@@ -722,8 +722,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, 240 * PdfPageFormat.mm),
         margin: const pw.EdgeInsets.all(12),
         build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          pw.Center(child: pw.Text('eShokFix', style: const pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
-          pw.Center(child: pw.Text('COMPROBANTE DE SERVICIO', style: const pw.TextStyle(fontSize: 9))),
+          if ((await _ticketBusinessInfo(widget.store))['name']!.isNotEmpty) pw.Center(child: pw.Text((await _ticketBusinessInfo(widget.store))['name']!, style: const pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
+          pw.Center(child: pw.Text(await widget.store.setting('print.ticket_heading', fallback: 'COMPROBANTE DE SERVICIO'), style: const pw.TextStyle(fontSize: 9))),
           pw.Divider(),
           pw.Text('Folio: ${_str(order['folio'])}'),
           pw.Text('Cliente: ${_str(order['client_name'])}'),
@@ -746,7 +746,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           if (_str(order['warranty_resolution']).isNotEmpty) pw.Text('Solución: ${_str(order['warranty_resolution'])}'),
           if (_str(order['warranty_conditions']).isNotEmpty) pw.Text('Condiciones: ${_str(order['warranty_conditions'])}'),
           pw.Divider(),
-          pw.Center(child: pw.Text('Gracias por confiar en nuestro taller.')),
+          pw.Center(child: pw.Text(await widget.store.setting('print.footer', fallback: 'Gracias por confiar en nuestro taller.'))),
         ]),
       ));
       await ExternalActivitySessionGuard.run(() => _printForDestination(widget.store,
