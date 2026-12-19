@@ -3492,14 +3492,14 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
         pw.Text('IMEI/Serie: ${_str(order['imei']).isEmpty ? _str(order['serial'], 'No registrado') : _str(order['imei'])}'),
         pw.Divider(),
         pw.Text('Servicio: ${_str(order['service_name'])}'),
-        pw.Text('Mano de obra: ${_money(order['labor'])}'),
-        pw.Text('Refacciones: ${_money(order['parts_total'])}'),
-        pw.Text('Descuento: ${_money(order['discount'])}'),
-        pw.Text('TOTAL: ${_money(order['total'])}', style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-        pw.Text('Anticipos y pagos: ${_money(order['paid'])}'),
-        pw.Text('Saldo: ${_money(_num(order['total']) - _num(order['paid']))}'),
         pw.Divider(),
-        pw.Text(_finalWarrantyDays > 0 ? 'GARANTÍA: ${_presetWarrantyName.isEmpty ? 'Garantía registrada' : _presetWarrantyName} · $_finalWarrantyDays días' : 'SERVICIO SIN GARANTÍA', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+        pw.Text('TOTAL: ${_money(order['total'])}', style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+        if (_num(order['total']) > 0 && _num(order['paid']) >= _num(order['total']))
+          pw.Text('PAGADO EN SU TOTALIDAD', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))
+        else
+          pw.Text('ANTICIPO RECIBIDO: ${_money(order['paid'])}', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+        pw.Divider(),
+        pw.Text(_finalWarrantyDays > 0 ? 'GARANTÍA APLICADA: ${_presetWarrantyName.isEmpty ? 'Garantía del local' : _presetWarrantyName} · $_finalWarrantyDays días' : 'SERVICIO SIN GARANTÍA', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
         if (_finalWarrantyDays > 0) ...[
           pw.Text('Inicio: ${_date(warrantyStart.toIso8601String())}'),
           pw.Text('Vence: ${_date(warrantyEnd!.toIso8601String())}'),
