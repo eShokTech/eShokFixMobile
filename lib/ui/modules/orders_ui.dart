@@ -725,7 +725,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       final doc = pw.Document();
       doc.addPage(pw.Page(
         pageFormat: serviceFormat == 'half_letter_landscape'
-            ? PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm)
+            ? const PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm)
             : const PdfPageFormat(80 * PdfPageFormat.mm, 240 * PdfPageFormat.mm),
         margin: const pw.EdgeInsets.all(12),
         build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
