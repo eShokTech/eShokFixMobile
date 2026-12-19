@@ -1249,7 +1249,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       final doc = pw.Document();
       doc.addPage(pw.Page(
         pageFormat: isHalfLetter
-          ? PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm)
+          ? const PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm)
           : PdfPageFormat((isPos ? 80.0 : width) * PdfPageFormat.mm, 180 * PdfPageFormat.mm,
           marginAll: compact ? 2 * PdfPageFormat.mm : 4 * PdfPageFormat.mm),
         build: (_) => pw.Column(
@@ -1357,12 +1357,12 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
             const Text('Fecha: 18/12/2026'),
             const Text('Cliente: Cliente de mostrador'),
             const Divider(color: Color(0xFFBDB8C5)),
-            const Text('1 × Cable USB-C                 $120.00'),
-            const Text('2 × Cargador                  $300.00'),
+            const Text(r'1 × Cable USB-C                 $120.00'),
+            const Text(r'2 × Cargador                  $300.00'),
             const Divider(color: Color(0xFFBDB8C5)),
-            const Text('Subtotal:                         $420.00'),
-            const Text('Descuento:                         $0.00'),
-            const Text('TOTAL:                            $420.00',
+            const Text(r'Subtotal:                         $420.00'),
+            const Text(r'Descuento:                         $0.00'),
+            const Text(r'TOTAL:                            $420.00',
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
             const Text('Pago: Efectivo'),
           ] else ...[
@@ -1371,11 +1371,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
             const Text('Equipo: Samsung Galaxy'),
             const Text('Servicio: Cambio de pantalla'),
             const Divider(color: Color(0xFFBDB8C5)),
-            const Text('Mano de obra:                         $500.00'),
-            const Text('Refacciones:                          $700.00'),
-            const Text('TOTAL:                              $1,200.00',
+            const Text(r'Mano de obra:                         $500.00'),
+            const Text(r'Refacciones:                          $700.00'),
+            const Text(r'TOTAL:                              $1,200.00',
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
-            const Text('Anticipo: $400.00  ·  Saldo: $800.00'),
+            const Text(r'Anticipo: $400.00  ·  Saldo: $800.00'),
             if (showWarranty) const Text('Garantía: 30 días'),
             if (showQr) const Padding(padding: EdgeInsets.all(5),
               child: Icon(Icons.qr_code_2, size: 42, color: Colors.black)),
@@ -1441,10 +1441,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       const SizedBox(height: 14),
       if (activeTicket != 'pos')
         SegmentedButton<String>(
-          isSelected: {
-            'thermal': serviceFormat == 'thermal',
-            'half_letter_landscape': serviceFormat == 'half_letter_landscape',
-          },
+          selected: {serviceFormat},
           segments: const [
             ButtonSegment(value: 'thermal', label: Text('Ticket térmico')),
             ButtonSegment(value: 'half_letter_landscape', label: Text('Media carta horizontal')),
