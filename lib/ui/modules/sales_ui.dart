@@ -1,5 +1,79 @@
 part of '../app.dart';
 
+class PriceCheckerPage extends StatefulWidget {
+  const PriceCheckerPage({super.key, required this.store});
+  final LocalStore store;
+  @override
+  State<PriceCheckerPage> createState() => _PriceCheckerPageState();
+}
+
+class _PriceCheckerPageState extends State<PriceCheckerPage> {
+  Map<String, Object?>? _item;
+  String _lastCode = '';
+  bool _loading = false;
+
+  Future<void> _scan() async {
+    final code = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    setState(() { _loading = true; _lastCode = code.trim(); _item = null; });
+    try {
+      final item = await widget.store.inventoryItemByCode(_lastCode);
+      if (!mounted) return;
+      setState(() => _item = item);
+      if (item == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No existe un producto con el código $_lastCode.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo consultar el producto: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PageFrame(child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SectionHeading('Checador de precios',
+        subtitle: 'Consulta rápida de artículos sin iniciar una venta.'),
+      const SizedBox(height: 14),
+      FilledButton.icon(
+        onPressed: _loading ? null : _scan,
+        icon: _loading
+          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+          : const Icon(Icons.qr_code_scanner),
+        label: Text(_loading ? 'Consultando…' : 'Escanear código de barras'),
+      ),
+      const SizedBox(height: 14),
+      if (_item != null)
+        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Row(children: [
+            Icon(Icons.check_circle, color: Color(0xFF258A62)),
+            SizedBox(width: 8),
+            Text('Producto encontrado', style: TextStyle(fontWeight: FontWeight.w900)),
+          ]),
+          const SizedBox(height: 12),
+          Text(_str(_item!['name']), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+          if (_str(_item!['sku']).isNotEmpty) Text('SKU: ${_str(_item!['sku'])}'),
+          if (_str(_item!['barcode']).isNotEmpty) Text('Código: ${_str(_item!['barcode'])}'),
+          const SizedBox(height: 12),
+          Text(_money(_item!['price']), style: const TextStyle(fontSize: 34, color: eShokPurple, fontWeight: FontWeight.w900)),
+          const Text('Precio de venta', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+        ])),
+      if (_item == null && !_loading)
+        const Expanded(child: Center(child: Text('Escanea un artículo para consultar su precio.',
+          textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF81778D))))),
+    ],
+  ));
+}
+
 class SalesPage extends StatefulWidget {
   const SalesPage({super.key, required this.store});
   final LocalStore store;
@@ -32,61 +106,6 @@ class _SalesPageState extends State<SalesPage> {
     setState(() => _sales = Future.value(freshSales));
   }
 
-  Future<void> _priceChecker() async {
-    final code = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
-    );
-    if (code == null || code.trim().isEmpty || !mounted) return;
-
-    try {
-      final item = await widget.store.inventoryItemByCode(code);
-      if (!mounted) return;
-      if (item == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No existe un producto con el código $code.')),
-        );
-        return;
-      }
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Checador de precios'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _str(item['name']),
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                _money(item['price']),
-                style: const TextStyle(
-                  fontSize: 32,
-                  color: eShokPurple,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cerrar'),
-            ),
-          ],
-        ),
-      );
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo consultar el producto: $error')),
-        );
-      }
-    }
-  }
 
   Future<void> _openSale(Map<String, Object?> sale) async {
     final updated = await showDialog<bool>(
@@ -168,13 +187,6 @@ class _SalesPageState extends State<SalesPage> {
           icon: Icons.point_of_sale_outlined,
           onTap: _newSale,
           primary: true,
-        ),
-        const SizedBox(height: 9),
-        _actionCard(
-          title: 'Checador de precios',
-          subtitle: 'Escanea el código y consulta nombre y precio',
-          icon: Icons.price_check_outlined,
-          onTap: _priceChecker,
         ),
         const SizedBox(height: 17),
         const SectionHeading('Ventas recientes', subtitle: 'Tickets y operaciones registradas'),
