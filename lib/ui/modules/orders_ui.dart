@@ -67,24 +67,35 @@ class _OrdersPageState extends State<OrdersPage> {
         ? FilledButton.tonalIcon(onPressed: _newOrder, icon: const Icon(Icons.add, size: 18), label: const Text('Nueva'))
         : null),
     const SizedBox(height: 14),
-    Row(children: [
-      Expanded(child: TextField(
-        controller: _search,
-        decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar folio, cliente, teléfono o modelo'),
-        onChanged: (_) => setState(_refresh),
-      )),
-      const SizedBox(width: 8),
-      IconButton.filledTonal(
-        tooltip: 'Escanear etiqueta QR para abrir la orden',
-        onPressed: _scanOrderLabel,
-        icon: const Icon(Icons.qr_code_scanner, size: 23),
+    TextField(
+      controller: _search,
+      decoration: const InputDecoration(
+        prefixIcon: Icon(Icons.search),
+        hintText: 'Buscar folio, cliente, teléfono o modelo',
       ),
+      onChanged: (_) => setState(_refresh),
+    ),
+    const SizedBox(height: 8),
+    OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(46),
+        alignment: Alignment.centerLeft,
+        side: const BorderSide(color: eShokBorder),
+      ),
+      onPressed: _scanOrderLabel,
+      icon: const Icon(Icons.qr_code_scanner, size: 23),
+      label: const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Escanear etiqueta QR', style: TextStyle(fontWeight: FontWeight.w800)),
+        Text('Abre directamente la orden vinculada', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      ])),
+    ),
+    const SizedBox(height: 12),
+    Row(children: [
+      const Expanded(child: Text('Filtrar órdenes', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
+      Text(_status.isEmpty ? 'Todos los estados' : OrderWorkflow.label(_status),
+        style: const TextStyle(fontSize: 10, color: eShokPurple, fontWeight: FontWeight.w700)),
     ]),
-    const SizedBox(height: 5),
-    const Align(alignment: Alignment.centerLeft,
-      child: Text('Escanea el QR de una etiqueta para abrir directamente su orden.',
-        style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
-    const SizedBox(height: 9),
+    const SizedBox(height: 6),
     SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: [
       _filterChip('Todas', ''), ...OrderWorkflow.statuses.map((s) => _filterChip(OrderWorkflow.label(s), s)),
     ])),
