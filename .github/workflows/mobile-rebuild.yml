@@ -268,7 +268,6 @@ jobs:
           tag_name: mobile-${{ github.run_number }}
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
           name: eShokFix Mobile 0.0.1.0106
-          files: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
           body: |
             Version: 0.0.1.0106
             Milestone: 0.0.1.0063 was the final legacy release. Starting with 0.0.1.0106, the new version line begins.
