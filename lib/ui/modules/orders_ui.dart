@@ -385,7 +385,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     if (_saving || index < _receptionEvidenceSaved || index >= _receptionEvidenceFiles.length) return;
     final file = _receptionEvidenceFiles.removeAt(index);
     _receptionEvidenceCaptions.removeAt(index);
-    unawaited(file.exists().then((exists) { if (exists) return file.delete(); }));
+    unawaited(() async { if (await file.exists()) await file.delete(); }());
     setState(() {});
   }
 
