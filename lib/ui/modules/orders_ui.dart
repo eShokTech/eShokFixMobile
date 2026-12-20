@@ -3267,7 +3267,6 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
   String _method = 'EFECTIVO';
   String _currency = 'MXN';
   bool _acceptUsd = false;
-  bool _whatsAppEnabled = false;
   bool _saving = false;
   bool _settled = false;
   bool _printBusy = false;
@@ -3316,13 +3315,11 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
       final values = await Future.wait([
         widget.store.setting('pos.usd_exchange_rate', fallback: ''),
         widget.store.setting('pos.accept_usd_cash', fallback: '0'),
-        widget.store.setting('whatsapp.order_ticket_enabled', fallback: '0'),
       ]);
       if (!mounted) return;
       setState(() {
         _rate.text = values[0];
         _acceptUsd = values[1] == '1';
-        _whatsAppEnabled = values[2] == '1';
         // The service's selected warranty is snapshotted when the order is created.
         // Editing the workshop catalog later must not rewrite an existing order.
         _presetWarrantyDays = _num(widget.order['warranty_days']).round();
