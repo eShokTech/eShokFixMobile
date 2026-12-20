@@ -3973,12 +3973,14 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
           const GlassCard(child: Row(children: [Icon(Icons.check_circle, color: Color(0xFF258A62)), SizedBox(width: 9), Expanded(child: Text('Liquidación registrada y garantía activada.', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF258A62))))])),
           const SizedBox(height: 8),
           SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _printBusy ? null : _printTicket, icon: const Icon(Icons.print_outlined), label: Text(_printBusy ? 'Preparando ticket…' : 'Imprimir ticket'))),
-          if (_whatsAppEnabled) ...[
-            const SizedBox(height: 8),
-            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: _shareBusy ? null : _shareWhatsAppTicket, icon: const Icon(Icons.chat_outlined), label: Text(_shareBusy ? 'Preparando imagen…' : 'Enviar ticket por WhatsApp'))),
-          ],
           const SizedBox(height: 8),
-          TextButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back), label: const Text('Volver al expediente')),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            onPressed: _shareBusy ? null : _shareWhatsAppTicket,
+            icon: const Icon(Icons.chat_outlined),
+            label: Text(_shareBusy ? 'Preparando imagen…' : 'Compartir ticket como imagen'),
+          )),
+          const SizedBox(height: 8),
+          TextButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back), label: const Text('Cerrar liquidación')),
         ],
       ])),
     );
