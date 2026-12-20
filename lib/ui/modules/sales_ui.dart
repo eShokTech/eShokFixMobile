@@ -50,10 +50,12 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
     if (code == null || code == _lastCode) return;
 
     _lastCode = code;
+    _searchController.text = code;
     setState(() {
       _loadingScan = true;
       _searchError = '';
       _item = null;
+      _matches = <Map<String, Object?>>[];
     });
     try {
       final item = await widget.store.inventoryItemByCode(code);
@@ -100,6 +102,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
     setState(() {
       _searching = true;
       _searchError = '';
+      _item = null;
     });
     try {
       final rows = await widget.store.inventory(query: query);
