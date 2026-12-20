@@ -1815,7 +1815,7 @@ class _QuoteCatalogSearchDialogState extends State<QuoteCatalogSearchDialog> {
           height: 190,
           child: MobileScanner(
             onDetect: (capture) {
-              final code = capture.barcodes.firstOrNull?.rawValue;
+              final code = (capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue);
               if (code == null || code.isEmpty || !_scanning) return;
               setState(() => _scanning = false);
               _search(code);
