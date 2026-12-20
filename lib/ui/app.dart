@@ -18,6 +18,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 import '../domain/inventory_import_engine.dart';
 import '../data/local_store.dart';
 import '../data/auth_service.dart';
