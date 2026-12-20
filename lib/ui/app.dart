@@ -86,7 +86,77 @@ class PrinterBridgeClient {
   final String token;
 
   Uri _uri(String path) {
-    final base = baseUrl.trim().replaceAll(RegExp(r'/+  LocalStore store, {
+    var base = baseUrl.trim();
+    while (base.endsWith('/')) {
+      base = base.substring(0, base.length - 1);
+    }
+    final uri = Uri.parse(base + path);
+    if (!const {'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty) {
+      throw ArgumentError('La dirección del puente de impresión no es válida.');
+    }
+    return uri;
+  }
+
+  Future<Map<String, Object?>> _request(String method, String path, [Object? body]) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final request = await client.openUrl(method, _uri(path)).timeout(const Duration(seconds: 10));
+      request.headers.set('X-eShok-Token', token);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      if (body != null) {
+        request.headers.contentType = ContentType.json;
+        request.write(jsonEncode(body));
+      }
+      final response = await request.close().timeout(const Duration(seconds: 20));
+      final raw = await utf8.decodeStream(response).timeout(const Duration(seconds: 20));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw StateError('Puente de impresión HTTP ${response.statusCode}: $raw');
+      }
+      if (raw.trim().isEmpty) return <String, Object?>{};
+      return Map<String, Object?>.from(jsonDecode(raw) as Map);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<List<String>> printers() async {
+    final result = await _request('GET', '/api/v1/printers');
+    final rows = result['printers'] as List? ?? const [];
+    return rows.whereType<Map>().map((row) => _str(row['name']))
+        .where((name) => name.isNotEmpty).toList();
+  }
+
+  Future<Map<String, String>> assignments() async {
+    final result = await _request('GET', '/api/v1/assignments');
+    final raw = result['assignments'];
+    if (raw is! Map) return <String, String>{};
+    return raw.map((key, value) => MapEntry('$key', _str(value)));
+  }
+
+  Future<void> saveAssignments(Map<String, String> assignments) async {
+    await _request('PUT', '/api/v1/assignments', {'assignments': assignments});
+  }
+
+  Future<void> printPdf(String destination, Uint8List pdfBytes, {String? jobName}) async {
+    PdfRaster? firstPage;
+    await for (final page in Printing.raster(pdfBytes, pages: const [0], dpi: 180)) {
+      firstPage = page;
+      break;
+    }
+    if (firstPage == null) throw StateError('No se pudo convertir el ticket en imagen.');
+    final png = await firstPage.toPng();
+    await _request('POST', '/api/v1/print', {
+      'destination': destination,
+      'contentType': 'image/png',
+      'dataBase64': base64Encode(png),
+      'jobName': jobName ?? 'eShokFix-$destination',
+      'copies': 1,
+    });
+  }
+}
+
+Future<void> _printForDestination(
+  LocalStore store, {
   required String destination,
   required Future<Uint8List> Function(PdfPageFormat) onLayout,
   String? name,
@@ -127,7 +197,6 @@ class PrinterBridgeClient {
       return;
     }
   }
-  // Keep printing available if the assigned printer is offline or unavailable.
   await Printing.layoutPdf(onLayout: onLayout, name: name ?? 'eShokFix-ticket.pdf');
 }
 
