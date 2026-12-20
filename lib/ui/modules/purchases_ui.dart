@@ -293,7 +293,7 @@ class _SupplierCatalogPageState extends State<SupplierCatalogPage> {
             'name': name,
             'barcode': row.barcode,
             'sku': row.sku,
-            'category': row.category.isEmpty ? 'Refacciones' : row.category,
+            'category': row.kind == 'Refacción' ? 'Refacciones' : row.category,
             'stock': row.stock,
             'cost': row.cost,
             'markup_type': 'PERCENT',
