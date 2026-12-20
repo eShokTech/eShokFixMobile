@@ -95,8 +95,13 @@ class PrinterBridgeClient {
   final bridgeToken = await appSecureStorage.read(key: 'eshokfix.printer_bridge.token') ?? '';
   if (bridgeUrl.trim().isNotEmpty && bridgeToken.trim().isNotEmpty) {
     final pdfBytes = await onLayout(PdfPageFormat.a4);
+    final bridgeDestination = switch (destination) {
+      'label' => 'labels',
+      'ticket' => 'pos',
+      _ => destination,
+    };
     await PrinterBridgeClient(baseUrl: bridgeUrl, token: bridgeToken)
-        .printPdf(destination, pdfBytes, jobName: name);
+        .printPdf(bridgeDestination, pdfBytes, jobName: name);
     return;
   }
   final legacyTicketUrl = await store.setting('print.ticket_printer_url');
