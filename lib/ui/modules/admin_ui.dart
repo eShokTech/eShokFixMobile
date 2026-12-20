@@ -1191,6 +1191,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     try {
       final bridge = PrinterBridgeClient(baseUrl: url, token: token);
       final results = await Future.wait<Object>([bridge.printers(), bridge.assignments()]);
+      await widget.store.saveSettings({'print.bridge_url': url});
+      await appSecureStorage.write(key: 'eshokfix.printer_bridge.token', value: token);
       if (!mounted) return;
       setState(() {
         bridgePrinters = results[0] as List<String>;
