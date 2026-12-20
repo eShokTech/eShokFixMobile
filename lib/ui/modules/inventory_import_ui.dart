@@ -137,12 +137,12 @@ class _PdfCatalogCodec {
       final rows = <List<String>>[];
       final pending = StringBuffer();
       final priceAtEnd = RegExp(
-        r'^(.*?)\\s+\\$?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*$',
+        r'^(.*?)\s+\$?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*$',
       );
       final lines = extracted
-          .replaceAll('\\r', '\\n')
-          .split('\\n')
-          .map((line) => line.replaceAll(RegExp(r'\\s+'), ' ').trim())
+          .replaceAll('\r', '\n')
+          .split('\n')
+          .map((line) => line.replaceAll(RegExp(r'\s+'), ' ').trim())
           .where((line) => line.isNotEmpty);
 
       for (final line in lines) {
@@ -165,7 +165,7 @@ class _PdfCatalogCodec {
         final name = [pending.toString().trim(), namePart]
             .where((part) => part.isNotEmpty)
             .join(' ')
-            .replaceAll(RegExp(r'\\s+'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
         final price = (match.group(2) ?? '').replaceAll(',', '');
         if (name.isNotEmpty && (double.tryParse(price) ?? 0) > 0) {
