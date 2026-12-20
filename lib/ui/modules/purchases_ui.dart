@@ -241,10 +241,12 @@ class _SupplierCatalogPageState extends State<SupplierCatalogPage> {
           return const Center(child: CircularProgressIndicator());
         }
         final rows = snapshot.data!;
-        if (rows.isEmpty) return const EmptyState(
-          title: 'Catálogo vacío',
-          message: 'Agrega piezas y registra su existencia. Los artículos aparecerán en el buscador de Cotización.',
-        );
+        if (rows.isEmpty) {
+          return const EmptyState(
+            title: 'Catálogo vacío',
+            message: 'Agrega piezas y registra su existencia. Los artículos aparecerán en el buscador de Cotización.',
+          );
+        }
         return ListView.separated(
           padding: const EdgeInsets.all(16), itemCount: rows.length,
           separatorBuilder: (_, _) => const SizedBox(height: 8),
