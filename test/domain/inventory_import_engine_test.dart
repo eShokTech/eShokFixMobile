@@ -63,6 +63,15 @@ void main() {
       expect(InventoryImportEngine.classify('Tapa trasera Redmi Note 12', '').kind, 'Refacción');
     });
 
+
+    test('recognizes L+T spare parts even when a PDF line includes a supplier address and phone prefix', () {
+      final result = InventoryImportEngine.classify(
+        '(FRENTE A SORIANA). 899-257-6690 L+T CUBOT KING KONG 8 F653359VA ORI BLACK',
+        '(FRENTE A SORIANA). 899-257-6690 L+T CUBOT KING KONG 8 F653359VA ORI BLACK',
+      );
+      expect(result.kind, 'Refacción');
+    });
+
     test('keeps accessories as products, not repair parts', () {
       final result = InventoryImportEngine.classify(
         'Protector de pantalla Samsung A15',
