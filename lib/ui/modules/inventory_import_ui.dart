@@ -168,7 +168,7 @@ class _PdfCatalogCodec {
         }
 
         // Header/footer fragments and page numbers are not catalog products.
-        if (RegExp(r'^\d{1,3}$').hasMatch(line)) continue;
+        if (RegExp(r'^\d{1,3}$').hasMatch(catalogLine)) continue;
         productLines.add(line);
       }
 
@@ -383,7 +383,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
                 const SizedBox(width: 8),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(row.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                  Text('${row.kind} · ${row.sku.isEmpty ? 'Sin SKU' : row.sku} · Costo proveedor: \${row.cost.toStringAsFixed(2)} · Precio venta: ${row.price > 0 ? '\${row.price.toStringAsFixed(2)}' : 'Pendiente'}',
+                  Text('\${row.kind} · \${row.sku.isEmpty ? 'Sin SKU' : row.sku} · Costo proveedor: \$\${row.cost.toStringAsFixed(2)} · Precio venta: \${row.price > 0 ? '\$\${row.price.toStringAsFixed(2)}' : 'Pendiente'}',
                     style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                   if (row.needsReview) Text(row.reviewReason, style: const TextStyle(fontSize: 10, color: Color(0xFFB17A37))),
                 ])),
