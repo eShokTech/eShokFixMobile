@@ -202,7 +202,7 @@ class InventoryImportEngine {
       'category': ['categoria', 'clasificacion', 'departamento', 'familia', 'grupo', 'linea', 'category'],
       'stock': ['existencia', 'existencias', 'stock actual', 'stock', 'inventario', 'cantidad', 'disponible', 'in stock', 'on hand', 'quantity'],
       'minStock': ['stock minimo', 'existencia minima', 'minimo', 'min stock', 'minstock'],
-      'cost': ['costo promedio', 'costo', 'precio compra', 'costo unitario', 'ultimo costo', 'cost', 'unit cost'],
+      'cost': ['costo proveedor', 'precio proveedor', 'precio de proveedor', 'costo promedio', 'costo', 'precio compra', 'costo unitario', 'ultimo costo', 'cost', 'unit cost'],
       'price': ['precio venta', 'precio publico', 'precio menudeo', 'precio 1', 'precio1', 'precio 2', 'precio2', 'pvp', 'price', 'unit price', 'precio'],
       'location': ['ubicacion', 'almacen', 'estante', 'location', 'bodega'],
     };
