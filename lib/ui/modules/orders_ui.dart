@@ -933,7 +933,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             children: [
               const Text('Registro de garantía', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: eShokInk)),
               const SizedBox(height: 4),
-              Text('Consulta del respaldo asociado a este expediente. Este registro no se edita desde aquí.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+              Text('Consulta del respaldo asociado a esta orden. Este registro no se edita desde aquí.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
               const SizedBox(height: 16),
               Container(
                 width: double.infinity,
@@ -1069,7 +1069,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             : 'No se pudo completar la sincronización. Los datos locales se conservaron.')
         : (result!.failed > 0 || result.unresolved > 0
             ? 'La orden se actualizó, pero quedan datos pendientes de sincronizar.'
-            : 'Expediente sincronizado y actualizado.');
+            : 'Orden sincronizada y actualizada.');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
