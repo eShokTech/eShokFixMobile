@@ -9,7 +9,6 @@ class ClientsPage extends StatefulWidget {
 class _ClientsPageState extends State<ClientsPage> {
   final _query = TextEditingController();
   late Future<List<Map<String, Object?>>> _future;
-  int? _selectedClientId;
   @override
   void initState() {
     super.initState();
@@ -59,20 +58,24 @@ class _ClientsPageState extends State<ClientsPage> {
         if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (snap.hasError) return EmptyState(title: 'No se pudieron cargar los clientes', message: '${snap.error}');
+        if (snap.hasError) {
+          return EmptyState(title: 'No se pudieron cargar los clientes', message: '${snap.error}');
+        }
         final clients = snap.data ?? [];
-        if (clients.isEmpty) return const EmptyState(
-          title: 'No hay clientes',
-          message: 'Registra clientes para relacionarlos con sus equipos y órdenes.',
-        );
+        if (clients.isEmpty) {
+          return const EmptyState(
+            title: 'No hay clientes',
+            message: 'Registra clientes para relacionarlos con sus equipos y órdenes.',
+          );
+        }
         return ListView.separated(
           itemCount: clients.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          separatorBuilder: (context, index) => const SizedBox(height: 8),
           itemBuilder: (context, i) {
             final client = clients[i];
             return GlassCard(child: InkWell(
               borderRadius: BorderRadius.circular(16),
-              onTap: () => Navigator.push(context, MaterialPageRoute(
+              onTap: () => Navigator.push(tileContext, MaterialPageRoute(
                 builder: (_) => ClientRecordPage(store: widget.store, client: client),
               )),
               child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
@@ -98,10 +101,14 @@ class _ClientsPageState extends State<ClientsPage> {
                   PopupMenuButton<String>(
                     tooltip: 'Acciones del cliente',
                     onSelected: (value) async {
-                      if (value == 'edit') { await _edit(client); return; }
+                      if (value == 'edit') {
+                    await _edit(client);
+                    return;
+                  }
                       if (value == 'delete' && _can('clients.delete')) {
+                        final messenger = ScaffoldMessenger.of(tileContext);
                         final confirmed = await showDialog<bool>(
-                          context: context,
+                          context: tileContext,
                           builder: (dialogContext) => AlertDialog(
                             title: const Text('Eliminar cliente'),
                             content: Text('¿Quieres eliminar a ${_str(client['name'])}?'),
@@ -116,7 +123,7 @@ class _ClientsPageState extends State<ClientsPage> {
                           await widget.store.deleteClient(client['id'] as int);
                           if (mounted) setState(_refresh);
                         } catch (error) {
-                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+                          if (mounted) messenger.showSnackBar(SnackBar(content: Text('$error')));
                         }
                       }
                     },
