@@ -216,6 +216,10 @@ class _NewOrderPageState extends State<NewOrderPage> {
   bool _saving = false;
   bool _loading = true;
   bool _printLabelAfterCreate = false;
+  final List<File> _receptionEvidenceFiles = <File>[];
+  final List<String> _receptionEvidenceCaptions = <String>[];
+  int? _createdOrderId;
+  int _receptionEvidenceSaved = 0;
 
   Map<String, Object?>? get _selectedService {
     for (final service in _services) {
@@ -317,10 +321,69 @@ class _NewOrderPageState extends State<NewOrderPage> {
       _serial,_labor,_parts,_discount,_deposit,_notes,_accessValue]) {
       c.dispose();
     }
+    for (final file in _receptionEvidenceFiles) { unawaited(file.exists().then((exists) { if (exists) return file.delete(); })); }
     super.dispose();
   }
 
   double _v(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
+
+  Future<void> _captureReceptionEvidence() async {
+    if (_saving) return;
+    try {
+      final captured = await Navigator.of(context).push<List<XFile>>(
+        MaterialPageRoute(builder: (_) => const OrderEvidenceCameraPage()),
+      );
+      if (!mounted || captured == null || captured.isEmpty) return;
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory(p.join(docs.path, 'evidence'));
+      await dir.create(recursive: true);
+      final staged = <File>[];
+      for (var i = 0; i < captured.length; i++) {
+        final source = File(captured[i].path);
+        if (!await source.exists()) throw StateError('No se encontró la fotografía ${i + 1}.');
+        final size = await source.length();
+        if (size < 1 || size > 20 * 1024 * 1024) {
+          throw StateError('Cada fotografía debe pesar entre 1 byte y 20 MB.');
+        }
+        final ext = p.extension(source.path).toLowerCase();
+        final safeExt = const {'.jpg', '.jpeg', '.png', '.webp'}.contains(ext) ? ext : '.jpg';
+        final target = File(p.join(dir.path,
+          'reception_draft_${DateTime.now().microsecondsSinceEpoch}_${i + 1}$safeExt'));
+        staged.add(await source.copy(target.path));
+      }
+      if (!mounted) return;
+      final review = await showDialog<Map<String, Object?>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => EvidenceBatchReviewDialog(
+          files: staged,
+          requiredCategory: 'RECEPCION',
+        ),
+      );
+      if (!mounted || review == null) {
+        for (final file in staged) { if (await file.exists()) await file.delete(); }
+        return;
+      }
+      final captions = (review['captions'] as List).cast<String>();
+      setState(() {
+        _receptionEvidenceFiles.addAll(staged);
+        _receptionEvidenceCaptions.addAll(captions.map((caption) =>
+          caption.trim().isEmpty ? 'Condición del equipo al momento de la recepción.' : caption.trim()));
+      });
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudieron preparar las evidencias de recepción: $error')),
+      );
+    }
+  }
+
+  void _removeReceptionEvidence(int index) {
+    if (_saving || index < 0 || index >= _receptionEvidenceFiles.length) return;
+    final file = _receptionEvidenceFiles.removeAt(index);
+    _receptionEvidenceCaptions.removeAt(index);
+    unawaited(file.exists().then((exists) { if (exists) return file.delete(); }));
+    setState(() {});
+  }
 
   Future<void> _createClient() async {
     final id = await Navigator.push<int>(
@@ -334,6 +397,12 @@ class _NewOrderPageState extends State<NewOrderPage> {
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    if (_receptionEvidenceFiles.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('La recepción requiere al menos una fotografía del equipo.')),
+      );
+      return;
+    }
     if (_clientId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Selecciona o registra un cliente para continuar.')),
@@ -350,7 +419,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     }
     setState(() => _saving = true);
     try {
-      final orderId = await widget.store.createOrder(
+      final orderId = _createdOrderId ?? await widget.store.createOrder(
         clientId: _clientId!, serviceName: _serviceName,
         initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : 'EN_REPARACION',
         brand: _brand.text, model: _model.text,
@@ -362,8 +431,20 @@ class _NewOrderPageState extends State<NewOrderPage> {
         depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text,
         serial: _serial.text, warrantyDays: 0, warrantyType: _selectedWarrantyType,
       );
-      final credential = _accessType == 'pattern' ? jsonEncode(_patternNodes) : _accessValue.text;
-      await widget.store.saveOrderAccess(orderId, _accessType, credential);
+      _createdOrderId = orderId;
+      if (_receptionEvidenceSaved == 0) {
+        final credential = _accessType == 'pattern' ? jsonEncode(_patternNodes) : _accessValue.text;
+        await widget.store.saveOrderAccess(orderId, _accessType, credential);
+      }
+      for (var index = _receptionEvidenceSaved; index < _receptionEvidenceFiles.length; index++) {
+        await widget.store.addEvidence(
+          orderId,
+          _receptionEvidenceFiles[index].path,
+          _receptionEvidenceCaptions[index],
+          category: 'RECEPCION',
+        );
+        _receptionEvidenceSaved = index + 1;
+      }
       if (_printLabelAfterCreate) {
         var clientName = 'Cliente';
         for (final row in _clients) {
@@ -381,7 +462,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         } catch (error) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('El expediente se creó, pero no se pudo imprimir la etiqueta: $error')),
+              SnackBar(content: Text('La orden se creó, pero no se pudo imprimir la etiqueta: $error')),
             );
           }
         }
@@ -390,7 +471,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo guardar: $error')),
+          SnackBar(content: Text(_createdOrderId == null
+            ? 'No se pudo crear la orden: $error'
+            : 'La orden quedó creada. Faltan evidencias por guardar; vuelve a intentar: $error')),
         );
       }
       if (mounted) setState(() => _saving = false);
