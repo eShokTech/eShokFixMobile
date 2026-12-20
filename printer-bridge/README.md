@@ -20,7 +20,7 @@ Primera versión del servicio y contrato HTTP. El empaquetado descargable se gen
 3. Ejecuta `Set-ExecutionPolicy -Scope Process Bypass`.
 4. Ejecuta `./install.ps1`.
 5. Consulta la IP local de la PC y el token en el archivo de configuración indicado por el instalador.
-6. La pantalla móvil para configurar la IP/token y seleccionar impresoras se integrará en eShokFix Mobile en el siguiente paso.
+6. En eShokFix Mobile abre **Configuración → Impresoras y tickets → Impresoras**, captura la URL y el token, pulsa **Conectar y buscar**, asigna cada destino y guarda la configuración.
 
 Las impresoras deben estar instaladas para todos los usuarios o disponibles para la cuenta del servicio de Windows.
 
@@ -52,7 +52,8 @@ Ejemplo:
   "contentType": "image/png",
   "dataBase64": "<base64>",
   "jobName": "EF-000012",
-  "copies": 1
+  "copies": 1,
+  "landscape": false
 }
 ```
 
