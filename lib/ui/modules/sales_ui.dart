@@ -3,77 +3,345 @@ part of '../app.dart';
 class PriceCheckerPage extends StatefulWidget {
   const PriceCheckerPage({super.key, required this.store});
   final LocalStore store;
+
   @override
   State<PriceCheckerPage> createState() => _PriceCheckerPageState();
 }
 
 class _PriceCheckerPageState extends State<PriceCheckerPage> {
+  late final MobileScannerController _scannerController;
+  final TextEditingController _searchController = TextEditingController();
   Map<String, Object?>? _item;
+  List<Map<String, Object?>> _matches = <Map<String, Object?>>[];
   String _lastCode = '';
-  bool _loading = false;
+  String _searchError = '';
+  bool _loadingScan = false;
+  bool _searching = false;
+  int _searchRequest = 0;
 
-  Future<void> _scan() async {
-    final code = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
+  @override
+  void initState() {
+    super.initState();
+    // El checador abre directamente con la cámara activa. No hay pantalla
+    // intermedia ni botón adicional para iniciar el escáner.
+    _scannerController = MobileScannerController(
+      detectionSpeed: DetectionSpeed.normal,
+      facing: CameraFacing.back,
     );
-    if (code == null || code.trim().isEmpty || !mounted) return;
-    setState(() { _loading = true; _lastCode = code.trim(); _item = null; });
-    try {
-      final item = await widget.store.inventoryItemByCode(_lastCode);
-      if (!mounted) return;
-      setState(() => _item = item);
-      if (item == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No existe un producto con el código $_lastCode.')),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo consultar el producto: $error')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
   }
 
   @override
-  Widget build(BuildContext context) => PageFrame(child: Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const SectionHeading('Checador de precios',
-        subtitle: 'Consulta rápida de artículos sin iniciar una venta.'),
-      const SizedBox(height: 14),
-      FilledButton.icon(
-        onPressed: _loading ? null : _scan,
-        icon: _loading
-          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-          : const Icon(Icons.qr_code_scanner),
-        label: Text(_loading ? 'Consultando…' : 'Escanear código de barras'),
+  void dispose() {
+    _scannerController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onDetect(BarcodeCapture capture) async {
+    if (_loadingScan) return;
+    String? code;
+    for (final barcode in capture.barcodes) {
+      final value = barcode.rawValue?.trim();
+      if (value != null && value.isNotEmpty) {
+        code = value;
+        break;
+      }
+    }
+    if (code == null || code == _lastCode) return;
+
+    _lastCode = code;
+    setState(() {
+      _loadingScan = true;
+      _searchError = '';
+      _item = null;
+    });
+    try {
+      final item = await widget.store.inventoryItemByCode(code);
+      if (!mounted) return;
+      setState(() {
+        _item = item;
+        _loadingScan = false;
+      });
+      if (item == null) {
+        unawaited(AppSoundService.play(AppSound.scanError));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No existe un artículo con el código $code. Puedes buscarlo manualmente.')),
+        );
+      } else {
+        unawaited(AppSoundService.play(AppSound.scanSuccess));
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingScan = false;
+        _searchError = 'No se pudo consultar el código: $error';
+      });
+    }
+  }
+
+  Future<void> _searchManual(String value) async {
+    final query = value.trim();
+    final request = ++_searchRequest;
+    if (query.isEmpty) {
+      setState(() {
+        _matches = <Map<String, Object?>>[];
+        _searching = false;
+        _searchError = '';
+      });
+      return;
+    }
+    if (query.length < 2) {
+      setState(() {
+        _matches = <Map<String, Object?>>[];
+        _searching = false;
+      });
+      return;
+    }
+    setState(() {
+      _searching = true;
+      _searchError = '';
+    });
+    try {
+      final rows = await widget.store.inventory(query: query);
+      if (!mounted || request != _searchRequest) return;
+      setState(() {
+        _matches = rows.take(8).toList();
+        _searching = false;
+      });
+    } catch (error) {
+      if (!mounted || request != _searchRequest) return;
+      setState(() {
+        _matches = <Map<String, Object?>>[];
+        _searching = false;
+        _searchError = 'No se pudo buscar el artículo: $error';
+      });
+    }
+  }
+
+  void _selectItem(Map<String, Object?> item) {
+    setState(() {
+      _item = item;
+      _matches = <Map<String, Object?>>[];
+      _searchError = '';
+    });
+    FocusScope.of(context).unfocus();
+  }
+
+  void _clearSelection() {
+    setState(() {
+      _item = null;
+      _lastCode = '';
+      _searchError = '';
+    });
+    _searchController.clear();
+    _searchManual('');
+  }
+
+  Widget _productResult(Map<String, Object?> item) {
+    final stock = item['stock'];
+    final location = _str(item['location']);
+    final sku = _str(item['sku']);
+    final barcode = _str(item['barcode']);
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.check_circle, color: Color(0xFF258A62)),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('Artículo encontrado',
+                style: TextStyle(fontWeight: FontWeight.w900))),
+              IconButton(
+                tooltip: 'Limpiar consulta',
+                onPressed: _clearSelection,
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          Text(_str(item['name']),
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: eShokInk)),
+          const SizedBox(height: 12),
+          Text(_money(item['price']),
+            style: const TextStyle(fontSize: 34, color: eShokPurple, fontWeight: FontWeight.w900)),
+          const Text('Precio de venta',
+            style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+          const Divider(height: 22),
+          if (stock != null)
+            _priceInfoRow('Existencias', '$stock unidades'),
+          if (sku.isNotEmpty) _priceInfoRow('SKU', sku),
+          if (barcode.isNotEmpty) _priceInfoRow('Código de barras', barcode),
+          if (location.isNotEmpty) _priceInfoRow('Ubicación', location),
+        ],
       ),
-      const SizedBox(height: 14),
-      if (_item != null)
-        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Row(children: [
-            Icon(Icons.check_circle, color: Color(0xFF258A62)),
-            SizedBox(width: 8),
-            Text('Producto encontrado', style: TextStyle(fontWeight: FontWeight.w900)),
-          ]),
+    );
+  }
+
+  Widget _priceInfoRow(String label, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 7),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Text(label, style: const TextStyle(
+          fontSize: 12, color: Color(0xFF81778D)))),
+        const SizedBox(width: 12),
+        Flexible(child: Text(value, textAlign: TextAlign.end,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => PageFrame(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+    child: SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeading('Checador de precios',
+            subtitle: 'Escanea el código del artículo. También puedes buscarlo manualmente.'),
           const SizedBox(height: 12),
-          Text(_str(_item!['name']), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
-          if (_str(_item!['sku']).isNotEmpty) Text('SKU: ${_str(_item!['sku'])}'),
-          if (_str(_item!['barcode']).isNotEmpty) Text('Código: ${_str(_item!['barcode'])}'),
-          const SizedBox(height: 12),
-          Text(_money(_item!['price']), style: const TextStyle(fontSize: 34, color: eShokPurple, fontWeight: FontWeight.w900)),
-          const Text('Precio de venta', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-        ])),
-      if (_item == null && !_loading)
-        const Expanded(child: Center(child: Text('Escanea un artículo para consultar su precio.',
-          textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF81778D))))),
-    ],
-  ));
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: SizedBox(
+              height: 270,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  MobileScanner(
+                    controller: _scannerController,
+                    onDetect: _onDetect,
+                  ),
+                  IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        width: 278,
+                        height: 132,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.white, width: 3),
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: const [
+                            BoxShadow(color: Colors.black26, blurRadius: 8),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: Material(
+                      color: Colors.black.withValues(alpha: .55),
+                      borderRadius: BorderRadius.circular(30),
+                      child: IconButton(
+                        tooltip: 'Linterna',
+                        color: Colors.white,
+                        onPressed: () => _scannerController.toggleTorch(),
+                        icon: const Icon(Icons.flashlight_on_outlined),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: .62),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _loadingScan ? 'Consultando artículo…' : 'Centra el código de barras en el recuadro',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _searchController,
+            onChanged: _searchManual,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: 'Buscar por nombre, modelo, SKU o código',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _searchController.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Limpiar búsqueda',
+                    onPressed: () {
+                      _searchController.clear();
+                      _searchManual('');
+                    },
+                    icon: const Icon(Icons.close),
+                  ),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(color: eShokBorder),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(color: eShokBorder),
+              ),
+            ),
+          ),
+          if (_searching) ...[
+            const SizedBox(height: 8),
+            const LinearProgressIndicator(minHeight: 2),
+          ],
+          if (_matches.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            GlassCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (var i = 0; i < _matches.length; i++) ...[
+                    ListTile(
+                      dense: true,
+                      leading: const CircleAvatar(
+                        backgroundColor: Color(0xFFF0EAF8),
+                        child: Icon(Icons.inventory_2_outlined, color: eShokPurple),
+                      ),
+                      title: Text(_str(_matches[i]['name']),
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      subtitle: Text(
+                        'Existencia: ${_matches[i]['stock'] ?? 0}',
+                        style: const TextStyle(fontSize: 11)),
+                      trailing: Text(_money(_matches[i]['price']),
+                        style: const TextStyle(fontWeight: FontWeight.w900, color: eShokPurple)),
+                      onTap: () => _selectItem(_matches[i]),
+                    ),
+                    if (i != _matches.length - 1) const Divider(height: 1),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (_searchError.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(_searchError, style: const TextStyle(color: Colors.red, fontSize: 12)),
+          ],
+          if (_item != null) ...[
+            const SizedBox(height: 12),
+            _productResult(_item!),
+          ] else if (_matches.isEmpty && _searchController.text.trim().length >= 2 && !_searching && _searchError.isEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('No se encontraron artículos con esa búsqueda.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF81778D), fontSize: 12)),
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 class SalesPage extends StatefulWidget {
