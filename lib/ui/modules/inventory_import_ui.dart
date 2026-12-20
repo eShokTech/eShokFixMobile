@@ -128,25 +128,59 @@ class _PdfCatalogCodec {
     try {
       document = sf.PdfDocument(inputBytes: Uint8List.fromList(bytes));
       final extracted = sf.PdfTextExtractor(document).extractText();
-      final rows = <List<String>>[];
+      final rows = <List<String>>[
+        ['Producto', 'Costo proveedor'],
+      ];
+      final productLines = <String>[];
+      final pricePattern = RegExp(r'^\$\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*$');
+      final ignored = RegExp(
+        r'^(producto|precio|pagina\s+\d+|zona centro\b|servicio,\s*garantia|avenida oriente\b|piso\s+\d+|frente a soriana\b)',
+        caseSensitive: false,
+      );
+
+      void flushProduct(String price) {
+        final name = productLines.join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+        productLines.clear();
+        if (name.isEmpty) return;
+        rows.add([name, price.replaceAll(',', '')]);
+      }
+
       for (final rawLine in extracted.split(RegExp(r'\r?\n'))) {
-        final line = rawLine.replaceAll('\u00A0', ' ').trim();
-        if (line.isEmpty) continue;
-        // PDF text extraction preserves table columns as tabs or repeated spaces
-        // for many supplier catalogs. Keep a one-cell row when no separators exist.
-        final cells = line
-            .split(RegExp(r'\t+| {2,}|\s*\|\s*'))
-            .map((cell) => cell.trim())
-            .where((cell) => cell.isNotEmpty)
-            .toList();
-        if (cells.isNotEmpty) rows.add(cells);
+        final line = rawLine
+            .replaceAll('\u00A0', ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        if (line.isEmpty || ignored.hasMatch(line)) continue;
+        final price = pricePattern.firstMatch(line);
+        if (price != null) {
+          flushProduct(price.group(1)!);
+          continue;
+        }
+
+        // Some extractors put both columns on one line. Split a trailing
+        // currency amount while keeping the complete description intact.
+        final inlinePrice = RegExp(r'^(.+?)\s{2,}\$\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)$')
+            .firstMatch(rawLine);
+        if (inlinePrice != null) {
+          productLines.add(inlinePrice.group(1)!.trim());
+          flushProduct(inlinePrice.group(2)!);
+          continue;
+        }
+
+        // Header/footer fragments and page numbers are not catalog products.
+        if (RegExp(r'^\d{1,3}$').hasMatch(line)) continue;
+        productLines.add(line);
       }
-      if (rows.isEmpty) {
-        throw const FormatException('El PDF no contiene texto extraíble. Si es un documento escaneado, necesita OCR.');
+
+      if (rows.length == 1) {
+        throw const FormatException(
+          'No se detectaron pares Producto–Precio. El PDF puede estar escaneado o usar una tabla no compatible.',
+        );
       }
-      final meaningful = rows.where((row) => row.any((cell) => cell.trim().length > 1)).length;
-      if (meaningful < 2) {
-        throw const FormatException('No se encontró texto suficiente para importar. Comprueba que el PDF permita seleccionar y copiar texto.');
+      if (productLines.isNotEmpty) {
+        throw FormatException(
+          'Se encontró una descripción sin precio al final del documento: ' + productLines.join(' '),
+        );
       }
       return rows;
     } finally {
