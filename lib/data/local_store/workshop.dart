@@ -173,6 +173,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     String serial = '',
     int warrantyDays = 0,
     Map<String, Object?>? warrantyType,
+    List<Map<String, String>> receptionEvidence = const <Map<String, String>>[],
   }) async {
     requirePermission('orders.manage');
     if (deposit > 0) requirePermission('orders.pay');
@@ -214,6 +215,16 @@ extension LocalStoreWorkshopOperations on LocalStore {
       'clients', columns: ['id'], where: 'id=?', whereArgs: [clientId], limit: 1,
     );
     if (clientExists.isEmpty) throw StateError('El cliente seleccionado ya no existe.');
+    for (final evidence in receptionEvidence) {
+      final path = evidence['path']?.trim() ?? '';
+      if (path.isEmpty) throw ArgumentError('La evidencia de recepción no tiene una ruta válida.');
+      final file = File(path);
+      if (!await file.exists()) throw StateError('No se encontró una fotografía de recepción.');
+      final size = await file.length();
+      if (size < 1 || size > 20 * 1024 * 1024) {
+        throw StateError('Cada fotografía de recepción debe pesar entre 1 byte y 20 MB.');
+      }
+    }
     final now = _now();
     return db.transaction((tx) async {
       final deviceId = await tx.insert('devices', {
@@ -254,6 +265,41 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'order_id': orderId, 'event_type': 'RECEIVED',
         'message': 'Recibimos tu equipo. Folio $folio.', 'created_at': now,
       });
+      for (final evidence in receptionEvidence) {
+        final caption = evidence['caption']?.trim() ?? '';
+        final evidenceId = await tx.insert('evidences', {
+          'order_id': orderId,
+          'file_path': evidence['path']!.trim(),
+          'caption': caption,
+          'kind': 'photo',
+          'category': 'RECEPCION',
+          'created_at': now,
+        });
+        await tx.insert('audit_log', {
+          'entity': 'evidence',
+          'entity_id': evidenceId,
+          'action': 'CREATE',
+          'detail': caption,
+          'created_at': now,
+        });
+        await tx.insert('sync_outbox', {
+          'entity': 'service_order',
+          'entity_id': orderId,
+          'operation': 'UPDATE',
+          'payload': jsonEncode({'evidence_added': evidenceId, 'category': 'RECEPCION'}),
+          'created_at': now,
+        });
+        await tx.insert('sync_outbox', {
+          'entity': 'evidence',
+          'entity_id': evidenceId,
+          'operation': 'CREATE',
+          'payload': jsonEncode({
+            'order_id': orderId,
+            '_lectura_evidence_transfer_version': 1,
+          }),
+          'created_at': now,
+        });
+      }
       await tx.insert('audit_log', {
         'entity': 'service_order', 'entity_id': orderId,
         'action': 'CREATE', 'detail': folio, 'created_at': now,
