@@ -183,7 +183,7 @@ class InventoryImportEngine {
       'memoria micro sd', 'soporte', 'pop socket',
     ];
     final hasService = serviceTerms.any((term) => all.contains(term));
-    final hasPart = partTerms.any((term) => all.contains(term)) || all.contains('refaccion');
+    final hasPart = partTerms.any((term) => all.contains(term)) || all.contains('refaccion') || all.startsWith('l t ');
     final hasAccessory = accessoryTerms.any((term) => all.contains(term));
     if (hasService && hasPart) {
       return (kind: 'Servicio', review: true, reason: 'Contiene una operación de servicio y una pieza; revisar para evitar importarlo como refacción.');
