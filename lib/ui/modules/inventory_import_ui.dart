@@ -6,7 +6,7 @@ class _XlsxCodec {
   // Excel offer to repair the workbook and sometimes hang while loading it.
   static String _escape(String value) {
     final validXml = value.replaceAll(
-      RegExp(r'[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]'),
+      RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'),
       '',
     );
     return validXml
