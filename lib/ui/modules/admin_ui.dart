@@ -1226,19 +1226,23 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     }
   }
 
-  Widget _bridgePrinterField(String key, String title, String helper) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: DropdownButtonFormField<String>(
-      initialValue: (bridgeAssignments[key] ?? '').isEmpty ? null : bridgeAssignments[key],
-      isExpanded: true,
-      decoration: InputDecoration(labelText: title, helperText: helper),
-      items: [
-        const DropdownMenuItem<String>(value: '', child: Text('Sin asignar')),
-        ...bridgePrinters.map((name) => DropdownMenuItem<String>(value: name, child: Text(name, overflow: TextOverflow.ellipsis))),
-      ],
-      onChanged: bridgeBusy ? null : (value) => setState(() => bridgeAssignments[key] = value ?? ''),
-    ),
-  );
+  Widget _bridgePrinterField(String key, String title, String helper) {
+    final current = bridgeAssignments[key] ?? '';
+    final selected = current.isNotEmpty && bridgePrinters.contains(current) ? current : '';
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: DropdownButtonFormField<String>(
+        initialValue: selected,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: title, helperText: helper),
+        items: [
+          const DropdownMenuItem<String>(value: '', child: Text('Sin asignar')),
+          ...bridgePrinters.map((name) => DropdownMenuItem<String>(value: name, child: Text(name, overflow: TextOverflow.ellipsis))),
+        ],
+        onChanged: bridgeBusy ? null : (value) => setState(() => bridgeAssignments[key] = value ?? ''),
+      ),
+    );
+  }
 
   Future<void> _discoverPrinters() async {
     setState(() => printerScanBusy = true);
