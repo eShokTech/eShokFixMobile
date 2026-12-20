@@ -758,7 +758,7 @@ class _DashboardPageState extends State<DashboardPage> {
           const SizedBox(height: 9),
           _SpecialShortcutCard(
             title: 'Checador de precios',
-            description: 'Escanea un artículo y consulta su precio sin entrar a Caja.',
+            description: 'Abre el escáner al instante y consulta precios sin entrar a Caja.',
             icon: Icons.price_check_outlined,
             onTap: () => widget.open('checador_precios'),
           ),
