@@ -29,9 +29,11 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
         );
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo consultar el producto: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo consultar el producto: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
