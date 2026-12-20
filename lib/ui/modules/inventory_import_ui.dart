@@ -146,7 +146,10 @@ class _PdfCatalogCodec {
       }
 
       for (final rawLine in extracted.split(RegExp(r'\r?\n'))) {
-        final line = rawLine
+        final rawCatalogLine = rawLine
+            .replaceFirst(RegExp(r'^\(?frente a soriana\)?[.)]?\s*', caseSensitive: false), '')
+            .replaceFirst(RegExp(r'^\d{3}[-\s]?\d{3}[-\s]?\d{4}\s*'), '');
+        final line = rawCatalogLine
             .replaceAll('\u00A0', ' ')
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
@@ -168,7 +171,7 @@ class _PdfCatalogCodec {
         }
 
         // Header/footer fragments and page numbers are not catalog products.
-        if (RegExp(r'^\d{1,3}$').hasMatch(catalogLine)) continue;
+        if (RegExp(r'^\d{1,3}$').hasMatch(line)) continue;
         productLines.add(line);
       }
 
@@ -383,7 +386,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
                 const SizedBox(width: 8),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(row.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                  Text('\${row.kind} · \${row.sku.isEmpty ? 'Sin SKU' : row.sku} · Costo proveedor: \$\${row.cost.toStringAsFixed(2)} · Precio venta: \${row.price > 0 ? '\$\${row.price.toStringAsFixed(2)}' : 'Pendiente'}',
+                  Text('${row.kind} · ${row.sku.isEmpty ? 'Sin SKU' : row.sku} · Costo proveedor: \${row.cost.toStringAsFixed(2)} · Precio venta: ${row.price > 0 ? '\${row.price.toStringAsFixed(2)}' : 'Pendiente'}',
                     style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                   if (row.needsReview) Text(row.reviewReason, style: const TextStyle(fontSize: 10, color: Color(0xFFB17A37))),
                 ])),
