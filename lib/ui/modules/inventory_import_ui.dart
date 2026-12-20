@@ -207,6 +207,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
   String _formatHint = 'Auto';
   Map<String, int>? _result;
 
+  // XLSX exports are written by Android MediaStore into the public Downloads folder.
   static const MethodChannel _inventoryExportChannel =
       MethodChannel('com.eshokfix.mobile/inventory_export');
 
