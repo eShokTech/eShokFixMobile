@@ -220,6 +220,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
   final List<String> _receptionEvidenceCaptions = <String>[];
   int? _createdOrderId;
   int _receptionEvidenceSaved = 0;
+  bool _accessSaved = false;
 
   Map<String, Object?>? get _selectedService {
     for (final service in _services) {
@@ -422,7 +423,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
     }
     setState(() => _saving = true);
     try {
-      final orderId = _createdOrderId ?? await widget.store.createOrder(
+      final existingOrderId = _createdOrderId;
+      final orderId = existingOrderId ?? await widget.store.createOrder(
         clientId: _clientId!, serviceName: _serviceName,
         initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : 'EN_REPARACION',
         brand: _brand.text, model: _model.text,
@@ -433,20 +435,17 @@ class _NewOrderPageState extends State<NewOrderPage> {
         deposit: _isDiagnosis || !_can('orders.pay') ? 0 : _v(_deposit),
         depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text,
         serial: _serial.text, warrantyDays: 0, warrantyType: _selectedWarrantyType,
+        receptionEvidence: List.generate(_receptionEvidenceFiles.length, (index) => {
+          'path': _receptionEvidenceFiles[index].path,
+          'caption': _receptionEvidenceCaptions[index],
+        }),
       );
       _createdOrderId = orderId;
-      if (_receptionEvidenceSaved == 0) {
+      if (existingOrderId == null) _receptionEvidenceSaved = _receptionEvidenceFiles.length;
+      if (!_accessSaved) {
         final credential = _accessType == 'pattern' ? jsonEncode(_patternNodes) : _accessValue.text;
         await widget.store.saveOrderAccess(orderId, _accessType, credential);
-      }
-      for (var index = _receptionEvidenceSaved; index < _receptionEvidenceFiles.length; index++) {
-        await widget.store.addEvidence(
-          orderId,
-          _receptionEvidenceFiles[index].path,
-          _receptionEvidenceCaptions[index],
-          category: 'RECEPCION',
-        );
-        _receptionEvidenceSaved = index + 1;
+        _accessSaved = true;
       }
       if (_printLabelAfterCreate) {
         var clientName = 'Cliente';
@@ -476,7 +475,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(_createdOrderId == null
             ? 'No se pudo crear la orden: $error'
-            : 'La orden quedó creada. Faltan evidencias por guardar; vuelve a intentar: $error')),
+            : 'La orden quedó creada, pero falta guardar un dato complementario. Vuelve a intentar: $error')),
         );
       }
       if (mounted) setState(() => _saving = false);
