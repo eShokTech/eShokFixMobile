@@ -22,6 +22,22 @@ void main() {
       expect(result.rows.first.cost, 350);
     });
 
+
+    test('maps supplier catalog price to purchase cost, never retail price', () {
+      final result = InventoryImportEngine.analyze([
+        ['Producto', 'Costo proveedor'],
+        ['L+T CUBOT KING KONG 8 F653359VA ORI BLACK', '230'],
+        ['L+T HUA HONOR X8B AMOLED BLACK', '450'],
+      ], fileName: 'lista-precios-proveedor.pdf');
+
+      expect(result.rows, hasLength(2));
+      expect(result.rows.first.name, 'L+T CUBOT KING KONG 8 F653359VA ORI BLACK');
+      expect(result.rows.first.cost, 230);
+      expect(result.rows.first.price, 0);
+      expect(result.rows.last.cost, 450);
+      expect(result.rows.last.price, 0);
+    });
+
     test('keeps barcode separate from internal SKU', () {
       final result = InventoryImportEngine.analyze([
         ['Código', 'Código de barras', 'Nombre', 'Existencia'],
