@@ -207,18 +207,31 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
   String _formatHint = 'Auto';
   Map<String, int>? _result;
 
+  static const MethodChannel _inventoryExportChannel =
+      MethodChannel('com.eshokfix.mobile/inventory_export');
+
+  Future<void> _saveInventoryWorkbook(List<int> bytes, String fileName) async {
+    await _inventoryExportChannel.invokeMethod<String>('saveToDownloads', {
+      'fileName': fileName,
+      'mimeType': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'bytes': Uint8List.fromList(bytes),
+    });
+  }
+
   Future<void> _downloadTemplate() async {
     try {
       final bytes = _XlsxCodec.encode([
         ['SKU', 'Código de barras', 'Nombre', 'Categoría', 'Existencia', 'Stock mínimo', 'Costo', 'Precio venta', 'Ubicación'],
       ]);
-      await SharePlus.instance.share(ShareParams(
-        files: [XFile.fromData(Uint8List.fromList(bytes),
-          name: 'Plantilla_Inventario_eShokFix.xlsx',
-          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
-        fileNameOverrides: ['Plantilla_Inventario_eShokFix.xlsx'],
-        text: 'Plantilla oficial de inventario eShokFix. Agrega tus artículos debajo de los encabezados y vuelve a importarla.',
-      ));
+      await _saveInventoryWorkbook(
+        bytes,
+        'Plantilla_Inventario_eShokFix.xlsx',
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Plantilla guardada en Descargas.')),
+        );
+      }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo generar la plantilla: $error')));
     }
@@ -241,13 +254,15 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
         ]),
       ];
       final bytes = _XlsxCodec.encode(rows);
-      await SharePlus.instance.share(ShareParams(
-        files: [XFile.fromData(Uint8List.fromList(bytes),
-          name: 'Inventario_Convertido_eShokFix.xlsx',
-          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
-        fileNameOverrides: ['Inventario_Convertido_eShokFix.xlsx'],
-        text: 'Archivo convertido al formato eShokFix. Revisa y completa las celdas vacías antes de volver a cargarlo.',
-      ));
+      await _saveInventoryWorkbook(
+        bytes,
+        'Inventario_Convertido_eShokFix.xlsx',
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Excel convertido guardado en Descargas.')),
+        );
+      }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo convertir el archivo: $error')));
     }
