@@ -75,11 +75,15 @@ class _OrdersPageState extends State<OrdersPage> {
       )),
       const SizedBox(width: 8),
       IconButton.filledTonal(
-        tooltip: 'Escanear etiqueta de orden',
+        tooltip: 'Escanear etiqueta QR para abrir la orden',
         onPressed: _scanOrderLabel,
-        icon: const Icon(Icons.qr_code_scanner),
+        icon: const Icon(Icons.qr_code_scanner, size: 23),
       ),
     ]),
+    const SizedBox(height: 5),
+    const Align(alignment: Alignment.centerLeft,
+      child: Text('Escanea el QR de una etiqueta para abrir directamente su orden.',
+        style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
     const SizedBox(height: 9),
     SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: [
       _filterChip('Todas', ''), ...OrderWorkflow.statuses.map((s) => _filterChip(OrderWorkflow.label(s), s)),
@@ -215,7 +219,6 @@ class _NewOrderPageState extends State<NewOrderPage> {
   final String _depositMethod = 'EFECTIVO';
   bool _saving = false;
   bool _loading = true;
-  bool _printLabelAfterCreate = false;
   final List<File> _receptionEvidenceFiles = <File>[];
   final List<String> _receptionEvidenceCaptions = <String>[];
   int? _createdOrderId;
@@ -448,28 +451,6 @@ class _NewOrderPageState extends State<NewOrderPage> {
         final credential = _accessType == 'pattern' ? jsonEncode(_patternNodes) : _accessValue.text;
         await widget.store.saveOrderAccess(orderId, _accessType, credential);
         _accessSaved = true;
-      }
-      if (_printLabelAfterCreate) {
-        var clientName = 'Cliente';
-        for (final row in _clients) {
-          if (row['id'] == _clientId) {
-            clientName = _str(row['name'], 'Cliente');
-            break;
-          }
-        }
-        try {
-          await _printOrderLabel(orderId,
-            clientName: clientName,
-            service: _serviceName,
-            equipment: '${_brand.text.trim()} ${_model.text.trim()}'.trim(),
-          );
-        } catch (error) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('La orden se creó, pero no se pudo imprimir la etiqueta: $error')),
-            );
-          }
-        }
       }
       if (mounted) widget.onCreated();
     } catch (error) {
@@ -706,14 +687,6 @@ class _NewOrderPageState extends State<NewOrderPage> {
           ],
         ]),
         _gap(),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: _printLabelAfterCreate,
-          onChanged: _saving ? null : (value) => setState(() => _printLabelAfterCreate = value),
-          title: const Text('Imprimir etiqueta del equipo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-          subtitle: const Text('Etiqueta 70 × 35 mm con folio, cliente, reparación y QR para abrir la orden.', style: TextStyle(fontSize: 10)),
-          secondary: const Icon(Icons.qr_code_2, color: eShokPurple),
-        ),
         const Padding(padding: EdgeInsets.symmetric(vertical: 4),
           child: Text('Al crear la orden se genera el folio y se vinculan las fotografías de recepción al expediente del cliente.',
             style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
@@ -832,6 +805,43 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     _statusGlowController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1350))..repeat(reverse: true);
     _refresh();
     unawaited(_ensurePresetOrderStarted());
+  }
+
+  Future<void> _printOrderLabel(Map<String, Object?> order) async {
+    try {
+      final settings = await Future.wait<String>([
+        widget.store.setting('shop_name', fallback: ''),
+        widget.store.setting('print.label_paper', fallback: '40x30'),
+        widget.store.setting('print.label_density', fallback: 'medium'),
+        widget.store.setting('print.label_show_client', fallback: '1'),
+        widget.store.setting('print.label_show_service', fallback: '1'),
+      ]);
+      final width = settings[1] == '50x30' ? 50.0 : 40.0;
+      final scale = settings[2] == 'high' ? 1.12 : settings[2] == 'low' ? .88 : 1.0;
+      final doc = pw.Document();
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat(width * PdfPageFormat.mm, 30 * PdfPageFormat.mm, marginAll: 1.5 * PdfPageFormat.mm),
+        build: (_) => pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
+          pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start,
+            mainAxisAlignment: pw.MainAxisAlignment.center, children: [
+              if (settings[0].trim().isNotEmpty) pw.Text(settings[0].trim(), style: pw.TextStyle(fontSize: 6.5 * scale, fontWeight: pw.FontWeight.bold)),
+              pw.Text(_str(order['folio']), style: pw.TextStyle(fontSize: 8 * scale, fontWeight: pw.FontWeight.bold)),
+              if (settings[3] == '1') pw.Text(_str(order['client_name']), maxLines: 1, style: pw.TextStyle(fontSize: 6.5 * scale)),
+              pw.Text('${_str(order['brand'])} ${_str(order['model'])}'.trim(), maxLines: 1, style: pw.TextStyle(fontSize: 5.5 * scale)),
+              if (settings[4] == '1') pw.Text(_str(order['service_name']), maxLines: 2, style: pw.TextStyle(fontSize: 6.5 * scale, fontWeight: pw.FontWeight.bold)),
+            ])),
+          pw.SizedBox(width: 1 * PdfPageFormat.mm),
+          pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: 'ESHOKFIX:ORDER:${widget.orderId}',
+            width: 17 * PdfPageFormat.mm, height: 17 * PdfPageFormat.mm),
+        ]),
+      ));
+      await _printForDestination(widget.store, destination: 'label',
+        onLayout: (_) async => doc.save(), name: 'Etiqueta-${_str(order['folio'])}.pdf');
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo crear la etiqueta: $error')),
+      );
+    }
   }
 
   Future<void> _reprintOrderTicket(Map<String, Object?> order) async {
@@ -2426,6 +2436,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 },
               ),
             ],
+            SizedBox(width: double.infinity, child: OutlinedButton.icon(
+              onPressed: () => _printOrderLabel(o),
+              icon: const Icon(Icons.qr_code_2),
+              label: const Text('Crear / imprimir etiqueta del equipo'),
+            )),
             if (status == 'ENTREGADO') ...[
               const Text('Esta orden ya fue entregada y está cerrada.', style: TextStyle(fontSize: 11, color: Color(0xFF258A62), fontWeight: FontWeight.w700)),
               if (balance <= 0.01 && _can('orders.view'))
