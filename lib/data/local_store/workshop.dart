@@ -265,6 +265,15 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'order_id': orderId, 'event_type': 'RECEIVED',
         'message': 'Recibimos tu equipo. Folio $folio.', 'created_at': now,
       });
+      await tx.insert('audit_log', {
+        'entity': 'service_order', 'entity_id': orderId,
+        'action': 'CREATE', 'detail': folio, 'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order', 'entity_id': orderId, 'operation': 'CREATE',
+        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED', 'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado', 'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO', 'authorized_at': isDiagnosticService ? null : now, 'total': computedTotal}),
+        'created_at': now,
+      });
       for (final evidence in receptionEvidence) {
         final caption = evidence['caption']?.trim() ?? '';
         final evidenceId = await tx.insert('evidences', {
@@ -300,15 +309,6 @@ extension LocalStoreWorkshopOperations on LocalStore {
           'created_at': now,
         });
       }
-      await tx.insert('audit_log', {
-        'entity': 'service_order', 'entity_id': orderId,
-        'action': 'CREATE', 'detail': folio, 'created_at': now,
-      });
-      await tx.insert('sync_outbox', {
-        'entity': 'service_order', 'entity_id': orderId, 'operation': 'CREATE',
-        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED', 'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado', 'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO', 'authorized_at': isDiagnosticService ? null : now, 'total': computedTotal}),
-        'created_at': now,
-      });
       if (depositAmount > 0) {
         for (final part in depositTender) {
           final method = part['method'] as String;
