@@ -282,7 +282,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'inicio' || 'cotizacion' => 'dashboard.view',
       'ordenes' || 'nueva_orden' => 'orders.view',
       'clientes' => 'clients.view',
-      'inventario' => 'inventory.view',
+      'inventario' || 'checador_precios' => 'inventory.view',
       'pos' || 'caja' => 'sales.view',
       'cortes' => 'cash.view',
       'proveedores' => 'purchases.view',
@@ -345,6 +345,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'nueva_orden' => NewOrderPage(store: widget.store, onBack: _goBack, onCreated: _goBack),
       'clientes' => ClientsPage(store: widget.store),
       'inventario' => InventoryPage(store: widget.store),
+      'checador_precios' => PriceCheckerPage(store: widget.store),
       'pos' || 'caja' => SalesPage(store: widget.store),
       'cortes' => CashPage(store: widget.store),
       'garantias' => WarrantiesPage(store: widget.store),
@@ -665,6 +666,15 @@ class _DashboardPageState extends State<DashboardPage> {
           icon: Icons.request_quote_outlined,
           onTap: () => widget.open('cotizacion'),
         ),
+        if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'inventory.view')) ...[
+          const SizedBox(height: 9),
+          _SpecialShortcutCard(
+            title: 'Checador de precios',
+            description: 'Escanea un artículo y consulta su precio sin entrar a Caja.',
+            icon: Icons.price_check_outlined,
+            onTap: () => widget.open('checador_precios'),
+          ),
+        ],
         const SizedBox(height: 16),
         if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'reports.view'))
           DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes')),
