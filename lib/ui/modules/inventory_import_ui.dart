@@ -127,315 +127,59 @@ class _PdfCatalogCodec {
     sf.PdfDocument? document;
     try {
       document = sf.PdfDocument(inputBytes: Uint8List.fromList(bytes));
-      final extractor = sf.PdfTextExtractor(document);
-      final lines = <({int page, double y, List<sf.TextWord> words})>[];
-      for (var page = 0; page < document.pages.count; page++) {
-        for (final line in extractor.extractTextLines(startPageIndex: page, endPageIndex: page)) {
-          if (line.wordCollection.isEmpty) continue;
-          lines.add((page: page, y: line.bounds.center.dy, words: line.wordCollection));
-        }
+      final extracted = sf.PdfTextExtractor(document).extractText();
+      if (extracted.trim().isEmpty) {
+        throw const FormatException(
+          'El PDF no contiene texto seleccionable. Los documentos escaneados requieren OCR.',
+        );
       }
-      if (lines.isEmpty) {
-        throw const FormatException('El PDF no contiene texto seleccionable. Este archivo parece escaneado y requiere OCR.');
-      }
-      lines.sort((a, b) => a.page != b.page ? a.page.compareTo(b.page) : a.y.compareTo(b.y));
-      final pageWidths = <int, double>{};
-      for (final entry in lines) {
-        final right = entry.words.map((word) => word.bounds.right).fold<double>(0, (a, b) => a > b ? a : b);
-        final current = pageWidths[entry.page] ?? 0;
-        pageWidths[entry.page] = current > right ? current : right;
-      }
-      final pending = <int, String>{0: '', 1: ''};
-      final output = <List<String>>[];
-      final money = RegExp(r'\$\s*\d[\d,]*(?:\.\d{1,2})?');
-      for (final line in lines) {
-        final pageWidth = pageWidths[line.page] ?? 600;
-        final halves = <int, List<sf.TextWord>>{0: [], 1: []};
-        for (final word in line.words) {
-          final text = word.text.trim();
-          if (text.isEmpty) continue;
-          final normalized = text.toLowerCase();
-          if (normalized == 'producto' || normalized == 'precio') continue;
-          final side = word.bounds.center.dx < pageWidth * .50 ? 0 : 1;
-          halves[side]!.add(word);
-        }
-        for (var side = 0; side < 2; side++) {
-          final words = halves[side]!..sort((a, b) => a.bounds.left.compareTo(b.bounds.left));
-          if (words.isEmpty) continue;
-          final text = words.map((word) => word.text.trim()).join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-          if (text.isEmpty) continue;
-          if (text.toLowerCase().contains('avenida oriente') ||
-              text.toLowerCase().contains('servicio, garantia') ||
-              text.toLowerCase().contains('zona centro') ||
-              text.toLowerCase().contains('newtec')) continue;
-          final matches = money.allMatches(text).toList();
-          if (matches.isNotEmpty) {
-            final match = matches.last;
-            final namePart = text.substring(0, match.start).trim();
-            final price = text.substring(match.start).replaceAll(RegExp(r'[^0-9,.]'), '');
-            final name = [pending[side] ?? '', namePart]
-                .where((part) => part.trim().isNotEmpty).join(' ')
-                .replaceAll(RegExp(r'\s+'), ' ').trim();
-            if (name.isNotEmpty && price.isNotEmpty) output.add([name, price]);
-            pending[side] = '';
-          } else if (!RegExp(r'^\$?\s*\d[\d,.]*
-  const InventoryImportPage({super.key, required this.store});
-  final LocalStore store;
-  @override
-  State<InventoryImportPage> createState() => _InventoryImportPageState();
-}
 
-class _InventoryImportPageState extends State<InventoryImportPage> {
-  InventoryImportAnalysis? _analysis;
-  String? _fileName;
-  String? _error;
-  bool _busy = false;
-  String _formatHint = 'Auto';
-  Map<String, int>? _result;
-
-  Future<void> _downloadTemplate() async {
-    try {
-      final bytes = _XlsxCodec.encode([
-        ['SKU', 'Código de barras', 'Nombre', 'Categoría', 'Existencia', 'Stock mínimo', 'Costo', 'Precio venta', 'Ubicación'],
-      ]);
-      await SharePlus.instance.share(ShareParams(
-        files: [XFile.fromData(Uint8List.fromList(bytes),
-          name: 'Plantilla_Inventario_eShokFix.xlsx',
-          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
-        fileNameOverrides: ['Plantilla_Inventario_eShokFix.xlsx'],
-        text: 'Plantilla oficial de inventario eShokFix. Agrega tus artículos debajo de los encabezados y vuelve a importarla.',
-      ));
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo generar la plantilla: $error')));
-    }
-  }
-
-  Future<void> _exportConverted() async {
-    final analysis = _analysis;
-    if (analysis == null) return;
-    try {
-      final rows = <List<String>>[
-        ['SKU', 'Código de barras', 'Nombre', 'Categoría', 'Existencia', 'Stock mínimo', 'Costo', 'Precio venta', 'Ubicación', 'Tipo de artículo'],
-        ...analysis.rows.where((item) => item.kind != 'Servicio').map((row) => [
-          row.sku, row.barcode, row.name,
-          row.kind == 'Refacción' ? 'Refacciones' : row.category,
-          row.stock > 0 ? row.stock.toString() : '',
-          row.minStock > 0 ? row.minStock.toString() : '',
-          row.cost > 0 ? row.cost.toString() : '',
-          row.price > 0 ? row.price.toString() : '',
-          row.location, row.kind,
-        ]),
-      ];
-      final bytes = _XlsxCodec.encode(rows);
-      await SharePlus.instance.share(ShareParams(
-        files: [XFile.fromData(Uint8List.fromList(bytes),
-          name: 'Inventario_Convertido_eShokFix.xlsx',
-          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
-        fileNameOverrides: ['Inventario_Convertido_eShokFix.xlsx'],
-        text: 'Archivo convertido al formato eShokFix. Revisa y completa las celdas vacías antes de volver a cargarlo.',
-      ));
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo convertir el archivo: $error')));
-    }
-  }
-
-  Future<void> _pickFile() async {
-    setState(() { _busy = true; _error = null; _result = null; });
-    try {
-      // Android opens the system document picker as a separate Activity.
-      // Keep the authenticated workshop session alive until the picker returns;
-      // otherwise MainActivity.onStop marks the session for logout.
-      final file = await ExternalActivitySessionGuard.run(
-        () => FilePicker.pickFile(
-          type: FileType.custom,
-          allowedExtensions: ['xlsx', 'csv', 'pdf'],
-        ),
+      final rows = <List<String>>[];
+      final pending = StringBuffer();
+      final priceAtEnd = RegExp(
+        r'^(.*?)\\s+\\$?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*$',
       );
-      if (file == null) {
-        if (mounted) setState(() => _busy = false);
-        return;
-      }
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) throw StateError('El archivo está vacío o no se pudo leer.');
-      final extension = (file.extension ?? '').toLowerCase();
-      late final List<List<String>> rows;
-      if (extension == 'csv') {
-        rows = InventoryImportEngine.parseCsv(utf8.decode(bytes, allowMalformed: true));
-      } else if (extension == 'xlsx') {
-        rows = _XlsxCodec.decode(bytes);
-      } else if (extension == 'pdf') {
-        rows = _PdfCatalogCodec.decode(bytes);
-      } else {
-        throw StateError('Formato no compatible. Utiliza .xlsx, .csv o PDF con texto seleccionable.');
-      }
-      final hint = _formatHint == 'Auto' ? '' : '${_formatHint}_';
-      final analysis = InventoryImportEngine.analyze(rows, fileName: '$hint${file.name}');
-      if (analysis.rows.isEmpty) throw StateError('No encontré filas de artículos. Revisa los encabezados y los datos.');
-      if (mounted) setState(() { _fileName = file.name; _analysis = analysis; _busy = false; });
-    } catch (error) {
-      if (mounted) setState(() { _error = '$error'; _busy = false; });
-    }
-  }
+      final lines = extracted
+          .replaceAll('\\r', '\\n')
+          .split('\\n')
+          .map((line) => line.replaceAll(RegExp(r'\\s+'), ' ').trim())
+          .where((line) => line.isNotEmpty);
 
-  Future<void> _import() async {
-    final analysis = _analysis;
-    if (analysis == null || _busy) return;
-    final candidates = analysis.rows.where((row) => row.kind != 'Servicio').toList();
-    if (candidates.isEmpty) {
-      setState(() => _error = 'No hay artículos importables. Los servicios se administran desde el catálogo de servicios.');
-      return;
-    }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Confirmar importación'),
-        content: Text('Se intentarán importar ${candidates.length} artículos. Los servicios se omiten y los SKU o códigos de barras duplicados no se sobrescriben. ¿Continuar?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Importar')),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() { _busy = true; _error = null; });
-    try {
-      final result = await widget.store.bulkImportInventoryItems(
-        candidates.map((row) => row.toInventoryMap()).toList());
-      if (mounted) setState(() { _result = result; _busy = false; });
-    } catch (error) {
-      if (mounted) setState(() { _error = '$error'; _busy = false; });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      leading: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back)),
-      title: const Text('Importar inventario'),
-    ),
-    body: SafeArea(child: ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-      children: [
-        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Carga masiva inteligente', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 6),
-          const Text('Importa catálogos de otros puntos de venta o utiliza la plantilla oficial. eShokFix reconoce encabezados y vocabulario técnico para clasificar refacciones automáticamente.'),
-          const SizedBox(height: 14),
-          FilledButton.icon(onPressed: _busy ? null : _downloadTemplate,
-            icon: const Icon(Icons.download_outlined), label: const Text('Descargar plantilla Excel eShokFix')),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(onPressed: _busy ? null : _pickFile,
-            icon: const Icon(Icons.upload_file), label: const Text('Cargar Excel, CSV o PDF')),
-          const SizedBox(height: 14),
-          const Text('Formato de origen', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 4, children: [
-            for (final format in ['Auto', 'Eleventa', 'SICAR', 'Aspel SAE', 'CONTPAQi', 'Loyverse', 'Bind ERP'])
-              ChoiceChip(label: Text(format), selected: _formatHint == format,
-                onSelected: _busy ? null : (_) => setState(() => _formatHint = format)),
-          ]),
-          const SizedBox(height: 7),
-          const Text('Compatible con .xlsx, .csv y PDF con texto seleccionable. Los PDF escaneados requieren OCR; los .xls antiguos deben guardarse como .xlsx o CSV.',
-            style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-        ])),
-        if (_busy) ...[
-          const SizedBox(height: 16), const LinearProgressIndicator(),
-          const SizedBox(height: 6), const Text('Procesando archivo e inventario…', textAlign: TextAlign.center),
-        ],
-        if (_error != null) ...[
-          const SizedBox(height: 12),
-          GlassCard(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.error_outline, color: Color(0xFFB45D68)),
-            const SizedBox(width: 9), Expanded(child: Text(_error!, style: const TextStyle(color: Color(0xFF9A5360)))),
-          ])),
-        ],
-        if (_fileName != null && _analysis != null) ...[
-          const SizedBox(height: 14),
-          GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Archivo reconocido', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 5), Text(_fileName!, style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 3), Text(_analysis!.source, style: const TextStyle(color: eShokPurple, fontWeight: FontWeight.w800)),
-            const Divider(height: 22),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              _metric('Refacciones', _analysis!.parts, const Color(0xFF29966F)),
-              _metric('Productos', _analysis!.products, eShokPurple),
-              _metric('Servicios omitidos', _analysis!.services, const Color(0xFFB17A37)),
-            ]),
-            const SizedBox(height: 12), const Text('Vista previa', style: TextStyle(fontWeight: FontWeight.w900)),
-            const SizedBox(height: 6),
-            ..._analysis!.rows.take(18).map((row) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(row.kind == 'Refacción' ? Icons.build_circle_outlined :
-                  row.kind == 'Servicio' ? Icons.handyman_outlined : Icons.inventory_2_outlined,
-                  size: 18, color: row.kind == 'Refacción' ? const Color(0xFF29966F) : eShokPurple),
-                const SizedBox(width: 8),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(row.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                  Text('${row.kind} · ${row.sku.isEmpty ? 'Sin SKU' : row.sku} · Existencia ${row.stock.toStringAsFixed(2)}',
-                    style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-                  if (row.needsReview) Text(row.reviewReason, style: const TextStyle(fontSize: 10, color: Color(0xFFB17A37))),
-                ])),
-              ]),
-            )),
-            if (_analysis!.rows.length > 18)
-              Text('Y ${_analysis!.rows.length - 18} artículos más…', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _exportConverted,
-              icon: const Icon(Icons.file_download_outlined),
-              label: const Text('Convertir y descargar Excel eShokFix'),
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(onPressed: _busy || _result != null ? null : _import,
-              icon: const Icon(Icons.inventory_2_outlined), label: const Text('Importar artículos al inventario')),
-          ])),
-        ],
-        if (_result != null) ...[
-          const SizedBox(height: 14),
-          GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Importación terminada', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 9),
-            _resultLine('Artículos agregados', _result!['imported'] ?? 0, const Color(0xFF29966F)),
-            _resultLine('Duplicados omitidos', _result!['duplicates'] ?? 0, const Color(0xFFB17A37)),
-            _resultLine('Filas inválidas', _result!['invalid'] ?? 0, const Color(0xFFB45D68)),
-            const SizedBox(height: 10),
-            const Text('Las piezas clasificadas como Refacción se guardaron en el mismo inventario que utilizan el POS y los expedientes.',
-              style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Volver al inventario')),
-          ])),
-        ],
-      ],
-    )),
-  );
-
-  Widget _metric(String label, int value, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    decoration: BoxDecoration(color: color.withValues(alpha: .10), borderRadius: BorderRadius.circular(12)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('$value', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: color)),
-      Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
-    ]),
-  );
-
-  Widget _resultLine(String label, int value, Color color) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(children: [
-      Expanded(child: Text(label)),
-      Text('$value', style: TextStyle(fontWeight: FontWeight.w900, color: color)),
-    ]),
-  );
-}
-).hasMatch(text)) {
-            final previous = pending[side] ?? '';
-            pending[side] = [previous, text].where((part) => part.isNotEmpty).join(' ').trim();
-          }
+      for (final line in lines) {
+        final normalized = line.toLowerCase();
+        if (normalized == 'producto' ||
+            normalized == 'precio' ||
+            normalized.startsWith('pagina ') ||
+            normalized.contains('servicio, garantia')) {
+          continue;
         }
+
+        final match = priceAtEnd.firstMatch(line);
+        if (match == null) {
+          if (pending.isNotEmpty) pending.write(' ');
+          pending.write(line);
+          continue;
+        }
+
+        final namePart = match.group(1)?.trim() ?? '';
+        final name = [pending.toString().trim(), namePart]
+            .where((part) => part.isNotEmpty)
+            .join(' ')
+            .replaceAll(RegExp(r'\\s+'), ' ')
+            .trim();
+        final price = (match.group(2) ?? '').replaceAll(',', '');
+        if (name.isNotEmpty && (double.tryParse(price) ?? 0) > 0) {
+          rows.add([name, price]);
+        }
+        pending.clear();
       }
-      if (output.isEmpty) {
-        throw const FormatException('No pude relacionar nombres con precios en este PDF. Verifica que tenga texto seleccionable y columnas legibles.');
+
+      if (rows.isEmpty) {
+        throw const FormatException(
+          'No se detectaron pares de producto y precio en el PDF. Revisa que el texto sea seleccionable y que los precios estén al final de cada renglón.',
+        );
       }
-      return [['Producto', 'Costo'], ...output];
+      return rows;
     } finally {
       document?.dispose();
     }
