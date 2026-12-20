@@ -1202,9 +1202,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         SnackBar(content: Text('Puente conectado. ${bridgePrinters.length} impresoras encontradas en la PC.')),
       );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo conectar con la PC: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo conectar con la PC: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => bridgeBusy = false);
     }
@@ -1216,13 +1218,17 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     try {
       await PrinterBridgeClient(baseUrl: bridgeUrl.text.trim(), token: bridgeToken.text.trim())
           .saveAssignments(bridgeAssignments);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Asignaciones guardadas en la PC.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Asignaciones guardadas en la PC.')),
+        );
+      }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudieron guardar las asignaciones: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudieron guardar las asignaciones: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => bridgeBusy = false);
     }
