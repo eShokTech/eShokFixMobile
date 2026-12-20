@@ -439,7 +439,14 @@ class LocalStore {
           min_stock REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0,
           price REAL NOT NULL DEFAULT 0, location TEXT DEFAULT '', updated_at TEXT NOT NULL,
           is_demo INTEGER NOT NULL DEFAULT 0)''');
-        batch.execute('''CREATE TABLE IF NOT EXISTS supplier_catalog_items(\n          id INTEGER PRIMARY KEY AUTOINCREMENT, supplier_id INTEGER NOT NULL,\n          sku TEXT DEFAULT '', barcode TEXT DEFAULT '', name TEXT NOT NULL,\n          category TEXT DEFAULT 'General', stock REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0,\n          markup_type TEXT NOT NULL DEFAULT 'PERCENT', markup_value REAL NOT NULL DEFAULT 0,\n          active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL,\n          FOREIGN KEY(supplier_id) REFERENCES suppliers(id) ON DELETE CASCADE)''');\n        batch.execute('''CREATE TABLE inventory_movements(
+        batch.execute('''CREATE TABLE IF NOT EXISTS supplier_catalog_items(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, supplier_id INTEGER NOT NULL,
+          sku TEXT DEFAULT '', barcode TEXT DEFAULT '', name TEXT NOT NULL,
+          category TEXT DEFAULT 'General', stock REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0,
+          markup_type TEXT NOT NULL DEFAULT 'PERCENT', markup_value REAL NOT NULL DEFAULT 0,
+          active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL,
+          FOREIGN KEY(supplier_id) REFERENCES suppliers(id) ON DELETE CASCADE)''');
+        batch.execute('''CREATE TABLE inventory_movements(
           id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL,
           movement_type TEXT NOT NULL, quantity REAL NOT NULL, reason TEXT DEFAULT '',
           related_order_id INTEGER, created_at TEXT NOT NULL,
