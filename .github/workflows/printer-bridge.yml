@@ -1,0 +1,38 @@
+name: Build eShokFix Printer Bridge
+on:
+  push:
+    branches:
+      - feature/toolchain-modernization
+    paths:
+      - 'printer-bridge/**'
+      - '.github/workflows/printer-bridge.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish self-contained Windows service
+        run: dotnet publish printer-bridge/EShokFix.PrinterBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/printer-bridge
+      - name: Package installer
+        shell: pwsh
+        run: |
+          Copy-Item printer-bridge/install.ps1 publish/printer-bridge/install.ps1
+          Copy-Item printer-bridge/uninstall.ps1 publish/printer-bridge/uninstall.ps1
+          Compress-Archive -Path publish/printer-bridge/* -DestinationPath eShokFix-printer-bridge-win-x64.zip
+      - name: Upload downloadable bridge
+        uses: actions/upload-artifact@v4
+        with:
+          name: eShokFix-printer-bridge-win-x64
+          path: eShokFix-printer-bridge-win-x64.zip
+          if-no-files-found: error
+          retention-days: 30
