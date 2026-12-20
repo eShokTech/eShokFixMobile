@@ -426,7 +426,7 @@ class _InventoryPageState extends State<InventoryPage> {
           icon: const Icon(Icons.add, size: 17), label: const Text('Artículo')),
       ],
     ) : null),
-    const SizedBox(height: 13), TextField(controller: _query, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar SKU o descripción'), onChanged: (_) => setState(_refresh)),
+    const SizedBox(height: 13), TextField(controller: _query, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar nombre o código de barras'), onChanged: (_) => setState(_refresh)),
     const SizedBox(height: 9), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final rows = snap.data!;
@@ -459,7 +459,7 @@ class _InventoryPageState extends State<InventoryPage> {
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(_str(item['name']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                     const SizedBox(height: 3),
-                    Text('${_str(item['sku'], 'Sin SKU')} · ${_str(item['barcode'], 'Sin barras')} · ${_str(item['category'])}',
+                    Text('${_str(item['barcode'], 'Sin código de barras')} · ${_str(item['category'])}',
                       style: const TextStyle(fontSize: 9, color: Color(0xFF8B8296))),
                     const SizedBox(height: 4),
                     Text('${_num(item['stock']).toStringAsFixed(0)} en existencia · ${_money(item['price'])}',
