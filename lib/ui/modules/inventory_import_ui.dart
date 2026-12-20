@@ -129,13 +129,13 @@ class _PdfCatalogCodec {
       document = sf.PdfDocument(inputBytes: Uint8List.fromList(bytes));
       final extracted = sf.PdfTextExtractor(document).extractText();
       final rows = <List<String>>[];
-      for (final rawLine in extracted.split(RegExp(r'\\r?\\n'))) {
-        final line = rawLine.replaceAll('\\u00A0', ' ').trim();
+      for (final rawLine in extracted.split(RegExp(r'\r?\n'))) {
+        final line = rawLine.replaceAll('\u00A0', ' ').trim();
         if (line.isEmpty) continue;
         // PDF text extraction preserves table columns as tabs or repeated spaces
         // for many supplier catalogs. Keep a one-cell row when no separators exist.
         final cells = line
-            .split(RegExp(r'\\t+| {2,}|\\s*\\|\\s*'))
+            .split(RegExp(r'\t+| {2,}|\s*\|\s*'))
             .map((cell) => cell.trim())
             .where((cell) => cell.isNotEmpty)
             .toList();
