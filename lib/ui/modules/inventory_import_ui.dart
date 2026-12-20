@@ -584,7 +584,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
             icon: const Icon(Icons.download_outlined), label: const Text('Descargar plantilla Excel eShokFix')),
           const SizedBox(height: 8),
           OutlinedButton.icon(onPressed: _busy ? null : _pickFile,
-            icon: const Icon(Icons.upload_file), label: const Text('Cargar Excel o CSV')),
+            icon: const Icon(Icons.upload_file), label: const Text('Cargar Excel, CSV o PDF')),
           const SizedBox(height: 14),
           const Text('Formato de origen', style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
@@ -594,7 +594,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
                 onSelected: _busy ? null : (_) => setState(() => _formatHint = format)),
           ]),
           const SizedBox(height: 7),
-          const Text('Compatible con .xlsx y .csv. Los archivos .xls antiguos deben guardarse primero como .xlsx o CSV.',
+          const Text('Compatible con .xlsx, .csv y PDF con texto seleccionable. Los PDF escaneados requieren OCR; los .xls antiguos deben guardarse como .xlsx o CSV.',
             style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
         ])),
         if (_busy) ...[
