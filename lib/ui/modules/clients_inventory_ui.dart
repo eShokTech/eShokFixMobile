@@ -71,7 +71,7 @@ class _ClientsPageState extends State<ClientsPage> {
         return ListView.separated(
           itemCount: clients.length,
           separatorBuilder: (context, index) => const SizedBox(height: 8),
-          itemBuilder: (context, i) {
+          itemBuilder: (tileContext, i) {
             final client = clients[i];
             return GlassCard(child: InkWell(
               borderRadius: BorderRadius.circular(16),
