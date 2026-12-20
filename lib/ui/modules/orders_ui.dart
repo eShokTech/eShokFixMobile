@@ -2452,6 +2452,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('Evidencias faltantes al cerrar', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF80520F))),
                     Text(missingEvidence.map((category) => switch (category) {
+                      'RECEPCION' => 'Recepción del equipo',
                       'DAÑO_PREVIO' => 'Ingreso / condición inicial',
                       'DIAGNOSTICO' => 'Diagnóstico',
                       'HALLAZGO_ADICIONAL' => 'Falla adicional',
@@ -2621,6 +2622,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                                   const SizedBox(height: 4),
                                   Text(
                                     switch (_str(e['category'], 'GENERAL')) {
+                                      'RECEPCION' => 'Recepción del equipo',
                                       'DAÑO_PREVIO' => 'Daño previo al ingreso',
                                       'DIAGNOSTICO' => 'Hallazgos del diagnóstico',
                                       'HALLAZGO_ADICIONAL' => 'Falla adicional encontrada',
