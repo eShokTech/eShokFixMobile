@@ -30,6 +30,12 @@ class _SuppliersPageState extends State<SuppliersPage> {
     if (mounted) setState(_refresh);
   }
 
+  Future<void> _openCatalog(Map<String, Object?> supplier) async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => SupplierCatalogPage(store: widget.store, supplier: supplier),
+    ));
+  }
+
   Future<void> _openSupplier([Map<String, Object?>? supplier]) async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -133,9 +139,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: const Icon(
-                        Icons.chevron_right,
-                        color: eShokPurple,
+                      trailing: IconButton(
+                        tooltip: 'Administrar catálogo',
+                        icon: const Icon(Icons.inventory_2_outlined, color: eShokPurple),
+                        onPressed: () => _openCatalog(row),
                       ),
                       onTap: () => _openSupplier(row),
                     ),
@@ -146,6 +153,117 @@ class _SuppliersPageState extends State<SuppliersPage> {
           ),
         ),
       ],
+    ),
+  );
+}
+
+class SupplierCatalogPage extends StatefulWidget {
+  const SupplierCatalogPage({super.key, required this.store, required this.supplier});
+  final LocalStore store;
+  final Map<String, Object?> supplier;
+  @override
+  State<SupplierCatalogPage> createState() => _SupplierCatalogPageState();
+}
+
+class _SupplierCatalogPageState extends State<SupplierCatalogPage> {
+  late Future<List<Map<String, Object?>>> _items;
+  @override
+  void initState() { super.initState(); _refresh(); }
+  void _refresh() => _items = widget.store.db.query('supplier_catalog_items',
+    where: 'supplier_id=?', whereArgs: [widget.supplier['id']], orderBy: 'name COLLATE NOCASE');
+  Future<void> _addItem() async {
+    final name = TextEditingController();
+    final barcode = TextEditingController();
+    final sku = TextEditingController();
+    final stock = TextEditingController(text: '0');
+    final cost = TextEditingController(text: '0');
+    final markup = TextEditingController(text: '0');
+    String category = 'Refacciones';
+    String markupType = 'PERCENT';
+    final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('Agregar artículo al catálogo'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'Nombre del artículo')),
+          TextField(controller: barcode, decoration: const InputDecoration(labelText: 'Código de barras'), keyboardType: TextInputType.number),
+          TextField(controller: sku, decoration: const InputDecoration(labelText: 'SKU / código proveedor')),
+          DropdownButtonFormField<String>(
+            initialValue: category,
+            decoration: const InputDecoration(labelText: 'Categoría'),
+            items: const ['Refacciones','Pantallas','Baterías','Centros de carga','Accesorios','Otros']
+              .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: (v) => setDialog(() => category = v ?? category),
+          ),
+          TextField(controller: stock, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Existencia disponible')),
+          TextField(controller: cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Costo del proveedor')),
+          DropdownButtonFormField<String>(
+            initialValue: markupType,
+            decoration: const InputDecoration(labelText: 'Tipo de incremento'),
+            items: const [DropdownMenuItem(value: 'PERCENT', child: Text('Porcentaje')), DropdownMenuItem(value: 'FIXED', child: Text('Cantidad fija'))],
+            onChanged: (v) => setDialog(() => markupType = v ?? markupType),
+          ),
+          TextField(controller: markup, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Incremento (%) o MXN')),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar artículo')),
+        ],
+      ),
+    ));
+    if (saved == true && name.text.trim().isNotEmpty) {
+      final now = DateTime.now().toIso8601String();
+      await widget.store.db.insert('supplier_catalog_items', {
+        'supplier_id': widget.supplier['id'], 'name': name.text.trim(),
+        'barcode': barcode.text.trim(), 'sku': sku.text.trim(), 'category': category,
+        'stock': _num(stock.text), 'cost': _num(cost.text),
+        'markup_type': markupType, 'markup_value': _num(markup.text),
+        'active': 1, 'updated_at': now,
+      });
+      if (mounted) setState(_refresh);
+    }
+    for (final controller in [name, barcode, sku, stock, cost, markup]) { controller.dispose(); }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: eShokCanvas,
+    appBar: AppBar(title: Text('Catálogo · ${_str(widget.supplier['name'])}')),
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: _addItem, icon: const Icon(Icons.add), label: const Text('Artículo'),
+    ),
+    body: FutureBuilder<List<Map<String, Object?>>>(
+      future: _items,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(child: Text('Error al cargar catálogo: ${snapshot.error}'));
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final rows = snapshot.data!;
+        if (rows.isEmpty) {
+          return const EmptyState(
+            title: 'Catálogo vacío',
+            message: 'Agrega piezas y registra su existencia. Los artículos aparecerán en el buscador de Cotización.',
+          );
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.all(16), itemCount: rows.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, i) {
+            final item = rows[i];
+            final cost = _num(item['cost']);
+            final markup = _num(item['markup_value']);
+            final price = _str(item['markup_type']) == 'FIXED' ? cost + markup : cost * (1 + markup / 100);
+            return GlassCard(child: ListTile(
+              title: Text(_str(item['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text('CB: ${_str(item['barcode'], 'Sin código')} · Stock: ${_num(item['stock']).toStringAsFixed(0)}\nCosto: ${_money(cost)} · Incremento: ${_str(item['markup_type']) == 'FIXED' ? _money(markup) : '${markup.toStringAsFixed(1)}%'}'),
+              isThreeLine: true,
+              trailing: Text(_money(price), style: const TextStyle(fontWeight: FontWeight.w900, color: eShokPurple)),
+            ));
+          },
+        );
+      },
     ),
   );
 }
