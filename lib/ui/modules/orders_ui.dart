@@ -324,7 +324,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     }
     for (var i = _receptionEvidenceSaved; i < _receptionEvidenceFiles.length; i++) {
       final file = _receptionEvidenceFiles[i];
-      unawaited(file.exists().then((exists) { if (exists) return file.delete(); }));
+      unawaited(() async { if (await file.exists()) await file.delete(); }());
     }
     super.dispose();
   }
