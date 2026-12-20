@@ -262,8 +262,10 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
         rows = InventoryImportEngine.parseCsv(utf8.decode(bytes, allowMalformed: true));
       } else if (extension == 'xlsx') {
         rows = _XlsxCodec.decode(bytes);
+      } else if (extension == 'pdf') {
+        rows = _PdfCatalogCodec.decode(bytes);
       } else {
-        throw StateError('Formato no compatible. Utiliza .xlsx o .csv.');
+        throw StateError('Formato no compatible. Utiliza .xlsx, .csv o PDF con texto seleccionable.');
       }
       final hint = _formatHint == 'Auto' ? '' : '${_formatHint}_';
       final analysis = InventoryImportEngine.analyze(rows, fileName: '$hint${file.name}');
