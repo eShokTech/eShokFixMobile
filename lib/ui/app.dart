@@ -151,6 +151,7 @@ class PrinterBridgeClient {
       'dataBase64': base64Encode(png),
       'jobName': jobName ?? 'eShokFix-$destination',
       'copies': 1,
+      'landscape': firstPage.width > firstPage.height,
     });
   }
 }
