@@ -378,4 +378,5 @@ jobs:
             - Durante EN_REPARACION, el técnico puede reportar una falla extra con cotización. Se notifica por WhatsApp; el importe no modifica la orden hasta que el cliente autorice. El rechazo también queda registrado y no se puede cerrar la orden mientras existan fallas extra pendientes.
             - Evidencias clasificadas: daño previo, hallazgos de diagnóstico, falla adicional, proceso de reparación y condición de entrega. Las categorías se replican en Lectura eShok junto con informes y fallas extra.
             - Migración SQLite 18 a 19: crea extra_findings y convierte órdenes antiguas de servicios preestablecidos en trabajos preautorizados, conservando historial y datos de cobro.
+          files: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
           make_latest: true
