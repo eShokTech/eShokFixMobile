@@ -122,6 +122,39 @@ class _XlsxCodec {
 
 
 
+class _PdfCatalogCodec {
+  static List<List<String>> decode(List<int> bytes) {
+    sf.PdfDocument? document;
+    try {
+      document = sf.PdfDocument(inputBytes: Uint8List.fromList(bytes));
+      final extracted = sf.PdfTextExtractor(document).extractText();
+      final rows = <List<String>>[];
+      for (final rawLine in extracted.split(RegExp(r'\\r?\\n'))) {
+        final line = rawLine.replaceAll('\\u00A0', ' ').trim();
+        if (line.isEmpty) continue;
+        // PDF text extraction preserves table columns as tabs or repeated spaces
+        // for many supplier catalogs. Keep a one-cell row when no separators exist.
+        final cells = line
+            .split(RegExp(r'\\t+| {2,}|\\s*\\|\\s*'))
+            .map((cell) => cell.trim())
+            .where((cell) => cell.isNotEmpty)
+            .toList();
+        if (cells.isNotEmpty) rows.add(cells);
+      }
+      if (rows.isEmpty) {
+        throw const FormatException('El PDF no contiene texto extraíble. Si es un documento escaneado, necesita OCR.');
+      }
+      final meaningful = rows.where((row) => row.any((cell) => cell.trim().length > 1)).length;
+      if (meaningful < 2) {
+        throw const FormatException('No se encontró texto suficiente para importar. Comprueba que el PDF permita seleccionar y copiar texto.');
+      }
+      return rows;
+    } finally {
+      document?.dispose();
+    }
+  }
+}
+
 class InventoryImportPage extends StatefulWidget {
   const InventoryImportPage({super.key, required this.store});
   final LocalStore store;
@@ -192,7 +225,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
       final file = await ExternalActivitySessionGuard.run(
         () => FilePicker.pickFile(
           type: FileType.custom,
-          allowedExtensions: ['xlsx', 'csv'],
+          allowedExtensions: ['xlsx', 'csv', 'pdf'],
         ),
       );
       if (file == null) {
@@ -208,7 +241,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
       } else if (extension == 'xlsx') {
         rows = _XlsxCodec.decode(bytes);
       } else {
-        throw StateError('Formato no compatible. Utiliza .xlsx o .csv.');
+        throw StateError('Formato no compatible. Utiliza .xlsx, .csv o .pdf.');
       }
       final hint = _formatHint == 'Auto' ? '' : '${_formatHint}_';
       final analysis = InventoryImportEngine.analyze(rows, fileName: '$hint${file.name}');
@@ -267,7 +300,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
             icon: const Icon(Icons.download_outlined), label: const Text('Descargar plantilla Excel eShokFix')),
           const SizedBox(height: 8),
           OutlinedButton.icon(onPressed: _busy ? null : _pickFile,
-            icon: const Icon(Icons.upload_file), label: const Text('Cargar Excel o CSV')),
+            icon: const Icon(Icons.upload_file), label: const Text('Cargar Excel, CSV o PDF')),
           const SizedBox(height: 14),
           const Text('Formato de origen', style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
@@ -277,7 +310,7 @@ class _InventoryImportPageState extends State<InventoryImportPage> {
                 onSelected: _busy ? null : (_) => setState(() => _formatHint = format)),
           ]),
           const SizedBox(height: 7),
-          const Text('Compatible con .xlsx y .csv. Los archivos .xls antiguos deben guardarse primero como .xlsx o CSV.',
+          const Text('Compatible con .xlsx, .csv y PDF con texto seleccionable. Los PDF escaneados (solo imagen) requieren OCR y todavía no se procesan. Los .xls antiguos deben guardarse como .xlsx o CSV.',
             style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
         ])),
         if (_busy) ...[
