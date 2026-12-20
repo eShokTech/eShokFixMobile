@@ -141,8 +141,9 @@ class _PdfCatalogCodec {
       lines.sort((a, b) => a.page != b.page ? a.page.compareTo(b.page) : a.y.compareTo(b.y));
       final pageWidths = <int, double>{};
       for (final entry in lines) {
-        final right = entry.words.map((word) => word.bounds.right).fold<double>(0, math.max);
-        pageWidths[entry.page] = math.max(pageWidths[entry.page] ?? 0, right);
+        final right = entry.words.map((word) => word.bounds.right).fold<double>(0, (a, b) => a > b ? a : b);
+        final current = pageWidths[entry.page] ?? 0;
+        pageWidths[entry.page] = current > right ? current : right;
       }
       final pending = <int, String>{0: '', 1: ''};
       final output = <List<String>>[];
