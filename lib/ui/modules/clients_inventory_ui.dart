@@ -39,67 +39,72 @@ class _ClientsPageState extends State<ClientsPage> {
   }
   @override
   Widget build(BuildContext context) => PageFrame(child: Column(children: [
-    SectionHeading('Clientes', subtitle: 'Personas, historial de equipos y órdenes de servicio', trailing: _can('clients.manage') ? FilledButton.tonalIcon(onPressed: () => _edit(), icon: const Icon(Icons.person_add_alt_1, size: 17), label: const Text('Nuevo')) : null),
-    const SizedBox(height: 13), TextField(controller: _query, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar nombre o teléfono'), onChanged: (_) => setState(_refresh)),
-    const SizedBox(height: 8), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) {
-      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-      final clients = snap.data!;
-      if (clients.isEmpty) return const EmptyState(title: 'No hay clientes', message: 'Registra clientes para relacionarlos con los equipos y servicios.');
-      return ListView.builder(itemCount: clients.length, itemBuilder: (context, i) {
-        final c = clients[i];
-        final selected = _selectedClientId == c['id'];
-        return Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: GlassCard(
-            child: Column(children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() => _selectedClientId = selected ? null : c['id'] as int),
-                child: Row(children: [
-                  CircleAvatar(backgroundColor: eShokPurpleLight.withValues(alpha: .35), foregroundColor: eShokPurple, child: Text(_str(c['name'], '?').substring(0,1).toUpperCase())),
-                  const SizedBox(width: 11),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(_str(c['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 3),
-                    Text(_str(c['phone'], 'Sin teléfono'), style: const TextStyle(fontSize: 10, color: Color(0xFF857B91))),
-                    const SizedBox(height: 5),
-                    Text('${c['device_count']} equipos · ${c['order_count']} servicios', style: const TextStyle(fontSize: 9, color: eShokPurple, fontWeight: FontWeight.w700)),
-                  ])),
-                  Icon(selected ? Icons.expand_less : Icons.expand_more, color: eShokPurple),
-                ]),
-              ),
-              if (selected) ...[
-                const SizedBox(height: 12),
-                const Divider(height: 1),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.tonalIcon(
-                    onPressed: () => Navigator.push(context, MaterialPageRoute(
-                      builder: (_) => ClientRecordPage(store: widget.store, client: c),
-                    )),
-                    icon: const Icon(Icons.folder_open_outlined),
-                    label: const Text('Abrir expediente del cliente'),
-                  ),
+    Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Clientes', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: eShokInk)),
+        SizedBox(height: 3),
+        Text('Contactos, equipos y órdenes', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+      ])),
+      if (_can('clients.manage'))
+        FilledButton.icon(onPressed: () => _edit(), icon: const Icon(Icons.person_add_alt_1, size: 17), label: const Text('Nuevo')),
+    ]),
+    const SizedBox(height: 12),
+    TextField(controller: _query,
+      decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar nombre o teléfono'),
+      onChanged: (_) => setState(_refresh)),
+    const SizedBox(height: 10),
+    Expanded(child: FutureBuilder<List<Map<String, Object?>>>(
+      future: _future,
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snap.hasError) return EmptyState(title: 'No se pudieron cargar los clientes', message: '${snap.error}');
+        final clients = snap.data ?? [];
+        if (clients.isEmpty) return const EmptyState(
+          title: 'No hay clientes',
+          message: 'Registra clientes para relacionarlos con sus equipos y órdenes.',
+        );
+        return ListView.separated(
+          itemCount: clients.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (context, i) {
+            final client = clients[i];
+            return GlassCard(child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => ClientRecordPage(store: widget.store, client: client),
+              )),
+              child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
+                CircleAvatar(
+                  radius: 23,
+                  backgroundColor: eShokPurpleLight.withValues(alpha: .35),
+                  foregroundColor: eShokPurple,
+                  child: Text(_str(client['name'], '?').substring(0, 1).toUpperCase()),
                 ),
-                const SizedBox(height: 8),
-                Row(children: [
-                  if (_can('clients.manage'))
-                    Expanded(child: OutlinedButton.icon(
-                      onPressed: () => _edit(c),
-                      icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Editar'),
-                    )),
-                  if (_can('clients.manage') && _can('clients.delete')) const SizedBox(width: 10),
-                  if (_can('clients.delete'))
-                    Expanded(child: FilledButton.tonalIcon(
-                      onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
+                const SizedBox(width: 11),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_str(client['name']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                  const SizedBox(height: 3),
+                  Text(_str(client['phone'], 'Sin teléfono'), style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+                  const SizedBox(height: 5),
+                  Wrap(spacing: 10, children: [
+                    _clientCount(Icons.devices_other_outlined, '${client['device_count']} equipos'),
+                    _clientCount(Icons.receipt_long_outlined, '${client['order_count']} órdenes'),
+                  ]),
+                ])),
+                const Icon(Icons.chevron_right, color: eShokPurple),
+                if (_can('clients.manage'))
+                  PopupMenuButton<String>(
+                    tooltip: 'Acciones del cliente',
+                    onSelected: (value) async {
+                      if (value == 'edit') { await _edit(client); return; }
+                      if (value == 'delete' && _can('clients.delete')) {
                         final confirmed = await showDialog<bool>(
                           context: context,
                           builder: (dialogContext) => AlertDialog(
                             title: const Text('Eliminar cliente'),
-                            content: Text('¿Quieres eliminar a ${_str(c['name'])}?'),
+                            content: Text('¿Quieres eliminar a ${_str(client['name'])}?'),
                             actions: [
                               TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
                               FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Eliminar')),
@@ -108,31 +113,32 @@ class _ClientsPageState extends State<ClientsPage> {
                         );
                         if (confirmed != true || !mounted) return;
                         try {
-                          await widget.store.deleteClient(c['id'] as int);
-                          if (!mounted) return;
-                          final freshClients = await widget.store.clients(query: _query.text);
-                          if (!mounted) return;
-                          setState(() {
-                            _selectedClientId = null;
-                            _future = Future.value(freshClients);
-                          });
+                          await widget.store.deleteClient(client['id'] as int);
+                          if (mounted) setState(_refresh);
                         } catch (error) {
-                          if (!mounted) return;
-                          messenger.showSnackBar(SnackBar(content: Text('$error')));
+                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
                         }
-                      },
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('Eliminar'),
-                    )),
-                ]),
-              ],
-            ]),
-          ),
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'edit', child: Text('Editar')),
+                      if (_can('clients.delete')) const PopupMenuItem(value: 'delete', child: Text('Eliminar')),
+                    ],
+                  ),
+              ])),
+            ));
+          },
         );
-
-      });
-    })),
+      },
+    )),
   ]));
+
+  Widget _clientCount(IconData icon, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Icon(icon, size: 13, color: eShokPurple),
+    const SizedBox(width: 3),
+    Text(label, style: const TextStyle(fontSize: 10, color: eShokPurple, fontWeight: FontWeight.w700)),
+  ]);
+
 }
 
 class ClientRecordPage extends StatefulWidget {
@@ -212,14 +218,44 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
           else
             ...devices.map((device) => Padding(
               padding: const EdgeInsets.only(top: 7),
-              child: GlassCard(child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.smartphone_outlined, color: eShokPurple),
-                title: Text('${_str(device['brand'])} ${_str(device['model'])}'.trim(),
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                subtitle: Text('IMEI: ${_str(device['imei'], 'No registrado')}',
-                  style: const TextStyle(fontSize: 10)),
-              )),
+              child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Container(width: 40, height: 40, decoration: BoxDecoration(
+                    color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.smartphone_outlined, color: eShokPurple)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${_str(device['brand'])} ${_str(device['model'])}'.trim(),
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                    Text('IMEI: ${_str(device['imei'], 'No registrado')}',
+                      style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                  ])),
+                ]),
+                Builder(builder: (context) {
+                  final brand = _str(device['brand']).trim().toLowerCase();
+                  final model = _str(device['model']).trim().toLowerCase();
+                  final deviceOrders = orders.where((order) =>
+                    _str(order['brand']).trim().toLowerCase() == brand &&
+                    _str(order['model']).trim().toLowerCase() == model).toList();
+                  if (deviceOrders.isEmpty || !_can('orders.view')) return const SizedBox.shrink();
+                  return Padding(padding: const EdgeInsets.only(top: 8), child: Column(
+                    children: deviceOrders.map((order) => ListTile(
+                      dense: true, contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.receipt_long_outlined, color: eShokPurple, size: 19),
+                      title: Text('${_str(order['folio'])} · ${_str(order['status'])}',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                      subtitle: Text(_str(order['service_name']), style: const TextStyle(fontSize: 10)),
+                      trailing: const Icon(Icons.open_in_new, size: 16),
+                      onTap: () async {
+                        await Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => OrderDetailPage(store: widget.store, orderId: order['id'] as int),
+                        ));
+                        if (mounted) setState(_load);
+                      },
+                    )).toList(),
+                  ));
+                }),
+              ])),
             )),
           const SizedBox(height: 14),
           const SectionHeading('Historial de órdenes', subtitle: 'Cada ingreso, diagnóstico, reparación y entrega'),
