@@ -234,8 +234,12 @@ class _SupplierCatalogPageState extends State<SupplierCatalogPage> {
     body: FutureBuilder<List<Map<String, Object?>>>(
       future: _items,
       builder: (context, snapshot) {
-        if (snapshot.hasError) return Center(child: Text('Error al cargar catálogo: ${snapshot.error}'));
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) {
+          return Center(child: Text('Error al cargar catálogo: ${snapshot.error}'));
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
         final rows = snapshot.data!;
         if (rows.isEmpty) return const EmptyState(
           title: 'Catálogo vacío',
