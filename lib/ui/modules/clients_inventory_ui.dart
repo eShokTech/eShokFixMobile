@@ -553,8 +553,6 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
           children: [
             _field(name, 'Nombre', required: true),
             const SizedBox(height: 12),
-            _field(sku, 'SKU / código'),
-            const SizedBox(height: 12),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: _field(barcode, 'Código QR / barras')),
               const SizedBox(width: 8),
@@ -643,7 +641,7 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
             if (!form.currentState!.validate()) return;
             try {
               await widget.store.saveInventoryItem(
-                id: widget.item?['id'] as int?, sku: sku.text, barcode: barcode.text,
+                id: widget.item?['id'] as int?, sku: barcode.text, barcode: barcode.text,
                 name: name.text, category: category.text,
                 stock: widget.item == null ? val(stock) : _num(widget.item?['stock']),
                 minStock: val(minStock), cost: val(cost), price: val(price),
