@@ -49,7 +49,7 @@ class _OrdersPageState extends State<OrdersPage> {
     if (!mounted) return;
     if (order == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('No se encontró el expediente asociado a esta etiqueta.'),
+        content: Text('No se encontró la orden asociada a esta etiqueta.'),
       ));
       return;
     }
@@ -88,7 +88,7 @@ class _OrdersPageState extends State<OrdersPage> {
     Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final rows = snap.data!;
-      if (rows.isEmpty) return const EmptyState(title: 'No hay expedientes', message: 'Prueba otra búsqueda o registra una nueva orden.');
+      if (rows.isEmpty) return const EmptyState(title: 'No hay órdenes', message: 'Prueba otra búsqueda o registra una nueva orden.');
       return RefreshIndicator(onRefresh: () async => setState(_refresh), child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: rows.length,
@@ -321,7 +321,10 @@ class _NewOrderPageState extends State<NewOrderPage> {
       _serial,_labor,_parts,_discount,_deposit,_notes,_accessValue]) {
       c.dispose();
     }
-    for (final file in _receptionEvidenceFiles) { unawaited(file.exists().then((exists) { if (exists) return file.delete(); })); }
+    for (var i = _receptionEvidenceSaved; i < _receptionEvidenceFiles.length; i++) {
+      final file = _receptionEvidenceFiles[i];
+      unawaited(file.exists().then((exists) { if (exists) return file.delete(); }));
+    }
     super.dispose();
   }
 
@@ -378,7 +381,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
   }
 
   void _removeReceptionEvidence(int index) {
-    if (_saving || index < 0 || index >= _receptionEvidenceFiles.length) return;
+    if (_saving || index < _receptionEvidenceSaved || index >= _receptionEvidenceFiles.length) return;
     final file = _receptionEvidenceFiles.removeAt(index);
     _receptionEvidenceCaptions.removeAt(index);
     unawaited(file.exists().then((exists) { if (exists) return file.delete(); }));
@@ -680,7 +683,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           secondary: const Icon(Icons.qr_code_2, color: eShokPurple),
         ),
         const Padding(padding: EdgeInsets.symmetric(vertical: 4),
-          child: Text('Al crear el expediente se genera el folio, historial y evento de recepción.',
+          child: Text('Al crear la orden se genera el folio y se vinculan las fotografías de recepción al expediente del cliente.',
             style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
         _gap(12),
       ]))),
@@ -692,7 +695,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
       Expanded(flex: 2, child: FilledButton.icon(
         onPressed: _saving || _loading || _clientId == null ? null : _save,
         icon: _saving ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.check),
-        label: Text(_saving ? 'Guardando expediente…' : 'Crear expediente'),
+        label: Text(_saving ? 'Guardando orden…' : 'Crear orden'),
       )),
     ]),
   ]));
@@ -2034,7 +2037,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: eShokCanvas,
     appBar: AppBar(
-      title: const Text('Expediente'),
+      title: const Text('Orden de servicio'),
       actions: [
         IconButton(
           tooltip: 'Sincronizar expediente',
@@ -2686,7 +2689,7 @@ class OrderDetailSectionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: eShokCanvas,
-    appBar: AppBar(title: Text(title), leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Regresar al expediente', onPressed: () => Navigator.pop(context))),
+    appBar: AppBar(title: Text(title), leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Regresar a la orden', onPressed: () => Navigator.pop(context))),
     body: SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: child)),
   );
 }
@@ -3098,6 +3101,7 @@ class _EvidenceBatchReviewDialogState extends State<EvidenceBatchReviewDialog> {
                     ? (value) => setState(() => _category = value ?? _category)
                     : null,
                 items: const [
+                  DropdownMenuItem(value: 'RECEPCION', child: Text('Recepción del equipo')),
                   DropdownMenuItem(value: 'DAÑO_PREVIO', child: Text('Daño previo al ingreso')),
                   DropdownMenuItem(value: 'DIAGNOSTICO', child: Text('Hallazgos del diagnóstico')),
                   DropdownMenuItem(value: 'HALLAZGO_ADICIONAL', child: Text('Falla adicional encontrada')),
