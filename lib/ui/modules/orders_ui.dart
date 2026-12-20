@@ -808,9 +808,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       await _printForDestination(widget.store, destination: 'label',
         onLayout: (_) async => doc.save(), name: 'Etiqueta-${_str(order['folio'])}.pdf');
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo crear la etiqueta: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo crear la etiqueta: $error')),
+        );
+      }
     }
   }
 
