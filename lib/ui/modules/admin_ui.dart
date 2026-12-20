@@ -983,6 +983,9 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   bool loaded = false;
   bool busy = false;
   bool printerScanBusy = false;
+  bool bridgeBusy = false;
+  List<String> bridgePrinters = <String>[];
+  Map<String, String> bridgeAssignments = <String, String>{'pos': '', 'service': '', 'labels': ''};
   String activePanel = 'printers';
   String activeTicket = 'service';
   String serviceFormat = 'thermal';
@@ -1011,6 +1014,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   final businessPhone = TextEditingController();
   final ticketHeading = TextEditingController(text: 'COMPROBANTE DE SERVICIO');
   final posHeading = TextEditingController(text: 'Ticket de venta');
+  final bridgeUrl = TextEditingController();
+  final bridgeToken = TextEditingController();
 
   @override
   void initState() {
@@ -1026,6 +1031,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     businessPhone.dispose();
     ticketHeading.dispose();
     posHeading.dispose();
+    bridgeUrl.dispose();
+    bridgeToken.dispose();
     super.dispose();
   }
 
@@ -1065,7 +1072,9 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       widget.store.setting('print.service_printer_url'),
       widget.store.setting('print.service_printer_name'),
       widget.store.setting('print.service_format', fallback: 'thermal'),
+      widget.store.setting('print.bridge_url'),
     ]);
+    final savedBridgeToken = await appSecureStorage.read(key: 'eshokfix.printer_bridge.token') ?? '';
     Map<String, Object?>? activeWarranty;
     try {
       final decoded = jsonDecode(warrantyRaw);
@@ -1120,6 +1129,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       servicePrinterUrl = values[30];
       servicePrinterName = values[31];
       serviceFormat = values[32] == 'half_letter_landscape' ? 'half_letter_landscape' : 'thermal';
+      bridgeUrl.text = values[33];
+      bridgeToken.text = savedBridgeToken;
       loaded = true;
     });
   }
@@ -1137,6 +1148,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       'print.service_printer_url': servicePrinterUrl,
       'print.service_printer_name': servicePrinterName,
       'print.service_format': serviceFormat,
+      'print.bridge_url': bridgeUrl.text.trim(),
       'print.paper_width': paper,
       'print.alignment': alignment,
       'print.show_logo': showLogo ? '1' : '0',
@@ -1161,9 +1173,72 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       'print.label_show_client': labelShowClient ? '1' : '0',
       'print.label_show_service': labelShowService ? '1' : '0',
     });
+    await appSecureStorage.write(key: 'eshokfix.printer_bridge.token', value: bridgeToken.text.trim());
     if (!mounted) return;
     messenger.showSnackBar(const SnackBar(content: Text('Configuración de impresión guardada.')));
   }
+
+  Future<void> _connectPrinterBridge() async {
+    final url = bridgeUrl.text.trim();
+    final token = bridgeToken.text.trim();
+    if (url.isEmpty || token.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Captura la dirección y el token del puente de impresión.')),
+      );
+      return;
+    }
+    setState(() => bridgeBusy = true);
+    try {
+      final bridge = PrinterBridgeClient(baseUrl: url, token: token);
+      final results = await Future.wait<Object>([bridge.printers(), bridge.assignments()]);
+      if (!mounted) return;
+      setState(() {
+        bridgePrinters = results[0] as List<String>;
+        bridgeAssignments = Map<String, String>.from(results[1] as Map<String, String>);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Puente conectado. ${bridgePrinters.length} impresoras encontradas en la PC.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo conectar con la PC: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => bridgeBusy = false);
+    }
+  }
+
+  Future<void> _saveBridgeAssignments() async {
+    if (bridgePrinters.isEmpty) return;
+    setState(() => bridgeBusy = true);
+    try {
+      await PrinterBridgeClient(baseUrl: bridgeUrl.text.trim(), token: bridgeToken.text.trim())
+          .saveAssignments(bridgeAssignments);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Asignaciones guardadas en la PC.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudieron guardar las asignaciones: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => bridgeBusy = false);
+    }
+  }
+
+  Widget _bridgePrinterField(String key, String title, String helper) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: DropdownButtonFormField<String>(
+      initialValue: (bridgeAssignments[key] ?? '').isEmpty ? null : bridgeAssignments[key],
+      isExpanded: true,
+      decoration: InputDecoration(labelText: title, helperText: helper),
+      items: [
+        const DropdownMenuItem<String>(value: '', child: Text('Sin asignar')),
+        ...bridgePrinters.map((name) => DropdownMenuItem<String>(value: name, child: Text(name, overflow: TextOverflow.ellipsis))),
+      ],
+      onChanged: bridgeBusy ? null : (value) => setState(() => bridgeAssignments[key] = value ?? ''),
+    ),
+  );
 
   Future<void> _discoverPrinters() async {
     setState(() => printerScanBusy = true);
@@ -1435,8 +1510,38 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
 
   Widget _printersPanel() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _sectionTitle('Asignación de impresoras',
-        'Una misma impresora puede atender ventas POS y órdenes de servicio. Cada formato conserva su diseño.'),
+      _sectionTitle('Impresoras conectadas a esta PC',
+        'Instala eShokFix Printer Bridge en Windows para compartir impresoras USB, Bluetooth o de red con el móvil.'),
+      TextField(controller: bridgeUrl, keyboardType: TextInputType.url,
+        decoration: const InputDecoration(labelText: 'Dirección del puente', hintText: 'http://192.168.1.20:8787')),
+      const SizedBox(height: 8),
+      TextField(controller: bridgeToken, obscureText: true,
+        decoration: const InputDecoration(labelText: 'Token de acceso de la PC')),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: OutlinedButton.icon(
+          onPressed: bridgeBusy ? null : _connectPrinterBridge,
+          icon: bridgeBusy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link),
+          label: const Text('Conectar y buscar'),
+        )),
+        if (bridgePrinters.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Expanded(child: FilledButton.tonalIcon(
+            onPressed: bridgeBusy ? null : _saveBridgeAssignments,
+            icon: const Icon(Icons.save_outlined),
+            label: const Text('Guardar asignación'),
+          )),
+        ],
+      ]),
+      if (bridgePrinters.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        _bridgePrinterField('pos', 'Impresora de venta POS', 'Puede compartir equipo con órdenes.'),
+        _bridgePrinterField('service', 'Impresora de órdenes', 'Ticket térmico o media carta.'),
+        _bridgePrinterField('labels', 'Impresora de etiquetas', 'Asignación independiente.'),
+      ],
+      const Divider(height: 24),
+      _sectionTitle('Impresoras disponibles directamente en el móvil',
+        'Bluetooth o red detectadas por Android.'),
       OutlinedButton.icon(
         onPressed: !loaded || printerScanBusy ? null : _discoverPrinters,
         icon: printerScanBusy
