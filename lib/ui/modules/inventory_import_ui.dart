@@ -179,7 +179,7 @@ class _PdfCatalogCodec {
       }
       if (productLines.isNotEmpty) {
         throw FormatException(
-          'Se encontró una descripción sin precio al final del documento: ' + productLines.join(' '),
+          'Se encontró una descripción sin precio al final del documento: ${productLines.join(' ')}',
         );
       }
       return rows;
