@@ -674,6 +674,37 @@ class _NewOrderPageState extends State<NewOrderPage> {
           ],
         ),
         _gap(),
+        _gap(),
+        _section('Evidencias de recepción', 'Obligatorias para documentar cómo ingresa el equipo al taller.', Icons.photo_camera_back_outlined, [
+          Row(children: [
+            Expanded(child: Text(
+              _receptionEvidenceFiles.isEmpty
+                ? 'Todavía no hay fotografías. Captura al menos una para continuar.'
+                : '${_receptionEvidenceFiles.length} fotografía(s) preparadas para vincular a la orden.',
+              style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)))),
+            FilledButton.tonalIcon(
+              onPressed: _saving ? null : _captureReceptionEvidence,
+              icon: const Icon(Icons.camera_alt_outlined, size: 17),
+              label: const Text('Tomar fotos'),
+            ),
+          ]),
+          if (_receptionEvidenceFiles.isNotEmpty) ...[
+            _gap(8),
+            ...List.generate(_receptionEvidenceFiles.length, (index) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: ClipRRect(borderRadius: BorderRadius.circular(8),
+                child: Image.file(_receptionEvidenceFiles[index], width: 54, height: 54, fit: BoxFit.cover)),
+              title: Text('Fotografía ${index + 1}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              subtitle: Text(_receptionEvidenceCaptions[index], maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10)),
+              trailing: index < _receptionEvidenceSaved
+                ? const Icon(Icons.check_circle, color: Color(0xFF258A62))
+                : IconButton(onPressed: _saving ? null : () => _removeReceptionEvidence(index),
+                    tooltip: 'Quitar fotografía', icon: const Icon(Icons.close)),
+            )),
+          ],
+        ]),
+        _gap(),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: _printLabelAfterCreate,
