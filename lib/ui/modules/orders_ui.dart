@@ -375,9 +375,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
           caption.trim().isEmpty ? 'Condición del equipo al momento de la recepción.' : caption.trim()));
       });
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudieron preparar las evidencias de recepción: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudieron preparar las evidencias de recepción: $error')),
+        );
+      }
     }
   }
 
