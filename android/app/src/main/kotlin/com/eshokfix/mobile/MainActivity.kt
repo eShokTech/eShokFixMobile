@@ -11,6 +11,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.provider.Settings
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -84,6 +87,57 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            INVENTORY_EXPORT_CHANNEL_NAME
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "saveToDownloads") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            try {
+                val fileName = call.argument<String>("fileName")
+                    ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalArgumentException("Nombre de archivo no válido.")
+                val bytes = call.argument<ByteArray>("bytes")
+                    ?: throw IllegalArgumentException("No se recibieron datos del archivo.")
+                val mimeType = call.argument<String>("mimeType")
+                    ?: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Android no pudo crear el archivo en Descargas.")
+                    try {
+                        contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                            ?: throw IllegalStateException("No se pudo escribir el archivo descargado.")
+                        values.clear()
+                        values.put(MediaStore.Downloads.IS_PENDING, 0)
+                        contentResolver.update(uri, values, null, null)
+                        result.success(uri.toString())
+                    } catch (error: Exception) {
+                        contentResolver.delete(uri, null, null)
+                        throw error
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val directory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    if (!directory.exists() && !directory.mkdirs()) {
+                        throw IllegalStateException("No se pudo crear la carpeta Descargas.")
+                    }
+                    val destination = File(directory, fileName)
+                    destination.writeBytes(bytes)
+                    result.success(destination.absolutePath)
+                }
+            } catch (error: Exception) {
+                result.error("INVENTORY_EXPORT_FAILED", error.message, null)
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             SOUND_CHANNEL_NAME
@@ -557,6 +611,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     companion object {
+        private const val INVENTORY_EXPORT_CHANNEL_NAME = "com.eshokfix.mobile/inventory_export"
         private const val SOUND_CHANNEL_NAME = "com.eshokfix.mobile/app_sounds"
         private const val CHANNEL_NAME = "com.eshokfix.mobile/database_backup"
         private const val SESSION_LIFECYCLE_CHANNEL_NAME = "com.eshokfix.mobile/session_lifecycle"
