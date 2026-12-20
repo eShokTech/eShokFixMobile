@@ -71,7 +71,7 @@ app.MapPost("/api/v1/print", (PrintRequest request, BridgeSettingsStore store, W
     {
         var bytes = Convert.FromBase64String(request.DataBase64);
         if (bytes.Length > 18 * 1024 * 1024) return Results.BadRequest(new { error = "Image exceeds 18 MB." });
-        printer.PrintImage(printerName, bytes, request.JobName ?? $"eShokFix-{request.Destination}", request.Copies is > 0 and <= 5 ? request.Copies : 1);
+        printer.PrintImage(printerName, bytes, request.JobName ?? $"eShokFix-{request.Destination}", request.Copies is > 0 and <= 5 ? request.Copies : 1, request.Landscape);
         return Results.Ok(new { status = "queued", printer = printerName, destination = request.Destination });
     }
     catch (FormatException) { return Results.BadRequest(new { error = "Invalid base64 image." }); }
@@ -80,7 +80,7 @@ app.MapPost("/api/v1/print", (PrintRequest request, BridgeSettingsStore store, W
 app.Run();
 
 record AssignmentRequest(Dictionary<string, string> Assignments);
-record PrintRequest(string Destination, string ContentType, string DataBase64, string? JobName, int Copies = 1);
+record PrintRequest(string Destination, string ContentType, string DataBase64, string? JobName, int Copies = 1, bool Landscape = false);
 record BridgeSettings(int Port, string ApiToken, Dictionary<string, string> Assignments);
 
 sealed class BridgeSettingsStore
@@ -108,7 +108,7 @@ sealed class BridgeSettingsStore
 
 sealed class WindowsPrinterService
 {
-    public void PrintImage(string printerName, byte[] bytes, string jobName, int copies)
+    public void PrintImage(string printerName, byte[] bytes, string jobName, int copies, bool landscape)
     {
         using var stream = new MemoryStream(bytes);
         using var image = Image.FromStream(stream, useEmbeddedColorManagement: false, validateImageData: true);
@@ -116,6 +116,7 @@ sealed class WindowsPrinterService
         document.DocumentName = jobName;
         document.PrinterSettings.PrinterName = printerName;
         document.PrinterSettings.Copies = (short)copies;
+        document.DefaultPageSettings.Landscape = landscape;
         if (!document.PrinterSettings.IsValid) throw new InvalidOperationException($"Printer unavailable: {printerName}");
         document.PrintPage += (_, args) =>
         {
