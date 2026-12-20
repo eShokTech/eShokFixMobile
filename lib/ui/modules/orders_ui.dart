@@ -39,7 +39,7 @@ class _OrdersPageState extends State<OrdersPage> {
     final match = RegExp(r'^ESHOKFIX:ORDER:(\d+)$').firstMatch(code.trim());
     if (match == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('El código no corresponde a una etiqueta de expediente eShokFix.'),
+        content: Text('El código no corresponde a una etiqueta de orden eShokFix.'),
       ));
       return;
     }
@@ -75,7 +75,7 @@ class _OrdersPageState extends State<OrdersPage> {
       )),
       const SizedBox(width: 8),
       IconButton.filledTonal(
-        tooltip: 'Escanear etiqueta de expediente',
+        tooltip: 'Escanear etiqueta de orden',
         onPressed: _scanOrderLabel,
         icon: const Icon(Icons.qr_code_scanner),
       ),
@@ -561,7 +561,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
       const SizedBox(width: 12),
       const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Recibir equipo', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: eShokInk)),
-        Text('Nuevo expediente de servicio', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+        Text('Nueva orden de servicio', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
       ])),
     ]),
     const SizedBox(height: 14),
@@ -589,7 +589,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             child: TextButton.icon(onPressed: _createClient, icon: const Icon(Icons.person_add_alt_1, size: 17), label: const Text('Nuevo cliente'))),
         ]),
         _gap(),
-        _section('Equipo y falla', 'Los datos esenciales para abrir el expediente', Icons.smartphone_outlined, [
+        _section('Equipo y falla', 'Los datos esenciales para abrir la orden', Icons.smartphone_outlined, [
           _twoFields(_field(_brand, 'Marca', required: true), _field(_model, 'Modelo', required: true)),
           _gap(),
           _field(_failure, '¿Qué falla presenta?', required: true, lines: 2),
@@ -636,7 +636,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(
-                'Diagnóstico se registra directamente, sin anticipo. Si el cliente autoriza una reparación, podrás convertir el expediente.',
+                'Diagnóstico se registra directamente, sin anticipo. Si el cliente autoriza una reparación, podrás convertirla en una orden de servicio.',
                 style: TextStyle(fontSize: 10, color: Color(0xFF81778D)),
               ),
             ),
@@ -679,7 +679,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           value: _printLabelAfterCreate,
           onChanged: _saving ? null : (value) => setState(() => _printLabelAfterCreate = value),
           title: const Text('Imprimir etiqueta del equipo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-          subtitle: const Text('Etiqueta 70 × 35 mm con folio, cliente, reparación y QR para abrir el expediente.', style: TextStyle(fontSize: 10)),
+          subtitle: const Text('Etiqueta 70 × 35 mm con folio, cliente, reparación y QR para abrir la orden.', style: TextStyle(fontSize: 10)),
           secondary: const Icon(Icons.qr_code_2, color: eShokPurple),
         ),
         const Padding(padding: EdgeInsets.symmetric(vertical: 4),
@@ -1169,9 +1169,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB65E69), size: 34),
-        title: const Text('Eliminar expediente definitivamente'),
+        title: const Text('Eliminar orden definitivamente'),
         content: Text(
-          'Vas a eliminar el expediente ${_str(order['folio'])}, sus evidencias, historial y garantía. Las refacciones consumidas se devolverán al inventario. Los movimientos de caja se conservarán para no alterar los cortes.\n\n'
+          'Vas a eliminar la orden ${_str(order['folio'])}, sus evidencias, historial y garantía. Las refacciones consumidas se devolverán al inventario. Los movimientos de caja se conservarán para no alterar los cortes.\n\n'
           'Esta acción no se puede revertir. ¿Estás completamente seguro?',
         ),
         actions: [
@@ -1190,13 +1190,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       await widget.store.deleteOrderPermanently(widget.orderId);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Expediente ${_str(order['folio'])} eliminado.')),
+        SnackBar(content: Text('Orden ${_str(order['folio'])} eliminada.')),
       );
       Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo eliminar el expediente: $error')),
+          SnackBar(content: Text('No se pudo eliminar la orden: $error')),
         );
       }
     }
@@ -1349,7 +1349,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 ] else
                   const Padding(
                     padding: EdgeInsets.only(top: 10),
-                    child: Text('El expediente pasará a LISTO para que el cliente pueda recoger el equipo. No se generará una reparación ni un cobro.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+                    child: Text('La orden pasará a LISTO para que el cliente pueda recoger el equipo. No se generará una reparación ni un cobro.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
                   ),
               ]),
             ),
@@ -1527,7 +1527,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       );
       if (mounted) {
         setState(_refresh);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Falla extra autorizada y agregada al total del expediente.')));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Falla extra autorizada y agregada al total de la orden.')));
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
@@ -1881,7 +1881,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             backgroundColor: Colors.black,
             foregroundColor: Colors.white,
             title: Text(
-              _str(evidence['caption'], 'Evidencia del expediente'),
+              _str(evidence['caption'], 'Evidencia de la orden'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 15),
@@ -1926,7 +1926,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Eliminar evidencia'),
-        content: const Text('Esta acción administrativa eliminará la evidencia del expediente cerrado y quedará registrada en auditoría. ¿Continuar?'),
+        content: const Text('Esta acción administrativa eliminará la evidencia de la orden cerrada y quedará registrada en auditoría. ¿Continuar?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
           FilledButton.tonal(
@@ -2040,7 +2040,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       title: const Text('Orden de servicio'),
       actions: [
         IconButton(
-          tooltip: 'Sincronizar expediente',
+          tooltip: 'Sincronizar orden',
           onPressed: _refreshingExpediente ? null : _refreshFromServer,
           icon: _refreshingExpediente
               ? const SizedBox(
@@ -2056,7 +2056,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     body: FutureBuilder<Map<String, Object?>?>(future: _data, builder: (context, snap) {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final o = snap.data;
-      if (o == null) return const EmptyState(title: 'Expediente no encontrado', message: 'El registro pudo haber sido eliminado.');
+      if (o == null) return const EmptyState(title: 'Orden no encontrada', message: 'El registro pudo haber sido eliminado.');
       final status = OrderWorkflow.normalizeStatus(_str(o['status']));
       final balance = (_num(o['total']) - _num(o['paid'])).clamp(0, double.infinity).toDouble();
       final missingEvidence = (jsonDecode(_str(o['evidence_missing_categories'], '[]')) as List).cast<String>();
@@ -2395,7 +2395,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               ),
             ],
             if (status == 'ENTREGADO') ...[
-              const Text('Este expediente ya fue entregado y está cerrado.', style: TextStyle(fontSize: 11, color: Color(0xFF258A62), fontWeight: FontWeight.w700)),
+              const Text('Esta orden ya fue entregada y está cerrada.', style: TextStyle(fontSize: 11, color: Color(0xFF258A62), fontWeight: FontWeight.w700)),
               if (balance <= 0.01 && _can('orders.view'))
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
@@ -2429,7 +2429,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                       _ => category,
                     }).join(' · '), style: const TextStyle(fontSize: 11, color: Color(0xFF80520F))),
                     const SizedBox(height: 3),
-                    const Text('El expediente está cerrado. Ya no se pueden agregar evidencias.', style: TextStyle(fontSize: 10, color: Color(0xFF80520F))),
+                    const Text('La orden está cerrada. Ya no se pueden agregar evidencias.', style: TextStyle(fontSize: 10, color: Color(0xFF80520F))),
                   ])),
                   if (_can('orders.evidence.admin'))
                     IconButton(
@@ -2496,7 +2496,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             if (rows.isEmpty) {
               return const EmptyState(
                 title: 'Sin evidencias',
-                message: 'Las fotografías que tomes quedarán asociadas a este expediente.',
+                message: 'Las fotografías que tomes quedarán asociadas a esta orden.',
               );
             }
             return Column(
@@ -2657,7 +2657,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         const SizedBox(height: 12),
         ])),
         _sectionLaunchButton('Historial de trabajo', Icons.history, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const SectionHeading('Historial del expediente'), const SizedBox(height: 8),
+        const SectionHeading('Historial de la orden'), const SizedBox(height: 8),
         FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvents(widget.orderId), builder: (context, eventSnap) => Column(children: (eventSnap.data ?? []).map((e) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.radio_button_checked, color: eShokPurple, size: 18), title: Text(_str(e['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(e['created_at'])}  ·  ${_str(e['from_status']).isEmpty ? 'Inicio' : OrderWorkflow.label(_str(e['from_status']))} → ${_str(e['to_status']).isEmpty ? '—' : OrderWorkflow.label(_str(e['to_status']))}', style: const TextStyle(fontSize: 9)))).toList())),
         ])),
         if (_can('orders.delete')) ...[
@@ -2670,7 +2670,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
             icon: const Icon(Icons.delete_forever_outlined),
-            label: const Text('Eliminar expediente definitivamente'),
+            label: const Text('Eliminar orden definitivamente'),
           ),
         ],
         const SizedBox(height: 25),
@@ -3219,7 +3219,7 @@ class _EvidenceExportPageState extends State<EvidenceExportPage> {
         const SectionHeading('Guardar una copia'),
         const SizedBox(height: 8),
         const Text(
-          'La fotografía original seguirá vinculada al expediente. Esta acción crea una copia en la ubicación que selecciones.',
+          'La fotografía original seguirá vinculada a la orden. Esta acción crea una copia en la ubicación que selecciones.',
           style: TextStyle(fontSize: 12, color: Color(0xFF81778D)),
         ),
         const SizedBox(height: 14),
