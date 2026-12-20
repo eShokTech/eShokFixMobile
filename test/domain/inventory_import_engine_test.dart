@@ -34,6 +34,7 @@ void main() {
       expect(result.rows.first.name, 'L+T CUBOT KING KONG 8 F653359VA ORI BLACK');
       expect(result.rows.first.cost, 230);
       expect(result.rows.first.price, 0);
+      expect(result.rows.first.kind, 'Refacción');
       expect(result.rows.last.cost, 450);
       expect(result.rows.last.price, 0);
     });
