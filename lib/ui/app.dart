@@ -919,6 +919,20 @@ class _CotizacionPageState extends State<CotizacionPage> {
   String get _formattedValidity => DateFormat('dd/MM/yyyy').format(_validUntil);
 
 
+  Future<void> _openCatalogSearch() async {
+    final selected = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (_) => QuoteCatalogSearchDialog(store: widget.store),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _model.text = _str(selected['device_model'], _model.text);
+      _part.text = _str(selected['name']);
+      final suggested = _num(selected['suggested_price']);
+      if (suggested > 0) _total.text = suggested.toStringAsFixed(2);
+    });
+  }
+
   Future<void> _chooseValidity() async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -1578,6 +1592,18 @@ class _CotizacionPageState extends State<CotizacionPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
+          GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Buscar pieza o refacción', style: TextStyle(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 5),
+            const Text('Consulta tu inventario y los catálogos de proveedores por código de barras, proveedor o nombre.'),
+            const SizedBox(height: 9),
+            SizedBox(width: double.infinity, child: FilledButton.icon(
+              onPressed: _working ? null : _openCatalogSearch,
+              icon: const Icon(Icons.search),
+              label: const Text('Buscar en inventario y proveedores'),
+            )),
+          ])),
+          const SizedBox(height: 14),
           const SectionHeading(
             'Datos del equipo',
             subtitle: 'Prepara un precio claro para tu cliente',
@@ -1704,6 +1730,137 @@ class _CotizacionPageState extends State<CotizacionPage> {
         ],
       ),
     )),
+  );
+}
+
+class QuoteCatalogSearchDialog extends StatefulWidget {
+  const QuoteCatalogSearchDialog({super.key, required this.store});
+  final LocalStore store;
+  @override
+  State<QuoteCatalogSearchDialog> createState() => _QuoteCatalogSearchDialogState();
+}
+
+class _QuoteCatalogSearchDialogState extends State<QuoteCatalogSearchDialog> {
+  final _query = TextEditingController();
+  bool _scanning = false;
+  bool _busy = false;
+  List<Map<String, Object?>> _results = [];
+
+  @override
+  void dispose() { _query.dispose(); super.dispose(); }
+
+  Future<void> _search([String? value]) async {
+    if (value != null) _query.text = value;
+    final term = _query.text.trim();
+    if (term.isEmpty) { setState(() => _results = []); return; }
+    setState(() => _busy = true);
+    try {
+      final like = '%$term%';
+      final own = await widget.store.db.rawQuery(
+        """SELECT id, name, barcode, sku, category, stock, cost,
+          price AS suggested_price, 'INVENTARIO PROPIO' AS source,
+          '' AS supplier_name, '' AS device_model
+          FROM inventory_items
+          WHERE is_demo=0 AND (name LIKE ? OR barcode LIKE ? OR sku LIKE ?)
+          ORDER BY name LIMIT 35""", [like, like, like]);
+      final providers = await widget.store.db.rawQuery(
+        """SELECT c.id, c.name, c.barcode, c.sku, c.category, c.stock, c.cost,
+          CASE WHEN c.markup_type='FIXED' THEN c.cost+c.markup_value
+               ELSE c.cost+(c.cost*c.markup_value/100.0) END AS suggested_price,
+          'PROVEEDOR' AS source, s.name AS supplier_name, '' AS device_model
+          FROM supplier_catalog_items c
+          JOIN suppliers s ON s.id=c.supplier_id
+          WHERE c.active=1 AND (c.name LIKE ? OR c.barcode LIKE ? OR c.sku LIKE ? OR s.name LIKE ?)
+          ORDER BY s.name, c.name LIMIT 60""", [like, like, like, like]);
+      if (!mounted) return;
+      setState(() {
+        _results = [...own, ...providers];
+        _busy = false;
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo consultar el catálogo: $error')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.all(14),
+    child: SizedBox(
+      width: 560,
+      height: MediaQuery.of(context).size.height * .82,
+      child: Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(16, 14, 8, 8), child: Row(children: [
+          const Expanded(child: Text('Buscar piezas y proveedores', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900))),
+          IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+        ])),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TextField(
+          controller: _query,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          onSubmitted: _search,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: 'Código de barras, proveedor o nombre',
+            suffixIcon: IconButton(
+              tooltip: 'Escanear código de barras',
+              onPressed: () => setState(() => _scanning = !_scanning),
+              icon: Icon(_scanning ? Icons.keyboard : Icons.qr_code_scanner),
+            ),
+          ),
+        )),
+        if (_scanning) SizedBox(
+          height: 190,
+          child: MobileScanner(
+            onDetect: (capture) {
+              final code = capture.barcodes.firstOrNull?.rawValue;
+              if (code == null || code.isEmpty || !_scanning) return;
+              setState(() => _scanning = false);
+              _search(code);
+            },
+          ),
+        ),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 4), child: SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _busy ? null : _search,
+            icon: const Icon(Icons.manage_search),
+            label: const Text('Buscar'),
+          ),
+        )),
+        if (_busy) const LinearProgressIndicator(),
+        Expanded(child: _results.isEmpty
+          ? Center(child: Text(_query.text.isEmpty ? 'Escribe un código, proveedor o nombre.' : 'Sin resultados. Prueba otra búsqueda.',
+              textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF81778D))))
+          : ListView.separated(
+              padding: const EdgeInsets.all(12),
+              itemCount: _results.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final item = _results[index];
+                final isProvider = _str(item['source']) == 'PROVEEDOR';
+                return ListTile(
+                  dense: true,
+                  leading: Icon(isProvider ? Icons.storefront_outlined : Icons.inventory_2_outlined, color: eShokPurple),
+                  title: Text(_str(item['name']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                  subtitle: Text([
+                    isProvider ? _str(item['supplier_name']) : 'Inventario propio',
+                    if (_str(item['barcode']).isNotEmpty) 'CB: ${item['barcode']}',
+                    'Existencia: ${_num(item['stock']).toStringAsFixed(0)}',
+                    'Costo: ${_money(item['cost'])}',
+                  ].join(' · '), style: const TextStyle(fontSize: 10)),
+                  trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(_money(item['suggested_price']), style: const TextStyle(fontWeight: FontWeight.w900, color: eShokPurple)),
+                    const Text('Precio sugerido', style: TextStyle(fontSize: 8)),
+                  ]),
+                  onTap: () => Navigator.pop(context, item),
+                );
+              },
+            )),
+      ]),
+    ),
   );
 }
 
