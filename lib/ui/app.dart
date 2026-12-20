@@ -255,6 +255,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
   late Future<int> _notificationCountFuture;
   Timer? _updateCheckTimer;
   bool _updateCheckInProgress = false;
+  int? _dismissedUpdateVersionCode;
 
   @override
   void initState() {
@@ -277,18 +278,14 @@ class _EShokFixShellState extends State<EShokFixShell> {
       final installedVersionCode = await service.installedVersionCode();
       final release = await service.latestRelease();
       if (release.versionCode <= installedVersionCode) return;
+      // A dismissal suppresses repeated prompts during this app session only.
+      // The next launch can offer the same update again.
+      if (_dismissedUpdateVersionCode == release.versionCode) return;
 
       const storageKey = 'eshokfix.update.last_notified_version_code';
       final secureStorage = appSecureStorage;
       final notifiedVersion = await secureStorage.read(key: storageKey);
       if (notifiedVersion == release.versionCode.toString()) return;
-
-      // Mark this version before showing the dialog so it is announced once
-      // per release, even when the user dismisses the message.
-      await secureStorage.write(
-        key: storageKey,
-        value: release.versionCode.toString(),
-      );
       if (!mounted) return;
 
       final openUpdate = await showDialog<bool>(
@@ -316,6 +313,11 @@ class _EShokFixShellState extends State<EShokFixShell> {
       );
 
       if (openUpdate == true && mounted) {
+        await secureStorage.write(
+          key: storageKey,
+          value: release.versionCode.toString(),
+        );
+        if (!mounted) return;
         Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => Scaffold(
@@ -326,6 +328,8 @@ class _EShokFixShellState extends State<EShokFixShell> {
             ),
           ),
         );
+      } else {
+        _dismissedUpdateVersionCode = release.versionCode;
       }
     } catch (_) {
       // Update checks are best-effort. Offline access and sign-in must not
