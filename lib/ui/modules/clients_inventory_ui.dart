@@ -171,10 +171,12 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
         if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (snapshot.hasError) return EmptyState(
-          title: 'No se pudo cargar el expediente',
-          message: '${snapshot.error}',
-        );
+        if (snapshot.hasError) {
+          return EmptyState(
+            title: 'No se pudo cargar el expediente',
+            message: '${snapshot.error}',
+          );
+        }
         final devices = snapshot.data![0] as List<Map<String, Object?>>;
         final allOrders = snapshot.data![1] as List<Map<String, Object?>>;
         final clientId = widget.client['id'];
