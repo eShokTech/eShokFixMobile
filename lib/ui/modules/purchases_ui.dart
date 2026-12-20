@@ -224,10 +224,112 @@ class _SupplierCatalogPageState extends State<SupplierCatalogPage> {
     for (final controller in [name, barcode, sku, stock, cost, markup]) { controller.dispose(); }
   }
 
+  Future<void> _importCatalog() async {
+    try {
+      final picked = await ExternalActivitySessionGuard.run(
+        () => FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'xlsx', 'csv']),
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (bytes.isEmpty) throw const FormatException('El archivo está vacío.');
+      final extension = (picked.extension ?? '').toLowerCase();
+      final List<List<String>> rawRows;
+      if (extension == 'pdf') {
+        rawRows = _PdfCatalogCodec.decode(bytes);
+      } else if (extension == 'xlsx') {
+        rawRows = _XlsxCodec.decode(bytes);
+      } else if (extension == 'csv') {
+        rawRows = InventoryImportEngine.parseCsv(utf8.decode(bytes, allowMalformed: true));
+      } else {
+        throw const FormatException('Formato no compatible.');
+      }
+      final analysis = InventoryImportEngine.analyze(rawRows, fileName: picked.name);
+      final products = analysis.rows.where((row) => row.name.trim().isNotEmpty && row.cost > 0).toList();
+      if (products.isEmpty) {
+        throw const FormatException('No se encontraron filas con producto y costo. Revisa los encabezados o el formato del documento.');
+      }
+      final markupController = TextEditingController(text: '25');
+      final markup = await showDialog<double>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Precio sugerido de venta'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${products.length} productos detectados en ${picked.name}.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: markupController,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Incremento sobre costo (%)', suffixText: '%'),
+            ),
+            const SizedBox(height: 6),
+            const Text('El incremento será editable por artículo. No modifica las existencias del taller.',
+              style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            FilledButton(onPressed: () {
+              final value = double.tryParse(markupController.text.trim().replaceAll(',', '.'));
+              if (value != null && value >= 0 && value <= 1000) Navigator.pop(ctx, value);
+            }, child: const Text('Continuar')),
+          ],
+        ),
+      );
+      markupController.dispose();
+      if (markup == null || !mounted) return;
+      final now = DateTime.now().toIso8601String();
+      var inserted = 0;
+      var updated = 0;
+      await widget.store.db.transaction((txn) async {
+        for (final row in products) {
+          final name = row.name.trim().replaceAll(RegExp(r'\s+'), ' ');
+          final existing = await txn.query('supplier_catalog_items',
+            columns: ['id'],
+            where: 'supplier_id=? AND lower(name)=?',
+            whereArgs: [widget.supplier['id'], name.toLowerCase()],
+            limit: 1);
+          final values = <String, Object?>{
+            'supplier_id': widget.supplier['id'],
+            'name': name,
+            'barcode': row.barcode,
+            'sku': row.sku,
+            'category': row.category.isEmpty ? 'Refacciones' : row.category,
+            'stock': row.stock,
+            'cost': row.cost,
+            'markup_type': 'PERCENT',
+            'markup_value': markup,
+            'active': 1,
+            'updated_at': now,
+          };
+          if (existing.isEmpty) {
+            await txn.insert('supplier_catalog_items', values);
+            inserted++;
+          } else {
+            await txn.update('supplier_catalog_items', values,
+              where: 'id=?', whereArgs: [existing.first['id']]);
+            updated++;
+          }
+        }
+      });
+      if (!mounted) return;
+      setState(_refresh);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Catálogo importado: $inserted nuevos, $updated actualizados.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo importar el catálogo: $error')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: eShokCanvas,
-    appBar: AppBar(title: Text('Catálogo · ${_str(widget.supplier['name'])}')),
+    appBar: AppBar(
+      title: Text('Catálogo · ${_str(widget.supplier['name'])}'),
+      actions: [IconButton(tooltip: 'Importar PDF, Excel o CSV', onPressed: _importCatalog, icon: const Icon(Icons.file_upload_outlined))],
+    ),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: _addItem, icon: const Icon(Icons.add), label: const Text('Artículo'),
     ),
