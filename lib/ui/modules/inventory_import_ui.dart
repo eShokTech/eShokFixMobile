@@ -1,12 +1,21 @@
 part of '../app.dart';
 
 class _XlsxCodec {
-  static String _escape(String value) => value
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&apos;');
+  // XML 1.0 forbids most C0 control characters. Supplier catalog text can
+  // contain these after PDF extraction; leaving them in worksheet XML makes
+  // Excel offer to repair the workbook and sometimes hang while loading it.
+  static String _escape(String value) {
+    final validXml = value.replaceAll(
+      RegExp(r'[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]'),
+      '',
+    );
+    return validXml
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&apos;');
+  }
 
   static String _columnName(int index) {
     var value = index + 1;
@@ -65,7 +74,27 @@ class _XlsxCodec {
       final data = Uint8List.fromList(utf8.encode(entry.value));
       archive.addFile(ArchiveFile(entry.key, data.length, data));
     }
-    return ZipEncoder().encode(archive);
+    final encoded = ZipEncoder().encode(archive);
+    // Validate the generated ZIP and mandatory workbook parts before saving.
+    final verified = ZipDecoder().decodeBytes(encoded);
+    for (final required in [
+      '[Content_Types].xml',
+      '_rels/.rels',
+      'xl/workbook.xml',
+      'xl/_rels/workbook.xml.rels',
+      'xl/worksheets/sheet1.xml',
+    ]) {
+      if (verified.findFile(required) == null) {
+        throw FormatException('El Excel generado está incompleto: falta $required.');
+      }
+    }
+    final contentTypes = utf8.decode(verified.findFile('[Content_Types].xml')!.content);
+    final workbook = utf8.decode(verified.findFile('xl/workbook.xml')!.content);
+    final worksheet = utf8.decode(verified.findFile('xl/worksheets/sheet1.xml')!.content);
+    XmlDocument.parse(contentTypes);
+    XmlDocument.parse(workbook);
+    XmlDocument.parse(worksheet);
+    return encoded;
   }
 
   static List<List<String>> decode(List<int> bytes) {
