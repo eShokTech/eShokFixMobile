@@ -248,6 +248,7 @@ class _SupplierCatalogPageState extends State<SupplierCatalogPage> {
       if (products.isEmpty) {
         throw const FormatException('No se encontraron filas con producto y costo. Revisa los encabezados o el formato del documento.');
       }
+      if (!mounted) return;
       final markupController = TextEditingController(text: '25');
       final markup = await showDialog<double>(
         context: context,
@@ -317,9 +318,11 @@ class _SupplierCatalogPageState extends State<SupplierCatalogPage> {
         SnackBar(content: Text('Catálogo importado: $inserted nuevos, $updated actualizados.')),
       );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo importar el catálogo: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo importar el catálogo: $error')),
+        );
+      }
     }
   }
 
