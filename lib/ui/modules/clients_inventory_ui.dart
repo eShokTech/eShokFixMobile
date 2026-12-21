@@ -128,12 +128,16 @@ class _ClientsPageState extends State<ClientsPage> {
                           if (confirmed != true || !mounted) return;
                           try {
                             await widget.store.deleteClient(clientId);
-                            if (mounted) setState(() {
-                              _expandedClientId = null;
-                              _refresh();
-                            });
+                            if (mounted) {
+                              setState(() {
+                                _expandedClientId = null;
+                                _refresh();
+                              });
+                            }
                           } catch (error) {
-                            if (mounted) messenger.showSnackBar(SnackBar(content: Text('$error')));
+                            if (mounted) {
+                              messenger.showSnackBar(SnackBar(content: Text('$error')));
+                            }
                           }
                         },
                         icon: const Icon(Icons.delete_outline, color: Color(0xFFB65E69)),
