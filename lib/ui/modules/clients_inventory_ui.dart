@@ -9,6 +9,7 @@ class ClientsPage extends StatefulWidget {
 class _ClientsPageState extends State<ClientsPage> {
   final _query = TextEditingController();
   late Future<List<Map<String, Object?>>> _future;
+  int? _expandedClientId;
   @override
   void initState() {
     super.initState();
@@ -70,70 +71,78 @@ class _ClientsPageState extends State<ClientsPage> {
         }
         return ListView.separated(
           itemCount: clients.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 8),
+          separatorBuilder: (_, index) => const SizedBox(height: 8),
           itemBuilder: (tileContext, i) {
             final client = clients[i];
-            return GlassCard(child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => Navigator.push(tileContext, MaterialPageRoute(
+            final clientId = client['id'] as int;
+            final expanded = _expandedClientId == clientId;
+            return GestureDetector(
+              onTap: () => setState(() => _expandedClientId = expanded ? null : clientId),
+              onDoubleTap: () => Navigator.push(tileContext, MaterialPageRoute(
                 builder: (_) => ClientRecordPage(store: widget.store, client: client),
               )),
-              child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
-                CircleAvatar(
-                  radius: 23,
-                  backgroundColor: eShokPurpleLight.withValues(alpha: .35),
-                  foregroundColor: eShokPurple,
-                  child: Text(_str(client['name'], '?').substring(0, 1).toUpperCase()),
-                ),
-                const SizedBox(width: 11),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_str(client['name']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-                  const SizedBox(height: 3),
-                  Text(_str(client['phone'], 'Sin teléfono'), style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-                  const SizedBox(height: 5),
-                  Wrap(spacing: 10, children: [
-                    _clientCount(Icons.devices_other_outlined, '${client['device_count']} equipos'),
-                    _clientCount(Icons.receipt_long_outlined, '${client['order_count']} órdenes'),
-                  ]),
-                ])),
-                const Icon(Icons.chevron_right, color: eShokPurple),
-                if (_can('clients.manage'))
-                  PopupMenuButton<String>(
-                    tooltip: 'Acciones del cliente',
-                    onSelected: (value) async {
-                      if (value == 'edit') {
-                    await _edit(client);
-                    return;
-                  }
-                      if (value == 'delete' && _can('clients.delete')) {
-                        final messenger = ScaffoldMessenger.of(tileContext);
-                        final confirmed = await showDialog<bool>(
-                          context: tileContext,
-                          builder: (dialogContext) => AlertDialog(
-                            title: const Text('Eliminar cliente'),
-                            content: Text('¿Quieres eliminar a ${_str(client['name'])}?'),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
-                              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Eliminar')),
-                            ],
-                          ),
-                        );
-                        if (confirmed != true || !mounted) return;
-                        try {
-                          await widget.store.deleteClient(client['id'] as int);
-                          if (mounted) setState(_refresh);
-                        } catch (error) {
-                          if (mounted) messenger.showSnackBar(SnackBar(content: Text('$error')));
-                        }
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(value: 'edit', child: Text('Editar')),
-                      if (_can('clients.delete')) const PopupMenuItem(value: 'delete', child: Text('Eliminar')),
-                    ],
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                child: GlassCard(child: Row(children: [
+                  CircleAvatar(
+                    radius: 23,
+                    backgroundColor: eShokPurpleLight.withValues(alpha: .35),
+                    foregroundColor: eShokPurple,
+                    child: Text(_str(client['name'], '?').substring(0, 1).toUpperCase()),
                   ),
-              ])),
-            ));
+                  const SizedBox(width: 11),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(_str(client['name']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                    const SizedBox(height: 3),
+                    Text(_str(client['phone'], 'Sin teléfono'), style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+                    const SizedBox(height: 5),
+                    Wrap(spacing: 10, children: [
+                      _clientCount(Icons.devices_other_outlined, '${client['device_count']} equipos'),
+                      _clientCount(Icons.receipt_long_outlined, '${client['order_count']} órdenes'),
+                    ]),
+                  ])),
+                  if (_can('clients.manage') && expanded) ...[
+                    IconButton(
+                      tooltip: 'Editar cliente',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _edit(client),
+                      icon: const Icon(Icons.edit_outlined, color: eShokPurple),
+                    ),
+                    if (_can('clients.delete'))
+                      IconButton(
+                        tooltip: 'Eliminar cliente',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () async {
+                          final messenger = ScaffoldMessenger.of(tileContext);
+                          final confirmed = await showDialog<bool>(
+                            context: tileContext,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('Eliminar cliente'),
+                              content: Text('¿Quieres eliminar a ${_str(client['name'])}?'),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+                                FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Eliminar')),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true || !mounted) return;
+                          try {
+                            await widget.store.deleteClient(clientId);
+                            if (mounted) setState(() {
+                              _expandedClientId = null;
+                              _refresh();
+                            });
+                          } catch (error) {
+                            if (mounted) messenger.showSnackBar(SnackBar(content: Text('$error')));
+                          }
+                        },
+                        icon: const Icon(Icons.delete_outline, color: Color(0xFFB65E69)),
+                      ),
+                  ] else
+                    Icon(expanded ? Icons.keyboard_arrow_up : Icons.chevron_right, color: eShokPurple),
+                ])),
+              ),
+            );
           },
         );
       },
