@@ -364,7 +364,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 24,
+      version: 25,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -480,6 +480,21 @@ class LocalStore {
           type_id TEXT DEFAULT '', type_name TEXT DEFAULT '', coverage TEXT DEFAULT '',
           claim_process TEXT DEFAULT '', resolution TEXT DEFAULT '', conditions TEXT DEFAULT '',
           FOREIGN KEY(order_id) REFERENCES service_orders(id))''');
+        batch.execute('''CREATE TABLE deleted_order_history(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, original_order_id INTEGER NOT NULL,
+          client_id INTEGER NOT NULL, device_id INTEGER, folio TEXT NOT NULL,
+          client_name TEXT NOT NULL DEFAULT '', brand TEXT NOT NULL DEFAULT '',
+          model TEXT NOT NULL DEFAULT '', imei TEXT NOT NULL DEFAULT '',
+          service_name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '',
+          failure_description TEXT NOT NULL DEFAULT '', received_at TEXT NOT NULL DEFAULT '',
+          delivered_at TEXT NOT NULL DEFAULT '', total REAL NOT NULL DEFAULT 0,
+          paid REAL NOT NULL DEFAULT 0, warranty_days INTEGER NOT NULL DEFAULT 0,
+          warranty_starts_at TEXT NOT NULL DEFAULT '', warranty_ends_at TEXT NOT NULL DEFAULT '',
+          warranty_terms TEXT NOT NULL DEFAULT '', warranty_type_name TEXT NOT NULL DEFAULT '',
+          warranty_coverage TEXT NOT NULL DEFAULT '', warranty_claim_process TEXT NOT NULL DEFAULT '',
+          warranty_resolution TEXT NOT NULL DEFAULT '', warranty_conditions TEXT NOT NULL DEFAULT '',
+          deleted_at TEXT NOT NULL, purge_at TEXT NOT NULL)''');
+        batch.execute('CREATE INDEX idx_deleted_order_history_client ON deleted_order_history(client_id, device_id, purge_at)');
         batch.execute('''CREATE TABLE users(
           id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL,
           display_name TEXT NOT NULL, role TEXT NOT NULL, permissions_json TEXT NOT NULL DEFAULT '[]', active INTEGER NOT NULL DEFAULT 1,
@@ -600,6 +615,23 @@ class LocalStore {
         if (oldVersion < 23) {
           await db.execute('ALTER TABLE service_orders ADD COLUMN materials_reviewed_at TEXT');
           await _createExternalOrderPartsTable(db);
+        }
+        if (oldVersion < 25) {
+          await db.execute('''CREATE TABLE deleted_order_history(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, original_order_id INTEGER NOT NULL,
+            client_id INTEGER NOT NULL, device_id INTEGER, folio TEXT NOT NULL,
+            client_name TEXT NOT NULL DEFAULT '', brand TEXT NOT NULL DEFAULT '',
+            model TEXT NOT NULL DEFAULT '', imei TEXT NOT NULL DEFAULT '',
+            service_name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '',
+            failure_description TEXT NOT NULL DEFAULT '', received_at TEXT NOT NULL DEFAULT '',
+            delivered_at TEXT NOT NULL DEFAULT '', total REAL NOT NULL DEFAULT 0,
+            paid REAL NOT NULL DEFAULT 0, warranty_days INTEGER NOT NULL DEFAULT 0,
+            warranty_starts_at TEXT NOT NULL DEFAULT '', warranty_ends_at TEXT NOT NULL DEFAULT '',
+            warranty_terms TEXT NOT NULL DEFAULT '', warranty_type_name TEXT NOT NULL DEFAULT '',
+            warranty_coverage TEXT NOT NULL DEFAULT '', warranty_claim_process TEXT NOT NULL DEFAULT '',
+            warranty_resolution TEXT NOT NULL DEFAULT '', warranty_conditions TEXT NOT NULL DEFAULT '',
+            deleted_at TEXT NOT NULL, purge_at TEXT NOT NULL)''');
+          await db.execute('CREATE INDEX idx_deleted_order_history_client ON deleted_order_history(client_id, device_id, purge_at)');
         }
         if (oldVersion < 24) {
           await db.execute('''CREATE TABLE IF NOT EXISTS supplier_catalog_items(
