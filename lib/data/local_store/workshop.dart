@@ -134,6 +134,15 @@ extension LocalStoreWorkshopOperations on LocalStore {
       FROM service_orders o JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id
       $where ORDER BY o.id DESC''', args);
   }
+  Future<List<Map<String, Object?>>> deletedClientOrders(int clientId) async {
+    requirePermission('clients.view');
+    final now = _now();
+    await db.delete('deleted_order_history', where: 'purge_at<=?', whereArgs: [now]);
+    return db.query('deleted_order_history',
+      where: 'client_id=? AND purge_at>?', whereArgs: [clientId, now],
+      orderBy: 'deleted_at DESC');
+  }
+
   Future<Map<String, Object?>?> order(int id) async {
     requirePermission('orders.view');
     
@@ -1809,16 +1818,50 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final now = _now();
     late String folio;
     await db.transaction((tx) async {
-      final rows = await tx.query(
-        'service_orders',
-        columns: ['folio'],
-        where: 'id=?',
-        whereArgs: [orderId],
-        limit: 1,
-      );
+      final rows = await tx.rawQuery('''
+        SELECT o.*, c.name client_name, d.brand, d.model, d.imei,
+          w.starts_at warranty_starts_at, w.ends_at warranty_ends_at,
+          w.terms warranty_terms, w.type_name warranty_type_name,
+          w.coverage warranty_coverage, w.claim_process warranty_claim_process,
+          w.resolution warranty_resolution, w.conditions warranty_conditions
+        FROM service_orders o
+        JOIN clients c ON c.id=o.client_id
+        LEFT JOIN devices d ON d.id=o.device_id
+        LEFT JOIN warranties w ON w.order_id=o.id
+        WHERE o.id=? LIMIT 1
+      ''', [orderId]);
       if (rows.isEmpty) throw StateError('El expediente ya no existe.');
       final orderRow = rows.first;
       folio = orderRow['folio']?.toString() ?? '';
+      final purgeAt = DateTime.parse(now).add(const Duration(days: 5)).toIso8601String();
+      await tx.insert('deleted_order_history', {
+        'original_order_id': orderId,
+        'client_id': orderRow['client_id'],
+        'device_id': orderRow['device_id'],
+        'folio': folio,
+        'client_name': orderRow['client_name'] ?? '',
+        'brand': orderRow['brand'] ?? '',
+        'model': orderRow['model'] ?? '',
+        'imei': orderRow['imei'] ?? '',
+        'service_name': orderRow['service_name'] ?? '',
+        'status': orderRow['status'] ?? '',
+        'failure_description': orderRow['failure_description'] ?? '',
+        'received_at': orderRow['received_at'] ?? '',
+        'delivered_at': orderRow['delivered_at'] ?? '',
+        'total': orderRow['total'] ?? 0,
+        'paid': orderRow['paid'] ?? 0,
+        'warranty_days': orderRow['warranty_days'] ?? 0,
+        'warranty_starts_at': orderRow['warranty_starts_at'] ?? '',
+        'warranty_ends_at': orderRow['warranty_ends_at'] ?? '',
+        'warranty_terms': orderRow['warranty_terms'] ?? '',
+        'warranty_type_name': orderRow['warranty_type_name'] ?? '',
+        'warranty_coverage': orderRow['warranty_coverage'] ?? '',
+        'warranty_claim_process': orderRow['warranty_claim_process'] ?? '',
+        'warranty_resolution': orderRow['warranty_resolution'] ?? '',
+        'warranty_conditions': orderRow['warranty_conditions'] ?? '',
+        'deleted_at': now,
+        'purge_at': purgeAt,
+      });
 
       final evidenceRows = await tx.query(
         'evidences',
