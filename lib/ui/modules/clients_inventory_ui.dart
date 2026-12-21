@@ -13,7 +13,6 @@ class _ClientsPageState extends State<ClientsPage> {
   @override
   void initState() {
     super.initState();
-    _stockPulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 850))..repeat(reverse: true);
     _refresh();
     widget.store.dataRevision.addListener(_onStoreDataChanged);
   }
@@ -437,6 +436,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
+    _stockPulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 850))..repeat(reverse: true);
     _refresh();
     widget.store.dataRevision.addListener(_onStoreDataChanged);
   }
