@@ -92,9 +92,29 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
     requirePermission('cash.view'); return db.query('cash_movements', orderBy: 'id DESC', limit: 100); }
   Future<List<Map<String, Object?>>> cashCuts() {
     requirePermission('cash.view'); return db.query('cash_cuts', orderBy: 'id DESC', limit: 30); }
-  Future<List<Map<String, Object?>>> warranties() {
-    requirePermission('warranties.view'); return db.rawQuery('''SELECT w.*, o.folio, c.name client_name, d.brand, d.model FROM warranties w
-    JOIN service_orders o ON o.id=w.order_id JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id ORDER BY w.id DESC'''); }
+  Future<List<Map<String, Object?>>> warranties() async {
+    requirePermission('warranties.view');
+    final now = _now();
+    await db.delete('deleted_order_history', where: 'purge_at<=?', whereArgs: [now]);
+    return db.rawQuery('''
+      SELECT w.*, o.folio, c.name client_name, d.brand, d.model,
+        0 AS was_order_deleted, '' AS deleted_at
+      FROM warranties w
+      JOIN service_orders o ON o.id=w.order_id
+      JOIN clients c ON c.id=o.client_id
+      LEFT JOIN devices d ON d.id=o.device_id
+      UNION ALL
+      SELECT h.id, h.original_order_id AS order_id, h.warranty_starts_at AS starts_at,
+        h.warranty_ends_at AS ends_at, h.warranty_days AS days, h.warranty_terms AS terms,
+        CASE WHEN h.warranty_days>0 THEN 'VIGENTE' ELSE 'SIN_GARANTIA' END AS status,
+        '' AS type_id, h.warranty_type_name AS type_name, h.warranty_coverage AS coverage,
+        h.warranty_claim_process AS claim_process, h.warranty_resolution AS resolution,
+        h.warranty_conditions AS conditions, h.folio, h.client_name, h.brand, h.model,
+        1 AS was_order_deleted, h.deleted_at
+      FROM deleted_order_history h WHERE h.purge_at>?
+      ORDER BY id DESC
+    ''', [now]);
+  }
   Future<List<Map<String, Object?>>> reportTechnicianSummary() async {
     if (!(canAccess('reports.orders.view') || canAccess('reports.view') || canAccess('reports.overview.view'))) {
       throw StateError('No tienes permiso para consultar actividad por responsable.');
