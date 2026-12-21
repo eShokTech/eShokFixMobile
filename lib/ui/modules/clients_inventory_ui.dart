@@ -670,24 +670,8 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
   @override
   void dispose() { price.removeListener(_syncMarginFromPrice); for (final c in [sku,barcode,name,category,stock,minStock,cost,price,location,pricingValue,priceReason]) { c.dispose(); } super.dispose(); }
   double val(TextEditingController c) => double.tryParse(c.text) ?? 0;
-  double? get suggestedPrice {
-    try {
-      return ProductPricingRules.suggestedPrice(
-        cost: val(cost), method: pricingMethod, value: val(pricingValue),
-      );
-    } catch (_) {
-      return null;
-    }
-  }
   bool get priceChanged => widget.item != null &&
       (val(price) - _num(widget.item?['price'])).abs() >= 0.01;
-  String get pricingHelp => switch (pricingMethod) {
-    ProductPricingRules.directCost => 'El precio sugerido será igual al costo.',
-    ProductPricingRules.fixedProfit => 'Agrega una cantidad fija al costo.',
-    ProductPricingRules.percentageProfit => 'Aplica el porcentaje sobre el costo.',
-    ProductPricingRules.percentageSale => 'Calcula el precio para obtener ese margen sobre el precio final.',
-    _ => '',
-  };
   Future<void> _scanBarcode() async {
     final code = await Navigator.push<String>(
       context,
