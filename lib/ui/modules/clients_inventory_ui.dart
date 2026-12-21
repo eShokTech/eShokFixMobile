@@ -24,7 +24,6 @@ class _ClientsPageState extends State<ClientsPage> {
   @override
   void dispose() {
     widget.store.dataRevision.removeListener(_onStoreDataChanged);
-    _stockPulse.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -449,6 +448,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
   @override
   void dispose() {
     widget.store.dataRevision.removeListener(_onStoreDataChanged);
+    _stockPulse.dispose();
     _query.dispose();
     super.dispose();
   }
