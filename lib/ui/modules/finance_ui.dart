@@ -134,6 +134,19 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
               _warrantyRow('Resolución', _str(warranty['resolution'], 'Sin detalle')),
               _warrantyRow('Condiciones', _str(warranty['conditions'], 'Sin detalle')),
               _warrantyRow('Términos', _str(warranty['terms'], 'Sin detalle')),
+              if (_str(warranty['was_order_deleted']) == '1' || warranty['was_order_deleted'] == 1) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFB65E69).withValues(alpha: .08),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text('Esta orden fue eliminada previamente. La garantía se conserva en consulta histórica durante cinco días.',
+                    style: TextStyle(fontSize: 11, color: Color(0xFFB65E69), fontWeight: FontWeight.w700)),
+                ),
+              ],
               const SizedBox(height: 12),
               Align(alignment: Alignment.centerRight, child: TextButton.icon(
                 onPressed: () => Navigator.pop(sheetContext),
