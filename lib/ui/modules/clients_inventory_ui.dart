@@ -181,6 +181,7 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
     _future = Future.wait<Object>([
       widget.store.clientDevices(clientId),
       _can('orders.view') ? widget.store.orders() : Future.value(<Map<String, Object?>>[]),
+      widget.store.deletedClientOrders(clientId),
     ]);
   }
 
@@ -201,6 +202,7 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
         }
         final devices = snapshot.data![0] as List<Map<String, Object?>>;
         final allOrders = snapshot.data![1] as List<Map<String, Object?>>;
+        final deletedOrders = snapshot.data![2] as List<Map<String, Object?>>;
         final clientId = widget.client['id'];
         final orders = allOrders.where((row) => row['client_id'] == clientId).toList();
         return ListView(children: [
@@ -251,26 +253,53 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
                   final deviceId = device['id'];
                   final deviceOrders = orders.where((order) =>
                     order['device_id'] == deviceId).toList();
-                  if (deviceOrders.isEmpty || !_can('orders.view')) return const SizedBox.shrink();
+                  final deletedDeviceOrders = deletedOrders.where((order) => order['device_id'] == deviceId).toList();
+                  if ((deviceOrders.isEmpty && deletedDeviceOrders.isEmpty) || !_can('orders.view')) return const SizedBox.shrink();
                   return Padding(padding: const EdgeInsets.only(top: 8), child: Column(
-                    children: deviceOrders.map((order) => ListTile(
-                      dense: true, contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.receipt_long_outlined, color: eShokPurple, size: 19),
-                      title: Text('${_str(order['folio'])} · ${_str(order['status'])}',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                      subtitle: Text(_str(order['service_name']), style: const TextStyle(fontSize: 10)),
-                      trailing: const Icon(Icons.open_in_new, size: 16),
-                      onTap: () async {
-                        await Navigator.push(context, MaterialPageRoute(
-                          builder: (_) => OrderDetailPage(store: widget.store, orderId: order['id'] as int),
-                        ));
-                        if (mounted) setState(_load);
-                      },
-                    )).toList(),
+                    children: [
+                      ...deviceOrders.map((order) => ListTile(
+                        dense: true, contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.receipt_long_outlined, color: eShokPurple, size: 19),
+                        title: Text('${_str(order['folio'])} · ${_str(order['status'])}',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                        subtitle: Text(_str(order['service_name']), style: const TextStyle(fontSize: 10)),
+                        trailing: const Icon(Icons.open_in_new, size: 16),
+                        onTap: () async {
+                          await Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => OrderDetailPage(store: widget.store, orderId: order['id'] as int),
+                          ));
+                          if (mounted) setState(_load);
+                        },
+                      )),
+                      ...deletedDeviceOrders.map((order) => ListTile(
+                        dense: true, contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.history, color: Color(0xFFB65E69), size: 19),
+                        title: Text('${_str(order['folio'])} · Orden eliminada',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                        subtitle: const Text('Esta orden fue eliminada previamente',
+                          style: TextStyle(fontSize: 10, color: Color(0xFFB65E69))),
+                      )),
+                    ],
                   ));
                 }),
               ])),
             )),
+          if (_can('orders.view') && deletedOrders.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const SectionHeading('Órdenes eliminadas', subtitle: 'Referencias históricas disponibles durante cinco días'),
+            ...deletedOrders.map((order) => Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: GlassCard(child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.history, color: Color(0xFFB65E69)),
+                title: Text('${_str(order['folio'])} · ${_str(order['service_name'])}',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                subtitle: const Text('Esta orden fue eliminada previamente',
+                  style: TextStyle(fontSize: 10, color: Color(0xFFB65E69))),
+                trailing: const Icon(Icons.lock_outline, size: 17),
+              )),
+            )),
+          ],
           const SizedBox(height: 14),
           const SectionHeading('Historial de órdenes', subtitle: 'Cada ingreso, diagnóstico, reparación y entrega'),
           if (!_can('orders.view'))
