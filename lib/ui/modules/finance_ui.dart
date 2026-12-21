@@ -77,8 +77,123 @@ class _CashMovementDialogState extends State<CashMovementDialog> {
   );
 }
 
-class WarrantiesPage extends StatefulWidget { const WarrantiesPage({super.key, required this.store}); final LocalStore store; @override State<WarrantiesPage> createState() => _WarrantiesPageState(); }
-class _WarrantiesPageState extends State<WarrantiesPage> { late Future<List<Map<String, Object?>>> _future; @override void initState() { super.initState(); _future = widget.store.warranties(); } @override Widget build(BuildContext context) => PageFrame(child: Column(children: [const SectionHeading('Centro de garantías', subtitle: 'Las garantías se generan al registrar la entrega'), const SizedBox(height: 12), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) { if (!snap.hasData) return const Center(child: CircularProgressIndicator()); final rows = snap.data!; if (rows.isEmpty) return const EmptyState(title: 'Todavía no hay garantías', message: 'Al entregar una orden se generará su garantía automáticamente.'); return ListView.builder(itemCount: rows.length, itemBuilder: (_, i) { final w = rows[i]; final end = DateTime.tryParse(_str(w['ends_at'])); final valid = end != null && end.isAfter(DateTime.now()); return Padding(padding: const EdgeInsets.only(top: 8), child: GlassCard(child: Row(children: [Icon(valid ? Icons.verified_user_outlined : Icons.warning_amber_outlined, color: valid ? const Color(0xFF258A62) : const Color(0xFFB65E69), size: 28), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_str(w['folio']), style: const TextStyle(fontWeight: FontWeight.w800)), Text('${_str(w['client_name'])} · ${_str(w['brand'])} ${_str(w['model'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))), Text('Vence: ${_day(w['ends_at'])}', style: const TextStyle(fontSize: 10))])), Text(valid ? 'VIGENTE' : 'VENCIDA', style: TextStyle(fontSize: 9, color: valid ? const Color(0xFF258A62) : const Color(0xFFB65E69), fontWeight: FontWeight.w900))]))); }); }))])); }
+class WarrantiesPage extends StatefulWidget {
+  const WarrantiesPage({super.key, required this.store});
+  final LocalStore store;
+  @override
+  State<WarrantiesPage> createState() => _WarrantiesPageState();
+}
+
+class _WarrantiesPageState extends State<WarrantiesPage> {
+  late Future<List<Map<String, Object?>>> _future;
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.store.warranties();
+  }
+
+  Future<void> _openWarranty(Map<String, Object?> warranty) async {
+    final end = DateTime.tryParse(_str(warranty['ends_at']));
+    final start = DateTime.tryParse(_str(warranty['starts_at']));
+    final valid = end != null && end.isAfter(DateTime.now());
+    final status = _str(warranty['status'], valid ? 'VIGENTE' : 'VENCIDA');
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Detalle de garantía', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: eShokInk)),
+              const SizedBox(height: 5),
+              const Text('Consulta histórica. Esta información no se puede editar.', style: TextStyle(fontSize: 12, color: Color(0xFF81778D))),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: (valid ? const Color(0xFF258A62) : const Color(0xFFB65E69)).withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(status, style: TextStyle(fontWeight: FontWeight.w900, color: valid ? const Color(0xFF258A62) : const Color(0xFFB65E69))),
+              ),
+              const SizedBox(height: 12),
+              _warrantyRow('Folio', _str(warranty['folio'])),
+              _warrantyRow('Cliente', _str(warranty['client_name'])),
+              _warrantyRow('Equipo', '${_str(warranty['brand'])} ${_str(warranty['model'])}'.trim()),
+              _warrantyRow('Tipo', _str(warranty['type_name'], 'Garantía del servicio')),
+              _warrantyRow('Duración', '${_str(warranty['days'])} días'),
+              _warrantyRow('Inicio', start == null ? 'No registrado' : _day(warranty['starts_at'])),
+              _warrantyRow('Vencimiento', end == null ? 'No registrado' : _day(warranty['ends_at'])),
+              _warrantyRow('Cobertura', _str(warranty['coverage'], 'Sin detalle')),
+              _warrantyRow('Cómo hacerla válida', _str(warranty['claim_process'], 'Sin detalle')),
+              _warrantyRow('Resolución', _str(warranty['resolution'], 'Sin detalle')),
+              _warrantyRow('Condiciones', _str(warranty['conditions'], 'Sin detalle')),
+              _warrantyRow('Términos', _str(warranty['terms'], 'Sin detalle')),
+              const SizedBox(height: 12),
+              Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                onPressed: () => Navigator.pop(sheetContext),
+                icon: const Icon(Icons.close),
+                label: const Text('Cerrar'),
+              )),
+            ],
+          )),
+        ),
+      ),
+    );
+  }
+
+  Widget _warrantyRow(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF81778D), fontWeight: FontWeight.w700))),
+      const SizedBox(width: 12),
+      Flexible(child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w700))),
+    ]),
+  );
+
+  @override
+  Widget build(BuildContext context) => PageFrame(child: Column(children: [
+    const SectionHeading('Centro de garantías', subtitle: 'Toca dos veces una garantía para consultar su expediente'),
+    const SizedBox(height: 12),
+    Expanded(child: FutureBuilder<List<Map<String, Object?>>>(
+      future: _future,
+      builder: (context, snap) {
+        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+        final rows = snap.data!;
+        if (rows.isEmpty) return const EmptyState(title: 'Todavía no hay garantías', message: 'Al entregar una orden se generará su garantía automáticamente.');
+        return ListView.builder(itemCount: rows.length, itemBuilder: (context, i) {
+          final warranty = rows[i];
+          final end = DateTime.tryParse(_str(warranty['ends_at']));
+          final valid = end != null && end.isAfter(DateTime.now());
+          return Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: GestureDetector(
+              onDoubleTap: () => _openWarranty(warranty),
+              child: GlassCard(child: Row(children: [
+                Icon(valid ? Icons.verified_user_outlined : Icons.warning_amber_outlined,
+                  color: valid ? const Color(0xFF258A62) : const Color(0xFFB65E69), size: 28),
+                const SizedBox(width: 10),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_str(warranty['folio']), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  Text('${_str(warranty['client_name'])} · ${_str(warranty['brand'])} ${_str(warranty['model'])}',
+                    style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                  Text('Vence: ${_day(warranty['ends_at'])}', style: const TextStyle(fontSize: 10)),
+                ])),
+                Text(valid ? 'VIGENTE' : 'VENCIDA', style: TextStyle(fontSize: 9,
+                  color: valid ? const Color(0xFF258A62) : const Color(0xFFB65E69), fontWeight: FontWeight.w900)),
+              ])),
+            ),
+          );
+        });
+      },
+    )),
+  ]));
+}
 
 class ReportsPage extends StatefulWidget {
   const ReportsPage({super.key, required this.store});
