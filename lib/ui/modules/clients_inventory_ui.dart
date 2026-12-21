@@ -13,6 +13,7 @@ class _ClientsPageState extends State<ClientsPage> {
   @override
   void initState() {
     super.initState();
+    _stockPulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 850))..repeat(reverse: true);
     _refresh();
     widget.store.dataRevision.addListener(_onStoreDataChanged);
   }
@@ -24,6 +25,7 @@ class _ClientsPageState extends State<ClientsPage> {
   @override
   void dispose() {
     widget.store.dataRevision.removeListener(_onStoreDataChanged);
+    _stockPulse.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -427,10 +429,11 @@ class InventoryPage extends StatefulWidget {
   @override
   State<InventoryPage> createState() => _InventoryPageState();
 }
-class _InventoryPageState extends State<InventoryPage> {
+class _InventoryPageState extends State<InventoryPage> with SingleTickerProviderStateMixin {
   final _query = TextEditingController();
   late Future<List<Map<String, Object?>>> _future;
   int? _selectedItemId;
+  late final AnimationController _stockPulse;
   @override
   void initState() {
     super.initState();
@@ -478,93 +481,107 @@ class _InventoryPageState extends State<InventoryPage> {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final rows = snap.data!;
       if (rows.isEmpty) return const EmptyState(title: 'Inventario vacío', message: 'Agrega productos, refacciones y accesorios para controlar existencias.');
-      return ListView.builder(itemCount: rows.length, itemBuilder: (context, i) {
-        final item = rows[i];
-        final low = _num(item['stock']) <= _num(item['min_stock']);
-        final metrics = _canViewCost()
-            ? ProductPricingRules.metrics(cost: _num(item['cost']), salePrice: _num(item['price']))
-            : null;
-        final selected = _selectedItemId == item['id'];
-        return Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: GlassCard(
-            child: Column(children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() => _selectedItemId = selected ? null : item['id'] as int),
-                child: Row(children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: low ? const Color(0xFFFFF1E2) : eShokPurpleLight.withValues(alpha: .28),
-                      borderRadius: BorderRadius.circular(12),
+      return ListView.builder(
+        itemCount: rows.length,
+        padding: const EdgeInsets.only(bottom: 8),
+        itemBuilder: (context, i) {
+          final item = rows[i];
+          final stock = _num(item['stock']);
+          final minimum = _num(item['min_stock']);
+          final outOfStock = stock <= 0;
+          final low = !outOfStock && stock <= minimum;
+          final selected = _selectedItemId == item['id'];
+          final normalColor = Colors.white;
+          final alertColor = outOfStock
+              ? const Color(0xFFFFE3E3)
+              : const Color(0xFFFFF1C2);
+          return AnimatedBuilder(
+            animation: _stockPulse,
+            builder: (context, child) {
+              final pulseColor = (low || outOfStock)
+                  ? Color.lerp(normalColor, alertColor, _stockPulse.value)!
+                  : normalColor;
+              return Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: pulseColor,
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(
+                      color: outOfStock
+                          ? const Color(0xFFE6A0A0)
+                          : low ? const Color(0xFFE5C66C) : const Color(0xFFE8E5ED),
                     ),
-                    child: Icon(Icons.inventory_2_outlined, color: low ? const Color(0xFFCA7B2C) : eShokPurple),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(_str(item['name']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                    const SizedBox(height: 3),
-                    Text('${_str(item['barcode'], 'Sin código de barras')} · ${_str(item['category'])}',
-                      style: const TextStyle(fontSize: 9, color: Color(0xFF8B8296))),
-                    const SizedBox(height: 4),
-                    Text('${_num(item['stock']).toStringAsFixed(0)} en existencia · ${_money(item['price'])}',
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: eShokInk)),
-                    if (metrics != null) ...[
-                      const SizedBox(height: 3),
-                      Text('Costo ${_money(item['cost'])} · Utilidad ${_money(metrics['profit'])}',
-                        style: const TextStyle(fontSize: 9, color: Color(0xFF756A85))),
-                      Text(metrics['margin_percent'] == null
-                          ? 'Margen no calculable'
-                          : 'Margen ${metrics['margin_percent']!.toStringAsFixed(1)}% · Sobre costo ${metrics['markup_percent']!.toStringAsFixed(1)}%',
-                        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700,
-                          color: (metrics['profit'] ?? 0) < 0 ? const Color(0xFFC14F5A) : const Color(0xFF29966F))),
+                  child: Column(children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(15),
+                      onTap: () => setState(() => _selectedItemId = selected ? null : item['id'] as int),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                        child: Row(children: [
+                          Expanded(child: Text(
+                            _str(item['name']),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: eShokInk),
+                          )),
+                          const SizedBox(width: 8),
+                          Text(
+                            stock.toStringAsFixed(0),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: outOfStock ? const Color(0xFFB42318) : low ? const Color(0xFF9A6700) : eShokInk,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Text('en existencia', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                          const SizedBox(width: 10),
+                          Text(_money(item['price']),
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: eShokPurple)),
+                          const SizedBox(width: 5),
+                          Icon(selected ? Icons.expand_less : Icons.expand_more, size: 19, color: eShokPurple),
+                        ]),
+                      ),
+                    ),
+                    if (selected && (_canManage() || _canViewCost())) ...[
+                      const Divider(height: 1, indent: 12, endIndent: 12),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 5, 10, 8),
+                        child: Wrap(
+                          spacing: 7,
+                          runSpacing: 5,
+                          children: [
+                            if (_canManage())
+                              OutlinedButton.icon(
+                                onPressed: () => _edit(item),
+                                icon: const Icon(Icons.edit_outlined, size: 17),
+                                label: const Text('Editar'),
+                              ),
+                            if (_canManage())
+                              OutlinedButton.icon(
+                                onPressed: () => _adjust(item),
+                                icon: const Icon(Icons.tune, size: 17),
+                                label: const Text('Ajustar stock'),
+                              ),
+                            if (_canViewCost())
+                              OutlinedButton.icon(
+                                onPressed: () => _history(item),
+                                icon: const Icon(Icons.price_change_outlined, size: 17),
+                                label: const Text('Historial de precios'),
+                              ),
+                          ],
+                        ),
+                      ),
                     ],
-                  ])),
-                  const SizedBox(width: 6),
-                  Icon(selected ? Icons.expand_less : Icons.expand_more, color: eShokPurple),
-                ]),
-              ),
-              if (low) ...[
-                const SizedBox(height: 6),
-                const Align(alignment: Alignment.centerLeft,
-                  child: Text('STOCK BAJO', style: TextStyle(fontSize: 8, color: Color(0xFFCA7B2C), fontWeight: FontWeight.w900))),
-              ],
-              if (selected && (_canManage() || _canViewCost())) ...[
-                const SizedBox(height: 12),
-                const Divider(height: 1),
-                const SizedBox(height: 9),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (_canManage())
-                      OutlinedButton.icon(
-                        onPressed: () => _edit(item),
-                        icon: const Icon(Icons.edit_outlined),
-                        label: const Text('Editar artículo'),
-                      ),
-                    if (_canManage())
-                      OutlinedButton.icon(
-                        onPressed: () => _adjust(item),
-                        icon: const Icon(Icons.tune),
-                        label: const Text('Ajustar stock'),
-                      ),
-                    if (_canViewCost())
-                      OutlinedButton.icon(
-                        onPressed: () => _history(item),
-                        icon: const Icon(Icons.price_change_outlined),
-                        label: const Text('Historial de precios'),
-                      ),
-                  ],
+                  ]),
                 ),
-              ],
-            ]),
-          ),
-        );
-
-      });
+              );
+            },
+          );
+        },
+      );
     })),
   ]));
 }
