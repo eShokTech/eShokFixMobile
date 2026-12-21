@@ -248,11 +248,9 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
                   ])),
                 ]),
                 Builder(builder: (context) {
-                  final brand = _str(device['brand']).trim().toLowerCase();
-                  final model = _str(device['model']).trim().toLowerCase();
+                  final deviceId = device['id'];
                   final deviceOrders = orders.where((order) =>
-                    _str(order['brand']).trim().toLowerCase() == brand &&
-                    _str(order['model']).trim().toLowerCase() == model).toList();
+                    order['device_id'] == deviceId).toList();
                   if (deviceOrders.isEmpty || !_can('orders.view')) return const SizedBox.shrink();
                   return Padding(padding: const EdgeInsets.only(top: 8), child: Column(
                     children: deviceOrders.map((order) => ListTile(
