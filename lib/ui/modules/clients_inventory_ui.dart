@@ -580,6 +580,9 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
   late final barcode = TextEditingController(text: _str(widget.item?['barcode']));
   late final name = TextEditingController(text: _str(widget.item?['name']));
   late final category = TextEditingController(text: _str(widget.item?['category'], 'General'));
+  List<String> categories = ['General'];
+  String pricingMode = 'direct';
+  bool _updatingPrice = false;
   late final stock = TextEditingController(text: _str(widget.item?['stock'], '0'));
   late final minStock = TextEditingController(text: _str(widget.item?['min_stock'], '0'));
   late final cost = TextEditingController(text: _str(widget.item?['cost'], '0'));
@@ -587,10 +590,85 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
   late final location = TextEditingController(text: _str(widget.item?['location']));
   late final pricingValue = TextEditingController(text: '30');
   late final priceReason = TextEditingController();
-  String pricingMethod = ProductPricingRules.percentageProfit;
   final form = GlobalKey<FormState>();
   @override
-  void dispose() { for (final c in [sku,barcode,name,category,stock,minStock,cost,price,location,pricingValue,priceReason]) { c.dispose(); } super.dispose(); }
+  void initState() {
+    super.initState();
+    _loadCategories();
+    price.addListener(_syncMarginFromPrice);
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      final rows = await widget.store.inventory();
+      final values = rows.map((row) => _str(row['category']).trim())
+        .where((value) => value.isNotEmpty).toSet().toList()..sort();
+      if (!mounted) return;
+      setState(() {
+        categories = {'General', ...values, if (category.text.trim().isNotEmpty) category.text.trim()}.toList()..sort();
+        if (category.text.trim().isEmpty) category.text = 'General';
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _createCategory() async {
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Crear categoría'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Nombre', hintText: 'Ej. Refacciones'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          FilledButton(onPressed: () {
+            final name = controller.text.trim();
+            if (name.isNotEmpty) Navigator.pop(dialogContext, name);
+          }, child: const Text('Crear')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || !mounted) return;
+    final normalized = value.trim();
+    setState(() {
+      if (!categories.any((item) => item.toLowerCase() == normalized.toLowerCase())) categories.add(normalized);
+      category.text = normalized;
+    });
+  }
+
+  double _calculatedPrice() {
+    final base = val(cost);
+    final factor = val(pricingValue);
+    if (pricingMode == 'markup') return base * (1 + factor / 100);
+    if (pricingMode == 'margin') return factor >= 100 ? base : base / (1 - factor / 100);
+    return val(price);
+  }
+
+  void _recalculatePrice() {
+    if (pricingMode == 'direct' || _updatingPrice) return;
+    _updatingPrice = true;
+    price.text = _calculatedPrice().toStringAsFixed(2);
+    _updatingPrice = false;
+  }
+
+  void _syncMarginFromPrice() {
+    if (_updatingPrice || pricingMode == 'direct') return;
+    final base = val(cost), sale = val(price);
+    if (base <= 0 || sale <= 0) return;
+    final ratio = pricingMode == 'markup' ? ((sale / base) - 1) * 100 : ((sale - base) / sale) * 100;
+    _updatingPrice = true;
+    pricingValue.text = ratio.toStringAsFixed(2);
+    _updatingPrice = false;
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() { price.removeListener(_syncMarginFromPrice); for (final c in [sku,barcode,name,category,stock,minStock,cost,price,location,pricingValue,priceReason]) { c.dispose(); } super.dispose(); }
   double val(TextEditingController c) => double.tryParse(c.text) ?? 0;
   double? get suggestedPrice {
     try {
@@ -649,7 +727,23 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
               ),
             ]),
             const SizedBox(height: 12),
-            _field(category, 'Categoría'),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: DropdownButtonFormField<String>(
+                initialValue: categories.contains(category.text) ? category.text : 'General',
+                decoration: const InputDecoration(labelText: 'Categoría'),
+                items: categories.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+                onChanged: (value) => setState(() => category.text = value ?? 'General'),
+              )),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: IconButton.filledTonal(
+                  tooltip: 'Crear categoría',
+                  onPressed: _createCategory,
+                  icon: const Icon(Icons.create_new_folder_outlined),
+                ),
+              ),
+            ]),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(child: widget.item == null
@@ -667,11 +761,55 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
                 style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
             ],
             const SizedBox(height: 12),
+            _field(cost, 'Costo para el taller', number: true,
+              onChanged: (_) { _recalculatePrice(); setState(() {}); }),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: pricingMode,
+              decoration: const InputDecoration(labelText: '¿Cómo quieres definir la venta al público?'),
+              items: const [
+                DropdownMenuItem(value: 'direct', child: Text('Precio directo')),
+                DropdownMenuItem(value: 'markup', child: Text('Margen sobre costo (%)')),
+                DropdownMenuItem(value: 'margin', child: Text('Margen sobre venta (%)')),
+              ],
+              onChanged: (value) => setState(() {
+                pricingMode = value ?? 'direct';
+                if (pricingMode != 'direct') {
+                  pricingValue.text = pricingMode == 'markup' ? '30' : '23.08';
+                  _recalculatePrice();
+                }
+              }),
+            ),
+            if (pricingMode != 'direct') ...[
+              const SizedBox(height: 10),
+              _field(pricingValue,
+                pricingMode == 'markup' ? 'Porcentaje sobre costo (%)' : 'Margen deseado sobre venta (%)',
+                number: true,
+                onChanged: (_) { _recalculatePrice(); setState(() {}); }),
+              const SizedBox(height: 5),
+              Text(pricingMode == 'markup'
+                ? 'El precio se calcula sumando este porcentaje al costo del taller.'
+                : 'El precio se calcula para que la utilidad represente este porcentaje de la venta.',
+                style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+            ],
+            const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: _field(cost, 'Costo', number: true, onChanged: (_) => setState(() {}))),
+              Expanded(child: _field(price, 'Venta al público', number: true,
+                onChanged: (_) => setState(() {}))),
               const SizedBox(width: 8),
-              Expanded(child: _field(price, 'Precio', number: true, onChanged: (_) => setState(() {}))),
+              Expanded(child: InputDecorator(
+                decoration: const InputDecoration(labelText: 'Margen real'),
+                child: Text(cost.text.trim().isEmpty || val(price) <= 0
+                  ? '—'
+                  : '${(((val(price) - val(cost)) / val(price)) * 100).toStringAsFixed(1)}%',
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: eShokPurple)),
+              )),
             ]),
+            if (pricingMode != 'direct') ...[
+              const SizedBox(height: 4),
+              const Text('Si cambias manualmente la venta al público, el porcentaje se ajusta automáticamente.',
+                style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+            ],
             if (priceChanged) ...[
               const SizedBox(height: 12),
               _field(priceReason, 'Motivo del cambio de precio', required: true, lines: 2),
@@ -679,37 +817,6 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
               const Text('El cambio quedará registrado con el usuario, precio anterior y nuevo precio.',
                 style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
             ],
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: pricingMethod,
-              decoration: const InputDecoration(labelText: 'Regla para sugerir precio'),
-              items: const [
-                DropdownMenuItem(value: ProductPricingRules.directCost, child: Text('Costo directo')),
-                DropdownMenuItem(value: ProductPricingRules.fixedProfit, child: Text('Ganancia fija')),
-                DropdownMenuItem(value: ProductPricingRules.percentageProfit, child: Text('% sobre costo')),
-                DropdownMenuItem(value: ProductPricingRules.percentageSale, child: Text('% de margen sobre venta')),
-              ],
-              onChanged: (value) => setState(() { pricingMethod = value ?? ProductPricingRules.percentageProfit; }),
-            ),
-            if (pricingMethod != ProductPricingRules.directCost) ...[
-              const SizedBox(height: 12),
-              _field(pricingValue, pricingMethod == ProductPricingRules.fixedProfit ? 'Ganancia fija (\$)' : 'Porcentaje (%)',
-                number: true, onChanged: (_) => setState(() {})),
-            ],
-            const SizedBox(height: 8),
-            Text(pricingHelp, style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-            const SizedBox(height: 5),
-            Row(children: [
-              Expanded(child: Text(suggestedPrice == null
-                ? 'Revisa costo y porcentaje para calcular.'
-                : 'Precio sugerido: ${_money(suggestedPrice)}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: eShokPurple))),
-              TextButton.icon(
-                onPressed: suggestedPrice == null ? null : () => setState(() { price.text = suggestedPrice!.toStringAsFixed(2); }),
-                icon: const Icon(Icons.calculate_outlined, size: 16),
-                label: const Text('Aplicar'),
-              ),
-            ]),
             const SizedBox(height: 12),
             _field(location, 'Ubicación'),
           ],
