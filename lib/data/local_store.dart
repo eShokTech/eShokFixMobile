@@ -364,7 +364,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 25,
+      version: 26,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -374,7 +374,7 @@ class LocalStore {
           created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_demo INTEGER NOT NULL DEFAULT 0)''');
         batch.execute('''CREATE TABLE devices(
           id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL,
-          brand TEXT, model TEXT, color TEXT, imei TEXT, serial TEXT,
+          brand TEXT, model TEXT, device_type TEXT NOT NULL DEFAULT 'Teléfono', color TEXT, imei TEXT, serial TEXT,
           accessories TEXT, condition_note TEXT, notes TEXT, created_at TEXT NOT NULL,
           FOREIGN KEY(client_id) REFERENCES clients(id))''');
         batch.execute('''CREATE TABLE service_orders(
