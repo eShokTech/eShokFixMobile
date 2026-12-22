@@ -1,4 +1,130 @@
+
 part of '../app.dart';
+
+class AnimatedSelectOption<T> {
+  const AnimatedSelectOption(this.value, this.label);
+  final T value;
+  final String label;
+}
+
+/// Reusable Material 3 selector with an anchored, animated menu.
+class AnimatedSelectField<T> extends StatefulWidget {
+  const AnimatedSelectField({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.label,
+    this.hint = 'Seleccionar',
+    this.enabled = true,
+  });
+
+  final T? value;
+  final List<AnimatedSelectOption<T>> options;
+  final ValueChanged<T> onChanged;
+  final String? label;
+  final String hint;
+  final bool enabled;
+
+  @override
+  State<AnimatedSelectField<T>> createState() => _AnimatedSelectFieldState<T>();
+}
+
+class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
+  final MenuController _controller = MenuController();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => MenuAnchor(
+      controller: _controller,
+      alignmentOffset: const Offset(0, 7),
+      style: MenuStyle(
+        backgroundColor: const WidgetStatePropertyAll(Colors.white),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.white),
+        elevation: const WidgetStatePropertyAll(13),
+        shadowColor: WidgetStatePropertyAll(eShokInk.withValues(alpha: .13)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(17),
+          side: const BorderSide(color: eShokBorder),
+        )),
+      ),
+      menuChildren: [
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: constraints.maxWidth,
+            maxWidth: constraints.maxWidth,
+            maxHeight: 310,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: widget.options.map((option) {
+                final selected = option.value == widget.value;
+                return MenuItemButton(
+                  onPressed: widget.enabled ? () {
+                    widget.onChanged(option.value);
+                    _controller.close();
+                  } : null,
+                  style: ButtonStyle(
+                    minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
+                    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 15)),
+                    foregroundColor: WidgetStatePropertyAll(selected ? eShokPurple : eShokInk),
+                    backgroundColor: WidgetStatePropertyAll(
+                      selected ? eShokPurpleLight.withValues(alpha: .22) : Colors.transparent,
+                    ),
+                    shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    )),
+                  ),
+                  child: Row(children: [
+                    Expanded(child: Text(option.label,
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: selected ? FontWeight.w800 : FontWeight.w600))),
+                    if (selected) const Icon(Icons.check_rounded, size: 18, color: eShokPurple),
+                  ]),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+      ],
+      builder: (context, controller, child) => InkWell(
+        onTap: widget.enabled ? () => controller.isOpen ? controller.close() : controller.open() : null,
+        borderRadius: BorderRadius.circular(15),
+        child: InputDecorator(
+          isFocused: controller.isOpen,
+          isEmpty: widget.value == null,
+          decoration: InputDecoration(
+            labelText: widget.label,
+            hintText: widget.hint,
+            enabled: widget.enabled,
+            suffixIcon: Padding(
+              padding: const EdgeInsets.only(right: 5),
+              child: AnimatedRotation(
+                turns: controller.isOpen ? .5 : 0,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                child: const Icon(Icons.keyboard_arrow_down_rounded, size: 23),
+              ),
+            ),
+          ),
+          child: Text(
+            widget.options.where((option) => option.value == widget.value)
+                .map((option) => option.label).firstOrNull ?? widget.hint,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: widget.value == null ? const Color(0xFF81778D) : eShokInk,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 class OrdersPage extends StatefulWidget {
   const OrdersPage({super.key, required this.store, required this.open});
@@ -556,11 +682,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
           Row(children: [
             Expanded(flex: 2, child: _clients.isEmpty
               ? OutlinedButton(onPressed: _createClient, child: const Text('Seleccionar cliente'))
-              : DropdownButtonFormField<int>(
-                  initialValue: _clientId, isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Cliente'),
-                  items: _clients.map((c) => DropdownMenuItem(
-                    value: c['id'] as int, child: Text(_str(c['name']), overflow: TextOverflow.ellipsis),
+              : AnimatedSelectField<int>(
+                  value: _clientId,
+                  label: 'Cliente',
+                  options: _clients.map((client) => AnimatedSelectOption(
+                    client['id'] as int, _str(client['name']),
                   )).toList(),
                   onChanged: (value) => setState(() => _clientId = value),
                 )),
@@ -571,20 +697,19 @@ class _NewOrderPageState extends State<NewOrderPage> {
         ]),
         _gap(),
         _section('Equipo y falla', '', Icons.devices_other_outlined, [
-          DropdownButtonFormField<String>(
-            initialValue: _equipmentType,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Tipo de equipo'),
-            items: const ['Teléfono','Tablet','Computadora','Consola','Otro equipo'].map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+          AnimatedSelectField<String>(
+            value: _equipmentType,
+            label: 'Tipo de equipo',
+            options: const ['Teléfono','Tablet','Computadora','Consola','Otro equipo']
+              .map((value) => AnimatedSelectOption(value, value)).toList(),
             onChanged: _changeEquipmentType,
           ),
           _gap(),
-          DropdownButtonFormField<String>(
-            initialValue: _availableBrands.contains(_brandChoice) ? _brandChoice : null,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Marca'),
-            hint: const Text('Selecciona una marca'),
-            items: _availableBrands.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+          AnimatedSelectField<String>(
+            value: _availableBrands.contains(_brandChoice) ? _brandChoice : null,
+            label: 'Marca',
+            hint: 'Selecciona una marca',
+            options: _availableBrands.map((value) => AnimatedSelectOption(value, value)).toList(),
             onChanged: _changeBrand,
           ),
           if (_brandChoice == 'Otra marca') ...[
@@ -593,26 +718,24 @@ class _NewOrderPageState extends State<NewOrderPage> {
           ],
           if (_supportsControllerSelection) ...[
             _gap(),
-            DropdownButtonFormField<String>(
-              initialValue: _consolePart,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: '¿Qué se va a reparar?'),
-              items: const [
-                DropdownMenuItem(value: 'Consola', child: Text('Consola')),
-                DropdownMenuItem(value: 'Mando', child: Text('Mando')),
+            AnimatedSelectField<String>(
+              value: _consolePart,
+              label: '¿Qué se va a reparar?',
+              options: const [
+                AnimatedSelectOption('Consola', 'Consola'),
+                AnimatedSelectOption('Mando', 'Mando'),
               ],
-              onChanged: (value) => setState(() { _consolePart = value ?? 'Consola'; _modelChoice = ''; _model.clear(); }),
+              onChanged: (value) => setState(() { _consolePart = value; _modelChoice = ''; _model.clear(); }),
             ),
           ],
           _gap(),
           if (_equipmentType == 'Consola' && _consoleModelOptions.isNotEmpty)
-            DropdownButtonFormField<String>(
-              initialValue: _consoleModelOptions.contains(_modelChoice) ? _modelChoice : null,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: _consolePart == 'Mando' ? 'Modelo del mando' : 'Modelo de consola'),
-              hint: const Text('Selecciona el modelo'),
-              items: _consoleModelOptions.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-              onChanged: (value) => setState(() { _modelChoice = value ?? ''; _model.text = _modelChoice == 'Otro modelo' ? '' : _modelChoice; }),
+            AnimatedSelectField<String>(
+              value: _consoleModelOptions.contains(_modelChoice) ? _modelChoice : null,
+              label: _consolePart == 'Mando' ? 'Modelo del mando' : 'Modelo de consola',
+              hint: 'Selecciona el modelo',
+              options: _consoleModelOptions.map((value) => AnimatedSelectOption(value, value)).toList(),
+              onChanged: (value) => setState(() { _modelChoice = value; _model.text = _modelChoice == 'Otro modelo' ? '' : _modelChoice; }),
             )
           else
             _field(_model, 'Modelo', required: true),
@@ -625,16 +748,14 @@ class _NewOrderPageState extends State<NewOrderPage> {
         ]),
         _gap(),
         _section('Servicio', '', Icons.build_outlined, [
-          DropdownButtonFormField<String>(
-            initialValue: _serviceName,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Servicio solicitado'),
-            items: _services.map((service) => DropdownMenuItem(
-              value: _str(service['name']), child: Text(_str(service['name']),
-                overflow: TextOverflow.ellipsis),
+          AnimatedSelectField<String>(
+            value: _serviceName,
+            label: 'Servicio solicitado',
+            options: _services.map((service) => AnimatedSelectOption(
+              _str(service['name']), _str(service['name']),
             )).toList(),
             onChanged: (value) => setState(() {
-              _serviceName = value ?? _serviceName;
+              _serviceName = value;
               _applyServiceDefaults();
             }),
           ),
@@ -671,17 +792,31 @@ class _NewOrderPageState extends State<NewOrderPage> {
             ),
           _gap(),
           if (_techniciansEnabled && _technicianNames.isNotEmpty)
-            DropdownButtonFormField<String>(
-              initialValue: _technicianNames.contains(_technician.text) ? _technician.text : _technicianNames.first,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Técnico asignado'),
-              items: _technicianNames.map((name) => DropdownMenuItem(value: name, child: Text(name))).toList(),
-              onChanged: (value) => setState(() => _technician.text = value ?? _technician.text),
+            AnimatedSelectField<String>(
+              value: _technicianNames.contains(_technician.text) ? _technician.text : _technicianNames.first,
+              label: 'Técnico asignado',
+              options: _technicianNames.map((name) => AnimatedSelectOption(name, name)).toList(),
+              onChanged: (value) => setState(() => _technician.text = value),
             ),
           _gap(),
           const Text('ACCESO DEL EQUIPO (OPCIONAL)', style: TextStyle(fontSize:10,letterSpacing:.7,fontWeight:FontWeight.w900,color:eShokPurple)),
           _gap(7),
-          DropdownButtonFormField<String>(initialValue:_accessType,isExpanded:true,decoration:const InputDecoration(labelText:'El cliente proporciona'),items:const [DropdownMenuItem(value:'none',child:Text('Sin acceso')),DropdownMenuItem(value:'password',child:Text('Contraseña')),DropdownMenuItem(value:'pin',child:Text('PIN')),DropdownMenuItem(value:'pattern',child:Text('Patrón'))],onChanged:(v)=>setState(() { _accessType=v??'none'; _accessValue.clear(); _patternNodes.clear(); _patternReset++; })),
+          AnimatedSelectField<String>(
+            value: _accessType,
+            label: 'El cliente proporciona',
+            options: const [
+              AnimatedSelectOption('none', 'Sin acceso'),
+              AnimatedSelectOption('password', 'Contraseña'),
+              AnimatedSelectOption('pin', 'PIN'),
+              AnimatedSelectOption('pattern', 'Patrón'),
+            ],
+            onChanged: (value) => setState(() {
+              _accessType = value;
+              _accessValue.clear();
+              _patternNodes.clear();
+              _patternReset++;
+            }),
+          ),
           if(_accessType=='password'||_accessType=='pin') ...[_gap(),TextFormField(controller:_accessValue,obscureText:true,keyboardType:_accessType=='pin'?TextInputType.number:TextInputType.visiblePassword,decoration:InputDecoration(labelText:_accessType=='pin'?'PIN del equipo':'Contraseña del equipo'))],
           if(_accessType=='pattern') ...[_gap(),PatternLockPad(key:ValueKey(_patternReset),onChanged:(v)=>_patternNodes=v),Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(() { _patternNodes.clear(); _patternReset++; }),icon:const Icon(Icons.refresh),label:const Text('Borrar patrón')))],
           _gap(),
@@ -702,21 +837,50 @@ class _NewOrderPageState extends State<NewOrderPage> {
         ),
         _gap(),
         _gap(),
-        _section('Evidencias de Recepción', '', Icons.photo_camera_back_outlined, [
-          Row(children: [
-            Expanded(child: Text(
+        GlassCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Expanded(child: Text('Evidencia Inicial',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: eShokInk))),
+              SizedBox(
+                width: 42,
+                height: 42,
+                child: IconButton.filledTonal(
+                  tooltip: 'Agregar fotografía',
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(
+                    backgroundColor: eShokPurpleLight.withValues(alpha: .35),
+                    foregroundColor: eShokPurple,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                  ),
+                  onPressed: _saving ? null : _captureReceptionEvidence,
+                  icon: const Icon(Icons.photo_camera_outlined, size: 21),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 5),
+            Text(
               _receptionEvidenceFiles.isEmpty ? 'Sin fotografías' : '${_receptionEvidenceFiles.length} fotografía(s)',
-              style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)))),
-            FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), minimumSize: Size.zero),
-              onPressed: _saving ? null : _captureReceptionEvidence,
-              icon: const Icon(Icons.add_a_photo_outlined, size: 16),
-              label: const Text('Agregar'),
+              style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
             ),
+            if (_receptionEvidenceFiles.isNotEmpty) ...[
+              _gap(8),
+              ...List.generate(_receptionEvidenceFiles.length, (index) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: ClipRRect(borderRadius: BorderRadius.circular(8),
+                  child: Image.file(_receptionEvidenceFiles[index], width: 54, height: 54, fit: BoxFit.cover)),
+                title: Text('Fotografía ${index + 1}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                subtitle: Text(_receptionEvidenceCaptions[index], maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10)),
+                trailing: index < _receptionEvidenceSaved
+                  ? const Icon(Icons.check_circle, color: Color(0xFF258A62))
+                  : IconButton(onPressed: _saving ? null : () => _removeReceptionEvidence(index),
+                      tooltip: 'Quitar fotografía', icon: const Icon(Icons.close)),
+              )),
+            ],
           ]),
-          if (_receptionEvidenceFiles.isNotEmpty) ...[
-            _gap(8),
+        ),
+        _gap(8),
             ...List.generate(_receptionEvidenceFiles.length, (index) => ListTile(
               contentPadding: EdgeInsets.zero,
               leading: ClipRRect(borderRadius: BorderRadius.circular(8),
