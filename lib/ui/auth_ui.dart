@@ -9,6 +9,7 @@ import '../data/auth_service.dart';
 import '../services/external_activity_session_guard.dart';
 import 'theme.dart';
 import 'brand_logo.dart';
+import 'shared_select_field.dart';
 
 const String _appVersion = String.fromEnvironment(
   'ESHOKFIX_VERSION',
