@@ -732,6 +732,10 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
               Expanded(child: DropdownButtonFormField<String>(
                 initialValue: categories.contains(category.text) ? category.text : 'General',
                 decoration: const InputDecoration(labelText: 'Categoría'),
+                dropdownColor: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                menuMaxHeight: 320,
+                elevation: 10,
                 items: categories.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
                 onChanged: (value) => setState(() => category.text = value ?? 'General'),
               )),
@@ -768,6 +772,10 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
             DropdownButtonFormField<String>(
               initialValue: pricingMode,
               decoration: const InputDecoration(labelText: '¿Cómo quieres definir la venta al público?'),
+              dropdownColor: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              menuMaxHeight: 240,
+              elevation: 10,
               items: const [
                 DropdownMenuItem(value: 'direct', child: Text('Precio directo')),
                 DropdownMenuItem(value: 'markup', child: Text('Margen sobre costo (%)')),
