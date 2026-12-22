@@ -443,7 +443,6 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
   void _onStoreDataChanged() { if (mounted) setState(_refresh); }
   void _refresh() => _future = widget.store.inventory(query: _query.text);
   bool _canManage() => AuthService.can(widget.store.authenticatedUser?.role ?? '', 'inventory.manage');
-  bool _canViewCost() => AuthService.can(widget.store.authenticatedUser?.role ?? '', 'inventory.cost.view');
   @override
   void dispose() {
     widget.store.dataRevision.removeListener(_onStoreDataChanged);
@@ -543,7 +542,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                       const Text('un.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                       if (low || out) ...[
                         const SizedBox(width: 5),
-                        AnimatedBuilder(animation: _pulse, builder: (_, __) => Opacity(
+                        AnimatedBuilder(animation: _pulse, builder: (_, _) => Opacity(
                           opacity: 0.45 + (_pulse.value * 0.55),
                           child: Container(
                             width: out ? 21 : 22, height: 21,
@@ -559,9 +558,9 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                         const SizedBox(width: 4),
                         GestureDetector(
                           onTap: () => _rotationInsight(item),
-                          child: AnimatedBuilder(animation: _pulse, builder: (_, __) => Opacity(
+                          child: AnimatedBuilder(animation: _pulse, builder: (_, _) => Opacity(
                             opacity: 0.4 + (_pulse.value * 0.6),
-                            child: Container(
+                            child: SizedBox(
                               width: 22, height: 22,
                               child: const Stack(alignment: Alignment.center, children: [
                                 Icon(Icons.change_history, color: eShokPurple, size: 25),
@@ -644,7 +643,7 @@ class InventoryMovementHistoryDialog extends StatelessWidget {
         return ListView.separated(
           padding: const EdgeInsets.all(16),
           itemCount: rows.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
+          separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, index) {
             final row = rows[index];
             final incoming = _str(row['movement_type']).toUpperCase() == 'IN';
