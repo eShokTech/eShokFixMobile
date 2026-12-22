@@ -530,17 +530,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
 
   Widget _section(String title, String subtitle, IconData icon, List<Widget> children) =>
     GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Container(width: 36, height: 36, decoration: BoxDecoration(
-          color: eShokPurpleLight.withValues(alpha: .28), borderRadius: BorderRadius.circular(11)),
-          child: Icon(icon, color: eShokPurple, size: 19)),
-        const SizedBox(width: 10),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: eShokInk)),
-          Text(subtitle, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-        ])),
-      ]),
-      const SizedBox(height: 14),
+      Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: eShokInk)),
+      const SizedBox(height: 10),
       ...children,
     ]));
 
@@ -557,42 +548,29 @@ class _NewOrderPageState extends State<NewOrderPage> {
 
   @override
   Widget build(BuildContext context) => PageFrame(child: Column(children: [
-    Row(children: [
-      Container(width: 42, height: 42, decoration: BoxDecoration(
-        color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(13)),
-        child: const Icon(Icons.assignment_add, color: eShokPurple)),
-      const SizedBox(width: 12),
-      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Recibir equipo', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: eShokInk)),
-        Text('Nueva orden de servicio', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-      ])),
-    ]),
-    const SizedBox(height: 14),
+    const SizedBox(height: 4),
     Expanded(child: _loading
       ? const Center(child: CircularProgressIndicator())
       : Form(key: _form, child: ListView(children: [
-        _section('Datos del cliente', '¿Quién trae el equipo?', Icons.person_outline, [
-          if (_clients.isEmpty)
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Todavía no hay clientes registrados.', style: TextStyle(fontSize: 12, color: Color(0xFF81778D))),
-              _gap(8),
-              OutlinedButton.icon(onPressed: _createClient, icon: const Icon(Icons.person_add_alt_1), label: const Text('Registrar cliente')),
-            ])
-          else
-            DropdownButtonFormField<int>(
-              initialValue: _clientId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Cliente'),
-              items: _clients.map((c) => DropdownMenuItem(
-                value: c['id'] as int, child: Text(_str(c['name']), overflow: TextOverflow.ellipsis),
-              )).toList(),
-              onChanged: (value) => setState(() => _clientId = value),
-            ),
-          if (_clients.isNotEmpty) Align(alignment: Alignment.centerRight,
-            child: TextButton.icon(onPressed: _createClient, icon: const Icon(Icons.person_add_alt_1, size: 17), label: const Text('Nuevo cliente'))),
+        _section('Datos del cliente', '', Icons.person_outline, [
+          Row(children: [
+            Expanded(flex: 2, child: _clients.isEmpty
+              ? OutlinedButton(onPressed: _createClient, child: const Text('Seleccionar cliente'))
+              : DropdownButtonFormField<int>(
+                  initialValue: _clientId, isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Cliente'),
+                  items: _clients.map((c) => DropdownMenuItem(
+                    value: c['id'] as int, child: Text(_str(c['name']), overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (value) => setState(() => _clientId = value),
+                )),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(tooltip: 'Nuevo cliente', onPressed: _createClient,
+              icon: const Icon(Icons.person_add_alt_1)),
+          ]),
         ]),
         _gap(),
-        _section('Equipo y falla', 'Selecciona el equipo y el componente que se reparará', Icons.devices_other_outlined, [
+        _section('Equipo y falla', '', Icons.devices_other_outlined, [
           DropdownButtonFormField<String>(
             initialValue: _equipmentType,
             isExpanded: true,
@@ -646,7 +624,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           _field(_failure, '¿Qué falla presenta?', required: true, lines: 2),
         ]),
         _gap(),
-        _section('Servicio y asignación', 'Selecciona el trabajo solicitado', Icons.build_outlined, [
+        _section('Servicio', '', Icons.build_outlined, [
           DropdownButtonFormField<String>(
             initialValue: _serviceName,
             isExpanded: true,
@@ -700,13 +678,14 @@ class _NewOrderPageState extends State<NewOrderPage> {
               items: _technicianNames.map((name) => DropdownMenuItem(value: name, child: Text(name))).toList(),
               onChanged: (value) => setState(() => _technician.text = value ?? _technician.text),
             ),
-          _gap(), _field(_notes, 'Notas internas', lines: 2),
           _gap(),
           const Text('ACCESO DEL EQUIPO (OPCIONAL)', style: TextStyle(fontSize:10,letterSpacing:.7,fontWeight:FontWeight.w900,color:eShokPurple)),
           _gap(7),
           DropdownButtonFormField<String>(initialValue:_accessType,isExpanded:true,decoration:const InputDecoration(labelText:'El cliente proporciona'),items:const [DropdownMenuItem(value:'none',child:Text('Sin acceso')),DropdownMenuItem(value:'password',child:Text('Contraseña')),DropdownMenuItem(value:'pin',child:Text('PIN')),DropdownMenuItem(value:'pattern',child:Text('Patrón'))],onChanged:(v)=>setState(() { _accessType=v??'none'; _accessValue.clear(); _patternNodes.clear(); _patternReset++; })),
           if(_accessType=='password'||_accessType=='pin') ...[_gap(),TextFormField(controller:_accessValue,obscureText:true,keyboardType:_accessType=='pin'?TextInputType.number:TextInputType.visiblePassword,decoration:InputDecoration(labelText:_accessType=='pin'?'PIN del equipo':'Contraseña del equipo'))],
           if(_accessType=='pattern') ...[_gap(),PatternLockPad(key:ValueKey(_patternReset),onChanged:(v)=>_patternNodes=v),Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(() { _patternNodes.clear(); _patternReset++; }),icon:const Icon(Icons.refresh),label:const Text('Borrar patrón')))],
+          _gap(),
+          _field(_notes, 'Notas internas', lines: 2),
         ]),
         _gap(),
         ExpansionTile(
@@ -719,24 +698,21 @@ class _NewOrderPageState extends State<NewOrderPage> {
             _field(_condition, 'Estado físico / observaciones'),
             _gap(),
             _field(_accessories, 'Accesorios recibidos'),
-            _gap(),
-              _gap(),
-            _field(_notes, 'Notas internas', lines: 2),
           ],
         ),
         _gap(),
         _gap(),
-        _section('Evidencias de recepción', 'Obligatorias para documentar cómo ingresa el equipo al taller.', Icons.photo_camera_back_outlined, [
+        _section('Evidencias de recepción', '', Icons.photo_camera_back_outlined, [
           Row(children: [
             Expanded(child: Text(
-              _receptionEvidenceFiles.isEmpty
-                ? 'Todavía no hay fotografías. Captura al menos una para continuar.'
-                : '${_receptionEvidenceFiles.length} fotografía(s) preparadas para vincular a la orden.',
+              _receptionEvidenceFiles.isEmpty ? 'Sin fotografías' : '${_receptionEvidenceFiles.length} fotografía(s)',
               style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)))),
             FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), minimumSize: Size.zero),
               onPressed: _saving ? null : _captureReceptionEvidence,
-              icon: const Icon(Icons.camera_alt_outlined, size: 17),
-              label: const Text('Tomar fotos'),
+              icon: const Icon(Icons.add_a_photo_outlined, size: 16),
+              label: const Text('Agregar'),
             ),
           ]),
           if (_receptionEvidenceFiles.isNotEmpty) ...[
@@ -755,11 +731,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             )),
           ],
         ]),
-        _gap(),
-        const Padding(padding: EdgeInsets.symmetric(vertical: 4),
-          child: Text('Al crear la orden se genera el folio y se vinculan las fotografías de recepción al expediente del cliente.',
-            style: TextStyle(fontSize: 10, color: Color(0xFF81778D)))),
-        _gap(12),
+        _gap(8),
       ]))),
     const SizedBox(height: 10),
     Row(children: [
