@@ -729,15 +729,11 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
             ]),
             const SizedBox(height: 12),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: DropdownButtonFormField<String>(
-                initialValue: categories.contains(category.text) ? category.text : 'General',
-                decoration: const InputDecoration(labelText: 'Categoría'),
-                dropdownColor: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                menuMaxHeight: 320,
-                elevation: 10,
-                items: categories.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-                onChanged: (value) => setState(() => category.text = value ?? 'General'),
+              Expanded(child: AnimatedSelectField<String>(
+                value: categories.contains(category.text) ? category.text : 'General',
+                label: 'Categoría',
+                options: categories.map((value) => AnimatedSelectOption(value, value)).toList(),
+                onChanged: (value) => setState(() => category.text = value),
               )),
               const SizedBox(width: 8),
               Padding(
@@ -769,20 +765,16 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
             _field(cost, 'Costo para el taller', number: true,
               onChanged: (_) { _recalculatePrice(); setState(() {}); }),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: pricingMode,
-              decoration: const InputDecoration(labelText: '¿Cómo quieres definir la venta al público?'),
-              dropdownColor: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              menuMaxHeight: 240,
-              elevation: 10,
-              items: const [
-                DropdownMenuItem(value: 'direct', child: Text('Precio directo')),
-                DropdownMenuItem(value: 'markup', child: Text('Margen sobre costo (%)')),
-                DropdownMenuItem(value: 'margin', child: Text('Margen sobre venta (%)')),
+            AnimatedSelectField<String>(
+              value: pricingMode,
+              label: '¿Cómo quieres definir la venta al público?',
+              options: const [
+                AnimatedSelectOption('direct', 'Precio directo'),
+                AnimatedSelectOption('markup', 'Margen sobre costo (%)'),
+                AnimatedSelectOption('margin', 'Margen sobre venta (%)'),
               ],
               onChanged: (value) => setState(() {
-                pricingMode = value ?? 'direct';
+                pricingMode = value;
                 if (pricingMode != 'direct') {
                   pricingValue.text = pricingMode == 'markup' ? '30' : '23.08';
                   _recalculatePrice();
