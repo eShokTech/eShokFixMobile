@@ -782,14 +782,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
                   style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
                 ),
               ),
-          ] else
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Diagnóstico se registra directamente, sin anticipo. Si el cliente autoriza una reparación, podrás convertirla en una orden de servicio.',
-                style: TextStyle(fontSize: 10, color: Color(0xFF81778D)),
-              ),
-            ),
+          ]
           _gap(),
           if (_techniciansEnabled && _technicianNames.isNotEmpty)
             AnimatedSelectField<String>(
@@ -826,7 +819,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: const Text('Datos adicionales (opcionales)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-          subtitle: const Text('IMEI, serie, accesorios, condición, técnico y notas', style: TextStyle(fontSize: 10)),
+          subtitle: null,
           children: [
             _twoFields(_field(_imei, 'IMEI'), _field(_serial, 'Número de serie')),
             _gap(),
