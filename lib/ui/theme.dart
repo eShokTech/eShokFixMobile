@@ -36,6 +36,14 @@ ThemeData buildEShokFixTheme() {
         side: const BorderSide(color: eShokBorder),
       ),
     ),
+    dropdownButtonTheme: DropdownButtonThemeData(
+      isDense: true,
+      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: eShokPurple),
+      dropdownColor: Colors.white,
+      elevation: 10,
+      borderRadius: BorderRadius.circular(17),
+      menuMaxHeight: 320,
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: const Color(0xFFFBFAFD),
