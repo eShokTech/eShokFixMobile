@@ -34,6 +34,7 @@ import '../domain/pos_checkout_rules.dart';
 import '../domain/pos_wholesale_rules.dart';
 import 'theme.dart';
 import 'brand_logo.dart';
+import 'shared_select_field.dart';
 import '../services/app_sound_service.dart';
 import '../services/external_activity_session_guard.dart';
 
