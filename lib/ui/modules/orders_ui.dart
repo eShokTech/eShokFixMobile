@@ -702,7 +702,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         ),
         _gap(),
         _gap(),
-        _section('Evidencias de recepción', '', Icons.photo_camera_back_outlined, [
+        _section('Evidencias de Recepción', '', Icons.photo_camera_back_outlined, [
           Row(children: [
             Expanded(child: Text(
               _receptionEvidenceFiles.isEmpty ? 'Sin fotografías' : '${_receptionEvidenceFiles.length} fotografía(s)',
