@@ -96,6 +96,15 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
       ORDER BY name COLLATE NOCASE
     ''', [q, q, q, compactQ]);
   }
+  Future<List<Map<String, Object?>>> inventoryMovementHistory(int itemId) {
+    requirePermission('inventory.view');
+    return db.rawQuery('''
+      SELECT movement_type, quantity, reason, created_at
+      FROM inventory_movements WHERE item_id=?
+      ORDER BY created_at DESC, id DESC LIMIT 100
+    ''', [itemId]);
+  }
+
   Future<Map<String, Object?>?> inventoryItemByCode(String code) async {
     requirePermission('inventory.view');
     final normalized = code.trim();
