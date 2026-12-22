@@ -788,7 +788,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
                   style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
                 ),
               ),
-          ]
+          ],
           _gap(),
           if (_techniciansEnabled && _technicianNames.isNotEmpty)
             AnimatedSelectField<String>(
@@ -880,20 +880,6 @@ class _NewOrderPageState extends State<NewOrderPage> {
           ]),
         ),
         _gap(8),
-            ...List.generate(_receptionEvidenceFiles.length, (index) => ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: ClipRRect(borderRadius: BorderRadius.circular(8),
-                child: Image.file(_receptionEvidenceFiles[index], width: 54, height: 54, fit: BoxFit.cover)),
-              title: Text('Fotografía ${index + 1}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-              subtitle: Text(_receptionEvidenceCaptions[index], maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10)),
-              trailing: index < _receptionEvidenceSaved
-                ? const Icon(Icons.check_circle, color: Color(0xFF258A62))
-                : IconButton(onPressed: _saving ? null : () => _removeReceptionEvidence(index),
-                    tooltip: 'Quitar fotografía', icon: const Icon(Icons.close)),
-            )),
-          ],
-        ]),
         _gap(8),
       ]))),
     const SizedBox(height: 10),
