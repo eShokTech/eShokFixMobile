@@ -104,7 +104,7 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
           isEmpty: widget.value == null,
           decoration: InputDecoration(
             labelText: widget.label,
-            hintText: widget.hint,
+            hintText: widget.value == null ? widget.hint : null,
             enabled: widget.enabled,
             suffixIcon: Padding(
               padding: const EdgeInsets.only(right: 5),
@@ -117,13 +117,13 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
             ),
           ),
           child: Text(
-            _selectedLabel,
+            widget.value == null ? '' : _selectedLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: widget.value == null ? const Color(0xFF81778D) : eShokInk,
+              color: eShokInk,
             ),
           ),
         ),
