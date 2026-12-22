@@ -617,7 +617,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
               decoration: InputDecoration(labelText: _consolePart == 'Mando' ? 'Modelo del mando' : 'Modelo de consola'),
               hint: const Text('Selecciona el modelo'),
               items: _consoleModelOptions.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-              onChanged: (value) => setState(() { _modelChoice = value ?? ''; _model.text = _modelChoice; }),
+              onChanged: (value) => setState(() { _modelChoice = value ?? ''; _model.text = _modelChoice == 'Otro modelo' ? '' : _modelChoice; }),
             )
           else
             _field(_model, 'Modelo', required: true),
