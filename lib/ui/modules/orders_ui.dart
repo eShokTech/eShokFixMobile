@@ -232,11 +232,28 @@ class _NewOrderPageState extends State<NewOrderPage> {
   List<String> get _availableBrands => _brandsByType[_equipmentType] ?? const ['Otra marca'];
   void _changeEquipmentType(String? value) {
     if (value == null) return;
-    setState(() { _equipmentType = value; _brandChoice = ''; _brand.clear(); _modelChoice = ''; _model.clear(); _consolePart = 'Consola'; });
+    setState(() {
+      _equipmentType = value;
+      _brandChoice = '';
+      _brand.clear();
+      _modelChoice = '';
+      _model.clear();
+      _consolePart = 'Consola';
+    });
   }
   void _changeBrand(String? value) {
     if (value == null) return;
-    setState(() { _brandChoice = value; if (value != 'Otra marca') _brand.text = value; else _brand.clear(); _modelChoice = ''; _model.clear(); _consolePart = 'Consola'; });
+    setState(() {
+      _brandChoice = value;
+      if (value != 'Otra marca') {
+        _brand.text = value;
+      } else {
+        _brand.clear();
+      }
+      _modelChoice = '';
+      _model.clear();
+      _consolePart = 'Consola';
+    });
   }
   final _model = TextEditingController();
   final _failure = TextEditingController();
