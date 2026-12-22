@@ -563,8 +563,10 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                             opacity: 0.4 + (_pulse.value * 0.6),
                             child: Container(
                               width: 22, height: 22,
-                              decoration: const BoxDecoration(color: eShokPurple, shape: BoxShape.circle),
-                              child: const Icon(Icons.lightbulb, color: Colors.white, size: 15),
+                              child: const Stack(alignment: Alignment.center, children: [
+                                Icon(Icons.change_history, color: eShokPurple, size: 25),
+                                Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.lightbulb, color: Colors.white, size: 11)),
+                              ]),
                             ),
                           )),
                         ),
@@ -580,7 +582,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
         );
       })),
     ]),
-    if (_selectedItemId != null && _actionsVisible && (_canManage() || _canViewCost()))
+    if (_selectedItemId != null && _actionsVisible)
       Positioned(
         left: 18, right: 18, bottom: 8,
         child: AnimatedOpacity(
@@ -608,8 +610,8 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                 if (_canManage()) _floatingAction(Icons.tune, 'Ajustar', () {
                   _future.then((rows) { final match = rows.where((r) => r['id'] == _selectedItemId); if (match.isNotEmpty && mounted) _adjust(match.first); });
                 }),
-                if (_canManage() && _canViewCost()) const SizedBox(width: 8),
-                if (_canViewCost()) _floatingAction(Icons.history, 'Historial', () {
+                if (_canManage()) const SizedBox(width: 8),
+                _floatingAction(Icons.history, 'Historial', () {
                   _future.then((rows) { final match = rows.where((r) => r['id'] == _selectedItemId); if (match.isNotEmpty && mounted) _history(match.first); });
                 }),
               ]),
