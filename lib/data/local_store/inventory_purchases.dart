@@ -40,6 +40,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
           'cost': FinancialRules.money(cost),
           'price': FinancialRules.money(price),
           'location': (item['location'] ?? '').toString().trim(),
+          'created_at': now,
           'updated_at': now,
           'is_demo': 0,
         });
@@ -73,14 +74,22 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
     requirePermission('inventory.view');
     final term = query.trim();
     if (term.isEmpty) {
-      return db.rawQuery('SELECT * FROM inventory_items WHERE COALESCE(is_demo,0)=0 ORDER BY name COLLATE NOCASE');
+      return db.rawQuery('''SELECT i.*,
+        (SELECT MAX(m.created_at) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS') AS last_sale_at,
+        (SELECT COALESCE(SUM(m.quantity),0) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS' AND m.created_at >= datetime('now','-7 days')) AS sold_7d,
+        (SELECT COALESCE(SUM(m.quantity),0) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS' AND m.created_at >= datetime('now','-30 days')) AS sold_30d
+        FROM inventory_items i WHERE COALESCE(i.is_demo,0)=0 ORDER BY i.name COLLATE NOCASE''');
     }
     final q = '%$term%';
     final compact = term.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
     final compactQ = '%$compact%';
     return db.rawQuery('''
-      SELECT * FROM inventory_items
-      WHERE COALESCE(is_demo,0)=0 AND name LIKE ? COLLATE NOCASE
+      SELECT i.*,
+        (SELECT MAX(m.created_at) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS') AS last_sale_at,
+        (SELECT COALESCE(SUM(m.quantity),0) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS' AND m.created_at >= datetime('now','-7 days')) AS sold_7d,
+        (SELECT COALESCE(SUM(m.quantity),0) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS' AND m.created_at >= datetime('now','-30 days')) AS sold_30d
+      FROM inventory_items i
+      WHERE COALESCE(i.is_demo,0)=0 AND i.name LIKE ? COLLATE NOCASE
         OR COALESCE(sku,'') LIKE ? COLLATE NOCASE
         OR COALESCE(barcode,'') LIKE ?
         OR REPLACE(REPLACE(REPLACE(UPPER(COALESCE(barcode,'')), '-', ''), ' ', ''), '.', '') LIKE ?
@@ -130,6 +139,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
         itemId = await tx.insert('inventory_items', {
           ...data,
           'stock': stock,
+          'created_at': now,
         });
         if (stock > 0) {
           await _recordInventoryMovement(
