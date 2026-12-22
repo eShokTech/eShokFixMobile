@@ -206,6 +206,21 @@ class _NewOrderPageState extends State<NewOrderPage> {
   final _brand = TextEditingController();
   String _equipmentType = 'Teléfono';
   String _brandChoice = '';
+  String _consolePart = 'Consola';
+  String _modelChoice = '';
+  static const Map<String, List<String>> _consoleModels = {
+    'Microsoft': ['Xbox 360','Xbox One','Xbox One S','Xbox One X','Xbox Series S','Xbox Series X'],
+    'Sony': ['PlayStation 3','PlayStation 4','PlayStation 4 Slim','PlayStation 4 Pro','PlayStation 5','PlayStation 5 Slim','PSP','PS Vita'],
+    'Nintendo': ['Nintendo Switch','Nintendo Switch Lite','Nintendo Switch OLED','Nintendo DS','Nintendo DS Lite','Nintendo DSi','Nintendo 2DS','Nintendo 3DS','New Nintendo 3DS','New Nintendo 3DS XL'],
+    'Valve': ['Steam Deck','Steam Deck OLED'],
+  };
+  List<String> get _consoleModelOptions {
+    final brand = _brand.text.trim();
+    if (brand == 'Microsoft' && _consolePart == 'Mando') return ['Xbox 360 Controller','Xbox One Controller','Xbox Series Controller'];
+    if (brand == 'Sony' && _consolePart == 'Mando') return ['DualShock 3','DualShock 4','DualSense','DualSense Edge'];
+    return _consoleModels[brand] ?? const [];
+  }
+  bool get _supportsControllerSelection => _equipmentType == 'Consola' && (_brand.text == 'Microsoft' || _brand.text == 'Sony');
   static const Map<String, List<String>> _brandsByType = {
     'Teléfono': ['Apple','Samsung','Xiaomi','Redmi','POCO','Motorola','Huawei','Honor','OPPO','vivo','Realme','OnePlus','Google','Nokia','ZTE','TCL','Tecno','Infinix','Sony','LG','Otra marca'],
     'Tablet': ['Apple','Samsung','Xiaomi','Huawei','Lenovo','Microsoft','Amazon','Honor','Otra marca'],
@@ -216,11 +231,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
   List<String> get _availableBrands => _brandsByType[_equipmentType] ?? const ['Otra marca'];
   void _changeEquipmentType(String? value) {
     if (value == null) return;
-    setState(() { _equipmentType = value; _brandChoice = ''; _brand.clear(); });
+    setState(() { _equipmentType = value; _brandChoice = ''; _brand.clear(); _modelChoice = ''; _model.clear(); _consolePart = 'Consola'; });
   }
   void _changeBrand(String? value) {
     if (value == null) return;
-    setState(() { _brandChoice = value; if (value != 'Otra marca') _brand.text = value; else _brand.clear(); });
+    setState(() { _brandChoice = value; if (value != 'Otra marca') _brand.text = value; else _brand.clear(); _modelChoice = ''; _model.clear(); _consolePart = 'Consola'; });
   }
   final _model = TextEditingController();
   final _failure = TextEditingController();
@@ -559,8 +574,56 @@ class _NewOrderPageState extends State<NewOrderPage> {
             child: TextButton.icon(onPressed: _createClient, icon: const Icon(Icons.person_add_alt_1, size: 17), label: const Text('Nuevo cliente'))),
         ]),
         _gap(),
-        _section('Equipo y falla', 'Los datos esenciales para abrir la orden', Icons.smartphone_outlined, [
-          _twoFields(_field(_brand, 'Marca', required: true), _field(_model, 'Modelo', required: true)),
+        _section('Equipo y falla', 'Selecciona el equipo y el componente que se reparará', Icons.devices_other_outlined, [
+          DropdownButtonFormField<String>(
+            initialValue: _equipmentType,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Tipo de equipo'),
+            items: const ['Teléfono','Tablet','Computadora','Consola','Otro equipo'].map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+            onChanged: _changeEquipmentType,
+          ),
+          _gap(),
+          DropdownButtonFormField<String>(
+            initialValue: _availableBrands.contains(_brandChoice) ? _brandChoice : null,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Marca'),
+            hint: const Text('Selecciona una marca'),
+            items: _availableBrands.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+            onChanged: _changeBrand,
+          ),
+          if (_brandChoice == 'Otra marca') ...[
+            _gap(),
+            _field(_brand, 'Escribe la marca', required: true),
+          ],
+          if (_supportsControllerSelection) ...[
+            _gap(),
+            DropdownButtonFormField<String>(
+              initialValue: _consolePart,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: '¿Qué se va a reparar?'),
+              items: const [
+                DropdownMenuItem(value: 'Consola', child: Text('Consola')),
+                DropdownMenuItem(value: 'Mando', child: Text('Mando')),
+              ],
+              onChanged: (value) => setState(() { _consolePart = value ?? 'Consola'; _modelChoice = ''; _model.clear(); }),
+            ),
+          ],
+          _gap(),
+          if (_equipmentType == 'Consola' && _consoleModelOptions.isNotEmpty)
+            DropdownButtonFormField<String>(
+              initialValue: _consoleModelOptions.contains(_modelChoice) ? _modelChoice : null,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: _consolePart == 'Mando' ? 'Modelo del mando' : 'Modelo de consola'),
+              hint: const Text('Selecciona el modelo'),
+              items: _consoleModelOptions.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+              onChanged: (value) => setState(() { _modelChoice = value ?? ''; _model.text = _modelChoice; }),
+            )
+          else
+            _field(_model, 'Modelo', required: true),
+          if (_equipmentType == 'Consola' && _consoleModelOptions.isNotEmpty) ...[
+            _gap(4),
+            _field(_model, 'Modelo personalizado (opcional)', onChanged: (_) => setState(() => _modelChoice = '')),
+          ],
           _gap(),
           _field(_failure, '¿Qué falla presenta?', required: true, lines: 2),
         ]),
