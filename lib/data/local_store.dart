@@ -616,6 +616,9 @@ class LocalStore {
           await db.execute('ALTER TABLE service_orders ADD COLUMN materials_reviewed_at TEXT');
           await _createExternalOrderPartsTable(db);
         }
+        if (oldVersion < 26) {
+          await db.execute("ALTER TABLE devices ADD COLUMN device_type TEXT NOT NULL DEFAULT 'Teléfono'");
+        }
         if (oldVersion < 25) {
           await db.execute('''CREATE TABLE deleted_order_history(
             id INTEGER PRIMARY KEY AUTOINCREMENT, original_order_id INTEGER NOT NULL,
