@@ -166,6 +166,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     required int clientId,
     String serviceName = 'Diagnóstico',
     String initialStatus = 'REGISTRADO',
+    String equipmentType = 'Teléfono',
     required String brand,
     required String model,
     required String failure,
