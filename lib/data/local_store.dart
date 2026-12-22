@@ -364,7 +364,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 26,
+      version: 27,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -437,7 +437,7 @@ class LocalStore {
           id INTEGER PRIMARY KEY AUTOINCREMENT, sku TEXT UNIQUE, barcode TEXT DEFAULT '', name TEXT NOT NULL,
           category TEXT DEFAULT 'General', stock REAL NOT NULL DEFAULT 0,
           min_stock REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0,
-          price REAL NOT NULL DEFAULT 0, location TEXT DEFAULT '', updated_at TEXT NOT NULL,
+          price REAL NOT NULL DEFAULT 0, location TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
           is_demo INTEGER NOT NULL DEFAULT 0)''');
         batch.execute('''CREATE TABLE IF NOT EXISTS supplier_catalog_items(
           id INTEGER PRIMARY KEY AUTOINCREMENT, supplier_id INTEGER NOT NULL,
@@ -618,6 +618,11 @@ class LocalStore {
         }
         if (oldVersion < 26) {
           await db.execute("ALTER TABLE devices ADD COLUMN device_type TEXT NOT NULL DEFAULT 'Teléfono'");
+        }
+        if (oldVersion < 27) {
+          await db.execute("ALTER TABLE inventory_items ADD COLUMN created_at TEXT NOT NULL DEFAULT ''");
+          await db.execute("UPDATE inventory_items SET created_at=updated_at WHERE created_at='' ");
+          await db.execute("CREATE INDEX IF NOT EXISTS idx_inventory_created ON inventory_items(created_at)");
         }
         if (oldVersion < 25) {
           await db.execute('''CREATE TABLE deleted_order_history(
