@@ -10,6 +10,6 @@ class BrandLogo extends StatelessWidget {
     'assets/branding/eshokfix_logo.png',
     fit: fit,
     semanticLabel: 'eShokFix',
-    filterQuality: FilterQuality.medium,
+    filterQuality: FilterQuality.high,
   );
 }
