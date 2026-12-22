@@ -204,6 +204,24 @@ class _NewOrderPageState extends State<NewOrderPage> {
   bool _can(String permission) => AuthService.can(widget.store.authenticatedUser?.role ?? '', permission);
   final _form = GlobalKey<FormState>();
   final _brand = TextEditingController();
+  String _equipmentType = 'Teléfono';
+  String _brandChoice = '';
+  static const Map<String, List<String>> _brandsByType = {
+    'Teléfono': ['Apple','Samsung','Xiaomi','Redmi','POCO','Motorola','Huawei','Honor','OPPO','vivo','Realme','OnePlus','Google','Nokia','ZTE','TCL','Tecno','Infinix','Sony','LG','Otra marca'],
+    'Tablet': ['Apple','Samsung','Xiaomi','Huawei','Lenovo','Microsoft','Amazon','Honor','Otra marca'],
+    'Computadora': ['HP','Dell','Lenovo','ASUS','Acer','Apple','MSI','Microsoft','Huawei','Gigabyte','Otra marca'],
+    'Consola': ['Sony','Microsoft','Nintendo','Valve','Otra marca'],
+    'Otro equipo': ['Otra marca'],
+  };
+  List<String> get _availableBrands => _brandsByType[_equipmentType] ?? const ['Otra marca'];
+  void _changeEquipmentType(String? value) {
+    if (value == null) return;
+    setState(() { _equipmentType = value; _brandChoice = ''; _brand.clear(); });
+  }
+  void _changeBrand(String? value) {
+    if (value == null) return;
+    setState(() { _brandChoice = value; if (value != 'Otra marca') _brand.text = value; else _brand.clear(); });
+  }
   final _model = TextEditingController();
   final _failure = TextEditingController();
   final _condition = TextEditingController();
@@ -443,7 +461,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
       final orderId = existingOrderId ?? await widget.store.createOrder(
         clientId: _clientId!, serviceName: _serviceName,
         initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : 'EN_REPARACION',
-        brand: _brand.text, model: _model.text,
+        equipmentType: _equipmentType, brand: _brand.text, model: _model.text,
         failure: _failure.text, condition: _condition.text, accessories: _accessories.text,
         technician: _techniciansEnabled ? _technician.text : (widget.store.authenticatedUser?.displayName ?? 'Administrador'),
         labor: _isDiagnosis ? 0 : _v(_labor), parts: 0,
