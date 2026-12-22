@@ -431,159 +431,232 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
   final _query = TextEditingController();
   late Future<List<Map<String, Object?>>> _future;
   int? _selectedItemId;
-  late final AnimationController _stockPulse;
+  bool _actionsVisible = false;
+  late final AnimationController _pulse;
   @override
   void initState() {
     super.initState();
-    _stockPulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 850))..repeat(reverse: true);
+    _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
     _refresh();
     widget.store.dataRevision.addListener(_onStoreDataChanged);
   }
-  void _onStoreDataChanged() {
-    if (mounted) setState(_refresh);
-  }
+  void _onStoreDataChanged() { if (mounted) setState(_refresh); }
   void _refresh() => _future = widget.store.inventory(query: _query.text);
   bool _canManage() => AuthService.can(widget.store.authenticatedUser?.role ?? '', 'inventory.manage');
   bool _canViewCost() => AuthService.can(widget.store.authenticatedUser?.role ?? '', 'inventory.cost.view');
   @override
   void dispose() {
     widget.store.dataRevision.removeListener(_onStoreDataChanged);
-    _stockPulse.dispose();
+    _pulse.dispose();
     _query.dispose();
     super.dispose();
   }
-  Future<void> _edit([Map<String, Object?>? item]) async { final r = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => InventoryFormDialog(store: widget.store, item: item))); if (r == true && mounted) setState(_refresh); }
-  Future<void> _adjust(Map<String, Object?> item) async { final r = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => StockDialog(store: widget.store, item: item))); if (r == true && mounted) setState(_refresh); }
+  Future<void> _edit([Map<String, Object?>? item]) async {
+    final r = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => InventoryFormDialog(store: widget.store, item: item)));
+    if (r == true && mounted) setState(_refresh);
+  }
+  Future<void> _adjust(Map<String, Object?> item) async {
+    final r = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => StockDialog(store: widget.store, item: item)));
+    if (r == true && mounted) setState(_refresh);
+  }
   Future<void> _history(Map<String, Object?> item) async {
-    await Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
-      InventoryPriceHistoryDialog(store: widget.store, item: item)));
+    await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => InventoryMovementHistoryDialog(store: widget.store, item: item)));
+  }
+  Future<void> _rotationInsight(Map<String, Object?> item) async {
+    final created = DateTime.tryParse(_str(item['created_at']));
+    final lastSale = DateTime.tryParse(_str(item['last_sale_at']));
+    final days = DateTime.now().difference(lastSale ?? created ?? DateTime.now()).inDays;
+    final sold7 = _num(item['sold_7d']);
+    final sold30 = _num(item['sold_30d']);
+    final title = sold7 >= 5 ? 'Buena rotación' : 'Rotación lenta o nula';
+    final suggestion = sold7 >= 5
+      ? 'Este artículo está teniendo movimiento. Mantén una existencia adecuada y revisa su reposición.'
+      : sold30 > 0
+        ? 'Ha tenido ventas, pero su movimiento es bajo. Puedes probar una promoción pequeña o colocarlo junto a productos de mayor salida.'
+        : 'No registra ventas en los últimos 60 días. Considera crear una promoción, ofrecerlo en paquete o reducir futuras compras.';
+    await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: Row(children: [const Icon(Icons.lightbulb, color: eShokPurple), const SizedBox(width: 8), Expanded(child: Text(title))]),
+      content: Text('Artículo: ${_str(item['name'])}\n\nUnidades vendidas en 7 días: ${sold7.toStringAsFixed(0)}\nUnidades vendidas en 30 días: ${sold30.toStringAsFixed(0)}\nTiempo desde el último movimiento de venta: $days días.\n\n$suggestion'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Entendido'))],
+    ));
+  }
+  bool _isStagnant(Map<String, Object?> item) {
+    final created = DateTime.tryParse(_str(item['created_at']));
+    if (created == null || DateTime.now().difference(created).inDays < 60) return false;
+    final lastSale = DateTime.tryParse(_str(item['last_sale_at']));
+    final reference = lastSale ?? created;
+    return DateTime.now().difference(reference).inDays >= 60;
   }
   @override
-  Widget build(BuildContext context) => PageFrame(child: Column(children: [
-    SectionHeading('Inventario', subtitle: 'Catálogo, existencias y movimientos', trailing: _canManage() ? Wrap(
-      alignment: WrapAlignment.end, spacing: 7, runSpacing: 7,
-      children: [
-        OutlinedButton.icon(
-          onPressed: () async {
-            final imported = await Navigator.push<bool>(context,
-              MaterialPageRoute(builder: (_) => InventoryImportPage(store: widget.store)));
+  Widget build(BuildContext context) => PageFrame(child: Stack(children: [
+    Column(children: [
+      SectionHeading('Inventario', subtitle: 'Catálogo, existencias y movimientos', trailing: _canManage() ? Wrap(
+        alignment: WrapAlignment.end, spacing: 7, runSpacing: 7,
+        children: [
+          OutlinedButton.icon(onPressed: () async {
+            final imported = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => InventoryImportPage(store: widget.store)));
             if (imported == true && mounted) setState(_refresh);
-          },
-          icon: const Icon(Icons.file_upload_outlined, size: 16),
-          label: const Text('Importar'),
-        ),
-        FilledButton.tonalIcon(onPressed: () => _edit(),
-          icon: const Icon(Icons.add, size: 17), label: const Text('Artículo')),
-      ],
-    ) : null),
-    const SizedBox(height: 13), TextField(controller: _query, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar nombre o código de barras'), onChanged: (_) => setState(_refresh)),
-    const SizedBox(height: 9), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) {
-      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-      final rows = snap.data!;
-      if (rows.isEmpty) return const EmptyState(title: 'Inventario vacío', message: 'Agrega productos, refacciones y accesorios para controlar existencias.');
-      return ListView.builder(
-        itemCount: rows.length,
-        padding: const EdgeInsets.only(bottom: 8),
-        itemBuilder: (context, i) {
-          final item = rows[i];
-          final stock = _num(item['stock']);
-          final minimum = _num(item['min_stock']);
-          final outOfStock = stock <= 0;
-          final low = !outOfStock && stock <= minimum;
-          final selected = _selectedItemId == item['id'];
-          final normalColor = Colors.white;
-          final alertColor = outOfStock
-              ? const Color(0xFFFFE3E3)
-              : const Color(0xFFFFF1C2);
-          return AnimatedBuilder(
-            animation: _stockPulse,
-            builder: (context, child) {
-              final pulseColor = (low || outOfStock)
-                  ? Color.lerp(normalColor, alertColor, _stockPulse.value)!
-                  : normalColor;
-              return Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: pulseColor,
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                      color: outOfStock
-                          ? const Color(0xFFE6A0A0)
-                          : low ? const Color(0xFFE5C66C) : const Color(0xFFE8E5ED),
+          }, icon: const Icon(Icons.file_upload_outlined, size: 16), label: const Text('Importar')),
+          FilledButton.tonalIcon(onPressed: () => _edit(), icon: const Icon(Icons.add, size: 17), label: const Text('Artículo')),
+        ],
+      ) : null),
+      const SizedBox(height: 13),
+      TextField(controller: _query, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar nombre o código de barras'), onChanged: (_) => setState(_refresh)),
+      const SizedBox(height: 9),
+      Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) {
+        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+        final rows = snap.data!;
+        if (rows.isEmpty) return const EmptyState(title: 'Inventario vacío', message: 'Agrega productos, refacciones y accesorios para controlar existencias.');
+        return ListView.builder(
+          itemCount: rows.length,
+          padding: const EdgeInsets.only(bottom: 94),
+          itemBuilder: (context, i) {
+            final item = rows[i];
+            final stock = _num(item['stock']);
+            final minimum = _num(item['min_stock']);
+            final out = stock <= 0;
+            final low = !out && stock <= minimum;
+            final stagnant = _isStagnant(item);
+            final selected = _selectedItemId == item['id'];
+            return Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(17),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(17),
+                  onTap: () => setState(() { _selectedItemId = item['id'] as int; _actionsVisible = false; }),
+                  onDoubleTap: () => setState(() { _selectedItemId = item['id'] as int; _actionsVisible = true; }),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(17),
+                      border: Border.all(color: selected ? const Color(0xFFBDA8E8) : const Color(0xFFE8E5ED), width: selected ? 1.5 : 1),
                     ),
-                  ),
-                  child: Column(children: [
-                    InkWell(
-                      borderRadius: BorderRadius.circular(15),
-                      onTap: () => setState(() => _selectedItemId = selected ? null : item['id'] as int),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-                        child: Row(children: [
-                          Expanded(child: Text(
-                            _str(item['name']),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: eShokInk),
-                          )),
-                          const SizedBox(width: 8),
-                          Text(
-                            stock.toStringAsFixed(0),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: outOfStock ? const Color(0xFFB42318) : low ? const Color(0xFF9A6700) : eShokInk,
-                            ),
+                    child: Row(children: [
+                      Expanded(child: Text(_str(item['name']), maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: eShokInk))),
+                      const SizedBox(width: 7),
+                      Text(stock.toStringAsFixed(0), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900,
+                        color: out ? const Color(0xFFB42318) : low ? const Color(0xFF9A6700) : eShokInk)),
+                      const SizedBox(width: 3),
+                      const Text('un.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                      if (low || out) ...[
+                        const SizedBox(width: 5),
+                        AnimatedBuilder(animation: _pulse, builder: (_, __) => Opacity(
+                          opacity: 0.45 + (_pulse.value * 0.55),
+                          child: Container(
+                            width: out ? 21 : 22, height: 21,
+                            decoration: out ? BoxDecoration(color: const Color(0xFFD92D20), borderRadius: BorderRadius.circular(5))
+                              : null,
+                            child: out
+                              ? const Icon(Icons.priority_high, color: Colors.white, size: 16)
+                              : const Icon(Icons.warning_amber_rounded, color: Color(0xFFE5A000), size: 22),
                           ),
-                          const SizedBox(width: 4),
-                          const Text('en existencia', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-                          const SizedBox(width: 10),
-                          Text(_money(item['price']),
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: eShokPurple)),
-                          const SizedBox(width: 5),
-                          Icon(selected ? Icons.expand_less : Icons.expand_more, size: 19, color: eShokPurple),
-                        ]),
-                      ),
-                    ),
-                    if (selected && (_canManage() || _canViewCost())) ...[
-                      const Divider(height: 1, indent: 12, endIndent: 12),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 5, 10, 8),
-                        child: Wrap(
-                          spacing: 7,
-                          runSpacing: 5,
-                          children: [
-                            if (_canManage())
-                              OutlinedButton.icon(
-                                onPressed: () => _edit(item),
-                                icon: const Icon(Icons.edit_outlined, size: 17),
-                                label: const Text('Editar'),
-                              ),
-                            if (_canManage())
-                              OutlinedButton.icon(
-                                onPressed: () => _adjust(item),
-                                icon: const Icon(Icons.tune, size: 17),
-                                label: const Text('Ajustar stock'),
-                              ),
-                            if (_canViewCost())
-                              OutlinedButton.icon(
-                                onPressed: () => _history(item),
-                                icon: const Icon(Icons.price_change_outlined, size: 17),
-                                label: const Text('Historial de precios'),
-                              ),
-                          ],
+                        )),
+                      ],
+                      if (stagnant) ...[
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          onTap: () => _rotationInsight(item),
+                          child: AnimatedBuilder(animation: _pulse, builder: (_, __) => Opacity(
+                            opacity: 0.4 + (_pulse.value * 0.6),
+                            child: Container(
+                              width: 22, height: 22,
+                              decoration: const BoxDecoration(color: eShokPurple, shape: BoxShape.circle),
+                              child: const Icon(Icons.lightbulb, color: Colors.white, size: 15),
+                            ),
+                          )),
                         ),
-                      ),
-                    ],
-                  ]),
+                      ],
+                      const SizedBox(width: 9),
+                      Text(_money(item['price']), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: eShokPurple)),
+                    ]),
+                  ),
                 ),
-              );
-            },
-          );
-        },
-      );
-    })),
+              ),
+            );
+          },
+        );
+      })),
+    ]),
+    if (_selectedItemId != null && _actionsVisible && (_canManage() || _canViewCost()))
+      Positioned(
+        left: 18, right: 18, bottom: 8,
+        child: AnimatedOpacity(
+          opacity: _actionsVisible ? 1 : 0,
+          duration: const Duration(milliseconds: 220),
+          child: AnimatedSlide(
+            offset: _actionsVisible ? Offset.zero : const Offset(0, 0.25),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            child: Center(child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: const Color(0xFFCBB9E8), width: 1.5),
+                boxShadow: [BoxShadow(color: eShokPurple.withValues(alpha: 0.14), blurRadius: 20, offset: const Offset(0, 7))],
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (_canManage()) _floatingAction(Icons.edit_outlined, 'Editar', () {
+                  final item = _selectedItemId;
+                  final future = _future;
+                  future.then((rows) { final match = rows.where((r) => r['id'] == item); if (match.isNotEmpty && mounted) _edit(match.first); });
+                }),
+                if (_canManage()) const SizedBox(width: 8),
+                if (_canManage()) _floatingAction(Icons.tune, 'Ajustar', () {
+                  _future.then((rows) { final match = rows.where((r) => r['id'] == _selectedItemId); if (match.isNotEmpty && mounted) _adjust(match.first); });
+                }),
+                if (_canManage() && _canViewCost()) const SizedBox(width: 8),
+                if (_canViewCost()) _floatingAction(Icons.history, 'Historial', () {
+                  _future.then((rows) { final match = rows.where((r) => r['id'] == _selectedItemId); if (match.isNotEmpty && mounted) _history(match.first); });
+                }),
+              ]),
+            )),
+          ),
+        ),
+      ),
   ]));
+  Widget _floatingAction(IconData icon, String label, VoidCallback onPressed) => TextButton.icon(
+    onPressed: onPressed,
+    icon: Icon(icon, size: 18),
+    label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+    style: TextButton.styleFrom(foregroundColor: eShokPurple, padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
+  );
+}
+
+class InventoryMovementHistoryDialog extends StatelessWidget {
+  const InventoryMovementHistoryDialog({super.key, required this.store, required this.item});
+  final LocalStore store;
+  final Map<String, Object?> item;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Historial del artículo')),
+    body: FutureBuilder<List<Map<String, Object?>>>(
+      future: store.inventoryMovementHistory(item['id'] as int),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final rows = snapshot.data!;
+        if (rows.isEmpty) return const EmptyState(title: 'Sin movimientos', message: 'Este artículo todavía no tiene movimientos registrados.');
+        return ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: rows.length,
+          separatorBuilder: (_, __) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final row = rows[index];
+            final incoming = _str(row['movement_type']).toUpperCase() == 'IN';
+            return ListTile(
+              leading: Icon(incoming ? Icons.south_west : Icons.north_east, color: incoming ? const Color(0xFF16865B) : const Color(0xFFB54708)),
+              title: Text('${incoming ? '+' : '-'}${_num(row['quantity']).toStringAsFixed(0)} unidades'),
+              subtitle: Text('${_str(row['reason'])}\n${_date(row['created_at'])}'),
+              isThreeLine: true,
+            );
+          },
+        );
+      },
+    ),
+  );
 }
 
 class InventoryFormDialog extends StatefulWidget {
