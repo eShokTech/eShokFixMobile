@@ -237,7 +237,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final now = _now();
     return db.transaction((tx) async {
       final deviceId = await tx.insert('devices', {
-        'client_id': clientId, 'brand': brand.trim(), 'model': model.trim(),
+        'client_id': clientId, 'brand': brand.trim(), 'model': model.trim(), 'device_type': equipmentType.trim(),
         'color': '', 'imei': imei.trim(), 'serial': serial.trim(),
         'accessories': accessories.trim(), 'condition_note': condition.trim(),
         'notes': '', 'created_at': now,
