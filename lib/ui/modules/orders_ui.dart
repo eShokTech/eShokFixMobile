@@ -33,6 +33,13 @@ class AnimatedSelectField<T> extends StatefulWidget {
 class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
   final MenuController _controller = MenuController();
 
+  String get _selectedLabel {
+    for (final option in widget.options) {
+      if (option.value == widget.value) return option.label;
+    }
+    return widget.hint;
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => MenuAnchor(
@@ -110,8 +117,7 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
             ),
           ),
           child: Text(
-            widget.options.where((option) => option.value == widget.value)
-                .map((option) => option.label).firstOrNull ?? widget.hint,
+            _selectedLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
