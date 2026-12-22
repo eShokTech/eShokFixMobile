@@ -290,6 +290,10 @@ class _LoginPageState extends State<LoginPage> {
               labelText: 'Seleccionar usuario',
               prefixIcon: Icon(Icons.person_outline),
             ),
+            dropdownColor: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            menuMaxHeight: 320,
+            elevation: 10,
             items: users.map((user) {
               final username = user['username'] as String;
               final displayName = user['display_name'] as String;
