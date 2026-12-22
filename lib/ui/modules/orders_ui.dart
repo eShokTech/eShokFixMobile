@@ -218,7 +218,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
     final brand = _brand.text.trim();
     if (brand == 'Microsoft' && _consolePart == 'Mando') return ['Xbox 360 Controller','Xbox One Controller','Xbox Series Controller'];
     if (brand == 'Sony' && _consolePart == 'Mando') return ['DualShock 3','DualShock 4','DualSense','DualSense Edge'];
-    return _consoleModels[brand] ?? const [];
+    final models = brand == 'Microsoft' || brand == 'Sony' || brand == 'Nintendo' || brand == 'Valve' ? (_consolePart == 'Mando' ? (brand == 'Microsoft' ? ['Xbox 360 Controller','Xbox One Controller','Xbox Series Controller'] : ['DualShock 3','DualShock 4','DualSense','DualSense Edge']) : (_consoleModels[brand] ?? const <String>[])) : const <String>[];
+    return [...models, 'Otro modelo'];
   }
   bool get _supportsControllerSelection => _equipmentType == 'Consola' && (_brand.text == 'Microsoft' || _brand.text == 'Sony');
   static const Map<String, List<String>> _brandsByType = {
