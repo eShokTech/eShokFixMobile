@@ -1176,6 +1176,7 @@ class LocalStore {
           'cost': 90,
           'price': 180,
           'location': 'A-01',
+          'created_at': now,
           'updated_at': now,
           'is_demo': 1,
         });
@@ -1188,6 +1189,7 @@ class LocalStore {
           'cost': 35,
           'price': 90,
           'location': 'B-02',
+          'created_at': now,
           'updated_at': now,
           'is_demo': 1,
         });
