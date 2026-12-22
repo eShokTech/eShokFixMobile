@@ -283,35 +283,23 @@ class _LoginPageState extends State<LoginPage> {
               }
             });
           }
-          return DropdownButtonFormField<String>(
-            initialValue: selected,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Seleccionar usuario',
-              prefixIcon: Icon(Icons.person_outline),
-            ),
-            dropdownColor: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            menuMaxHeight: 320,
-            elevation: 10,
-            items: users.map((user) {
+          return AnimatedSelectField<String>(
+            value: selected,
+            label: 'Seleccionar usuario',
+            options: users.map((user) {
               final username = user['username'] as String;
               final displayName = user['display_name'] as String;
               final role = (user['role'] as String).toUpperCase();
-              return DropdownMenuItem<String>(
-                value: username,
-                child: Text('$displayName · $role', overflow: TextOverflow.ellipsis),
-              );
+              return AnimatedSelectOption(username, '$displayName · $role');
             }).toList(),
-            onChanged: _busy
-                ? null
-                : (value) => setState(() {
-                    _selectedUsername = value;
-                    _selectedIsPrimaryAdmin = users.any((account) =>
-                        account['username'] == value &&
-                        (account['is_primary_admin'] as num?)?.toInt() == 1);
-                    _error = null;
-                  }),
+            enabled: !_busy,
+            onChanged: (value) => setState(() {
+              _selectedUsername = value;
+              _selectedIsPrimaryAdmin = users.any((account) =>
+                  account['username'] == value &&
+                  (account['is_primary_admin'] as num?)?.toInt() == 1);
+              _error = null;
+            }),
           );
         },
       ),
