@@ -866,6 +866,59 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     unawaited(_ensurePresetOrderStarted());
   }
 
+  Future<void> _shareIntakeRecord(Map<String, Object?> order) async {
+    final phone = _str(order['whatsapp']).trim().isNotEmpty
+        ? _str(order['whatsapp']).trim()
+        : _str(order['client_phone']).trim();
+    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Esta orden no tiene un teléfono de WhatsApp registrado.'),
+      ));
+      return;
+    }
+    final international = digits.length == 10 ? '52$digits' : digits;
+    final lines = <String>[
+      '*\${_str(order['client_name'], 'Cliente')}*, te compartimos el registro de ingreso de tu equipo.',
+      '',
+      '*Folio:* \${_str(order['folio'])}',
+      '*Fecha de ingreso:* \${_date(order['received_at'])}',
+      '*Equipo:* \${_str(order['brand'])} \${_str(order['model'])}'.trim(),
+      '*Servicio solicitado:* \${_str(order['service_name'], 'Diagnóstico')}',
+      if (_str(order['failure_description']).trim().isNotEmpty)
+        '*Falla reportada:* \${_str(order['failure_description'])}',
+      if (_str(order['condition_note']).trim().isNotEmpty)
+        '*Estado físico al recibir:* \${_str(order['condition_note'])}',
+      if (_str(order['accessories']).trim().isNotEmpty)
+        '*Accesorios recibidos:* \${_str(order['accessories'])}',
+      if (_str(order['imei']).trim().isNotEmpty)
+        '*IMEI:* \${_str(order['imei'])}',
+      if (_str(order['serial']).trim().isNotEmpty)
+        '*Número de serie:* \${_str(order['serial'])}',
+      if (_num(order['paid']) > 0)
+        '*Anticipo registrado:* \${_money(order['paid'])}',
+      '',
+      'Este mensaje confirma los datos capturados al recibir el equipo. El diagnóstico y cualquier servicio adicional se informarán por separado.',
+    ];
+    final uri = Uri.https('wa.me', '/$international', {'text': lines.join('\n')});
+    try {
+      final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(
+        () => launchUrl(uri, mode: LaunchMode.externalApplication),
+      );
+      if (mounted && !launched) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('No se pudo abrir WhatsApp. Verifica que esté instalado.'),
+        ));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo compartir el ingreso: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _printOrderLabel(Map<String, Object?> order) async {
     try {
       final settings = await Future.wait<String>([
@@ -2186,6 +2239,20 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 padding: const EdgeInsets.only(top: 4),
                 child: Text('Entrega estimada: ${_date(o['estimated_delivery_at'])}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w600)),
               ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _shareIntakeRecord(o),
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('Compartir registro de ingreso por WhatsApp'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: eShokPurple,
+                  side: const BorderSide(color: eShokPurple),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+              ),
+            ),
             if (_str(o['failure_description']).trim().isNotEmpty) ...[
               const SizedBox(height: 9),
               const Text('Falla reportada', style: TextStyle(fontSize: 10, color: Color(0xFF877D93), fontWeight: FontWeight.w800)),
