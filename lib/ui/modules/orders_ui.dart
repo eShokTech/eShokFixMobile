@@ -879,24 +879,24 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     }
     final international = digits.length == 10 ? '52$digits' : digits;
     final lines = <String>[
-      '*\${_str(order['client_name'], 'Cliente')}*, te compartimos el registro de ingreso de tu equipo.',
+      '*${_str(order['client_name'], 'Cliente')}*, te compartimos el registro de ingreso de tu equipo.',
       '',
-      '*Folio:* \${_str(order['folio'])}',
-      '*Fecha de ingreso:* \${_date(order['received_at'])}',
-      '*Equipo:* \${_str(order['brand'])} \${_str(order['model'])}'.trim(),
-      '*Servicio solicitado:* \${_str(order['service_name'], 'Diagnóstico')}',
+      '*Folio:* ${_str(order['folio'])}',
+      '*Fecha de ingreso:* ${_date(order['received_at'])}',
+      '*Equipo:* ${_str(order['brand'])} ${_str(order['model'])}'.trim(),
+      '*Servicio solicitado:* ${_str(order['service_name'], 'Diagnóstico')}',
       if (_str(order['failure_description']).trim().isNotEmpty)
-        '*Falla reportada:* \${_str(order['failure_description'])}',
+        '*Falla reportada:* ${_str(order['failure_description'])}',
       if (_str(order['condition_note']).trim().isNotEmpty)
-        '*Estado físico al recibir:* \${_str(order['condition_note'])}',
+        '*Estado físico al recibir:* ${_str(order['condition_note'])}',
       if (_str(order['accessories']).trim().isNotEmpty)
-        '*Accesorios recibidos:* \${_str(order['accessories'])}',
+        '*Accesorios recibidos:* ${_str(order['accessories'])}',
       if (_str(order['imei']).trim().isNotEmpty)
-        '*IMEI:* \${_str(order['imei'])}',
+        '*IMEI:* ${_str(order['imei'])}',
       if (_str(order['serial']).trim().isNotEmpty)
-        '*Número de serie:* \${_str(order['serial'])}',
+        '*Número de serie:* ${_str(order['serial'])}',
       if (_num(order['paid']) > 0)
-        '*Anticipo registrado:* \${_money(order['paid'])}',
+        '*Anticipo registrado:* ${_money(order['paid'])}',
       '',
       'Este mensaje confirma los datos capturados al recibir el equipo. El diagnóstico y cualquier servicio adicional se informarán por separado.',
     ];
