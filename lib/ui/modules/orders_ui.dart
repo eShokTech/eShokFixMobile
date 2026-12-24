@@ -868,86 +868,153 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
 
   Future<void> _shareIntakeRecord(Map<String, Object?> order) async {
     try {
-      final business = await _ticketBusinessInfo(widget.store);
-      final evidenceRows = await widget.store.orderEvidence(widget.orderId);
-      final photos = <pw.MemoryImage>[];
-      for (final evidence in evidenceRows.where((row) =>
-          const {'RECEPCION', 'DAÑO_PREVIO'}.contains(_str(row['category'])))) {
-        final path = _str(evidence['file_path']);
-        final file = File(path);
-        if (path.isNotEmpty && await file.exists()) {
-          final bytes = await file.readAsBytes();
-          if (bytes.isNotEmpty) photos.add(pw.MemoryImage(bytes));
-        }
-      }
+      final values = await Future.wait<String>([
+        widget.store.setting('shop_name', fallback: 'Computech · eShokFix'),
+        widget.store.setting('business.phone'),
+        widget.store.setting('business.address'),
+        widget.store.setting('print.service_format', fallback: 'thermal'),
+        widget.store.setting('print.paper_width', fallback: '80'),
+      ]);
+      final businessName = values[0].trim().isEmpty ? 'Computech · eShokFix' : values[0].trim();
+      final businessPhone = values[1].trim();
+      final businessAddress = values[2].trim();
+      final halfLetter = values[3] == 'half_letter_landscape';
+      final paperWidth = values[4] == '58' ? 58.0 : 80.0;
       final doc = pw.Document();
-      doc.addPage(pw.Page(
-        pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, 300 * PdfPageFormat.mm),
-        margin: const pw.EdgeInsets.all(14),
-        build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          ..._ticketBusinessHeader(business),
-          pw.Center(child: pw.Text('COMPROBANTE DE RECEPCIÓN',
-            style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold))),
-          pw.Center(child: pw.Text('Registro de ingreso del equipo', style: const pw.TextStyle(fontSize: 8))),
-          pw.Divider(),
-          pw.Text('FOLIO: ${_str(order['folio'])}', style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-          pw.Text('Fecha de ingreso: ${_date(order['received_at'])}'),
-          pw.SizedBox(height: 5),
-          pw.Text('CLIENTE', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-          pw.Text(_str(order['client_name'], 'No registrado')),
-          pw.SizedBox(height: 5),
-          pw.Text('EQUIPO', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-          pw.Text('${_str(order['brand'])} ${_str(order['model'])}'.trim(), style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-          pw.Text('Servicio solicitado: ${_str(order['service_name'], 'Diagnóstico')}'),
-          if (_str(order['imei']).trim().isNotEmpty) pw.Text('IMEI: ${_str(order['imei'])}'),
-          if (_str(order['serial']).trim().isNotEmpty) pw.Text('Serie: ${_str(order['serial'])}'),
-          pw.Divider(),
-          pw.Text('CONDICIÓN AL RECIBIR', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-          pw.Text(_str(order['condition_note'], 'Sin observaciones registradas')),
-          pw.SizedBox(height: 4),
-          pw.Text('Falla reportada', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-          pw.Text(_str(order['failure_description'], 'No especificada')),
-          pw.SizedBox(height: 4),
-          pw.Text('Accesorios recibidos', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-          pw.Text(_str(order['accessories'], 'No especificados')),
-          if (_num(order['paid']) > 0) ...[
-            pw.Divider(),
-            pw.Text('Anticipo recibido: ${_money(order['paid'])}', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-          ],
-          if (photos.isNotEmpty) ...[
-            pw.Divider(),
-            pw.Text('EVIDENCIA FOTOGRÁFICA DE RECEPCIÓN', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-            pw.SizedBox(height: 5),
-            pw.Wrap(spacing: 5, runSpacing: 5, children: photos.take(4).map((photo) =>
-              pw.Container(width: 145, height: 105, child: pw.Image(photo, fit: pw.BoxFit.cover))
-            ).toList()),
-          ],
-          pw.Divider(),
-          pw.Text('Este comprobante acredita los datos y el estado físico registrados al momento de recibir el equipo. El diagnóstico, presupuesto y trabajos adicionales se informarán para su autorización.', style: const pw.TextStyle(fontSize: 7)),
-          pw.SizedBox(height: 12),
-          pw.Center(child: pw.Text('Firma del cliente: ____________________', style: const pw.TextStyle(fontSize: 8))),
-          pw.SizedBox(height: 8),
-          pw.Center(child: pw.Text('Conserve este comprobante · ${_str(business['name'])}', style: const pw.TextStyle(fontSize: 7))),
+      final purple = PdfColor.fromInt(0xFF6C4AB6);
+      final palePurple = PdfColor.fromInt(0xFFF1ECF8);
+      final ink = PdfColor.fromInt(0xFF282234);
+      final muted = PdfColor.fromInt(0xFF766E80);
+      final line = PdfColor.fromInt(0xFFE4DDED);
+      final labelStyle = pw.TextStyle(fontSize: halfLetter ? 9 : 7, color: muted, fontWeight: pw.FontWeight.bold);
+      final valueStyle = pw.TextStyle(fontSize: halfLetter ? 11 : 8, color: ink);
+      final smallGap = halfLetter ? 7.0 : 4.0;
+      final pageFormat = halfLetter
+          ? const PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm, marginAll: 7 * PdfPageFormat.mm)
+          : PdfPageFormat(paperWidth * PdfPageFormat.mm, 190 * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm);
+      pw.Widget field(String label, String value) => pw.Padding(
+        padding: pw.EdgeInsets.only(bottom: smallGap),
+        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          pw.Text(label.toUpperCase(), style: labelStyle),
+          pw.SizedBox(height: 2),
+          pw.Text(value.trim().isEmpty ? 'No especificado' : value.trim(), style: valueStyle),
         ]),
+      );
+      doc.addPage(pw.Page(
+        pageFormat: pageFormat,
+        build: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Container(
+              padding: pw.EdgeInsets.symmetric(horizontal: 10, vertical: halfLetter ? 13 : 9),
+              decoration: pw.BoxDecoration(color: purple, borderRadius: pw.BorderRadius.circular(9)),
+              child: pw.Column(children: [
+                pw.Text(businessName, textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 17 : 12, fontWeight: pw.FontWeight.bold)),
+                if (businessAddress.isNotEmpty) pw.Text(businessAddress, textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 8 : 6)),
+                if (businessPhone.isNotEmpty) pw.Text('Tel. ' + businessPhone, textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 8 : 6)),
+                pw.SizedBox(height: 6),
+                pw.Text('RECEPCIÓN DE EQUIPO', textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 17 : 12, fontWeight: pw.FontWeight.bold)),
+                pw.Text('COMPROBANTE DE INGRESO · FOLIO ' + _str(order['folio']),
+                  textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 8 : 6)),
+              ]),
+            ),
+            pw.SizedBox(height: halfLetter ? 12 : 7),
+            pw.Row(children: [
+              pw.Expanded(child: pw.Container(
+                padding: pw.EdgeInsets.all(halfLetter ? 9 : 6),
+                decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(6)),
+                child: pw.Column(children: [
+                  pw.Text('FECHA DE INGRESO', style: labelStyle),
+                  pw.SizedBox(height: 3),
+                  pw.Text(_date(order['received_at']), style: pw.TextStyle(fontSize: halfLetter ? 10 : 8, color: ink, fontWeight: pw.FontWeight.bold)),
+                ]),
+              )),
+              pw.SizedBox(width: 7),
+              pw.Expanded(child: pw.Container(
+                padding: pw.EdgeInsets.all(halfLetter ? 9 : 6),
+                decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(6)),
+                child: pw.Column(children: [
+                  pw.Text('ESTADO', style: labelStyle),
+                  pw.SizedBox(height: 3),
+                  pw.Text('RECIBIDO', style: pw.TextStyle(fontSize: halfLetter ? 10 : 8, color: ink, fontWeight: pw.FontWeight.bold)),
+                ]),
+              )),
+            ]),
+            pw.SizedBox(height: halfLetter ? 12 : 7),
+            pw.Center(child: pw.Text('DATOS DEL CLIENTE', style: pw.TextStyle(color: purple, fontSize: halfLetter ? 10 : 8, fontWeight: pw.FontWeight.bold))),
+            pw.SizedBox(height: 5),
+            field('Nombre', _str(order['client_name'], 'No registrado')),
+            field('Teléfono / WhatsApp', _str(order['client_phone'])),
+            pw.Container(
+              padding: pw.EdgeInsets.all(halfLetter ? 11 : 7),
+              decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(7)),
+              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+                pw.Center(child: pw.Text('INFORMACIÓN DEL EQUIPO', style: pw.TextStyle(color: purple, fontSize: halfLetter ? 10 : 8, fontWeight: pw.FontWeight.bold))),
+                pw.SizedBox(height: 6),
+                pw.Center(child: pw.Text((_str(order['brand']) + ' ' + _str(order['model'])).trim(),
+                  style: pw.TextStyle(fontSize: halfLetter ? 15 : 11, color: ink, fontWeight: pw.FontWeight.bold))),
+                pw.SizedBox(height: 5),
+                field('Servicio solicitado', _str(order['service_name'], 'Diagnóstico')),
+                if (_str(order['imei']).trim().isNotEmpty) field('IMEI', _str(order['imei'])),
+                if (_str(order['serial']).trim().isNotEmpty) field('Número de serie', _str(order['serial'])),
+              ]),
+            ),
+            pw.SizedBox(height: halfLetter ? 10 : 6),
+            field('Falla reportada por el cliente', _str(order['failure_description'], 'No especificada')),
+            field('Condición física al recibir', _str(order['condition_note'], 'Sin observaciones registradas')),
+            field('Accesorios recibidos', _str(order['accessories'], 'No especificados')),
+            if (_num(order['paid']) > 0) ...[
+              pw.Container(
+                padding: pw.EdgeInsets.all(halfLetter ? 8 : 5),
+                decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(6)),
+                child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+                  pw.Text('ANTICIPO RECIBIDO', style: labelStyle),
+                  pw.Text(_money(order['paid']), style: pw.TextStyle(color: purple, fontSize: halfLetter ? 12 : 9, fontWeight: pw.FontWeight.bold)),
+                ]),
+              ),
+              pw.SizedBox(height: smallGap),
+            ],
+            pw.Container(height: .7, color: line),
+            pw.SizedBox(height: halfLetter ? 8 : 5),
+            pw.Text(
+              'Este comprobante acredita únicamente la recepción del equipo y los datos declarados al ingreso. El diagnóstico, presupuesto y cualquier trabajo adicional se comunicarán para su autorización.',
+              textAlign: pw.TextAlign.justify,
+              style: pw.TextStyle(fontSize: halfLetter ? 8 : 6, color: muted),
+            ),
+            pw.SizedBox(height: halfLetter ? 17 : 12),
+            pw.Center(child: pw.Text('Firma del cliente: __________________________________',
+              style: pw.TextStyle(fontSize: halfLetter ? 8 : 6, color: ink))),
+            pw.SizedBox(height: halfLetter ? 9 : 5),
+            pw.Center(child: pw.Text('Conserve este comprobante y solicite informes en sucursal.',
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(fontSize: halfLetter ? 8 : 6, color: purple, fontWeight: pw.FontWeight.bold))),
+          ],
+        ),
       ));
       PdfRaster? raster;
       await for (final page in Printing.raster(await doc.save(), pages: const [0], dpi: 180)) {
         raster = page;
         break;
       }
-      if (raster == null) throw StateError('No se pudo generar la imagen del comprobante.');
+      if (raster == null) throw StateError('No se pudo generar la imagen del ticket de recepción.');
       final directory = await getTemporaryDirectory();
-      final file = File('${directory.path}/recepcion-${_str(order['folio'])}.png');
+      final file = File(directory.path + '/recepcion-' + _str(order['folio']) + '.png');
       await file.writeAsBytes(await raster.toPng(), flush: true);
-      final message = 'Hola ${_str(order['client_name'], 'No registrado')}. Te compartimos la imagen de tu comprobante de recepción. Conserva este registro para cualquier aclaración.';
+      final message = 'Hola ' + _str(order['client_name'], 'cliente') + '. Te compartimos tu comprobante de recepción. Conserva este ticket para cualquier aclaración.';
       await ExternalActivitySessionGuard.run(() => SharePlus.instance.share(ShareParams(
-        files: [XFile(file.path)], text: message,
-        subject: 'Comprobante de recepción ${_str(order['folio'])}',
+        files: [XFile(file.path)],
+        text: message,
+        subject: 'Recepción de equipo ' + _str(order['folio']),
       )));
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo generar o compartir el comprobante: $error')),
+          SnackBar(content: Text('No se pudo generar o compartir el ticket: $error')),
         );
       }
     }
