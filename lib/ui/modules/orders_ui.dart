@@ -909,7 +909,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       }
       doc.addPage(pw.Page(
         pageFormat: pageFormat,
-        margin: EdgeInsets.all(halfLetter ? 9 * PdfPageFormat.mm : 8 * PdfPageFormat.mm),
+        margin: pw.EdgeInsets.all(halfLetter ? 9 * PdfPageFormat.mm : 8 * PdfPageFormat.mm),
         build: (_) => pw.Container(
           color: PdfColors.white,
           child: pw.Column(
