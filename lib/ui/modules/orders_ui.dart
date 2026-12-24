@@ -881,11 +881,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       final halfLetter = values[3] == 'half_letter_landscape';
       final paperWidth = values[4] == '58' ? 58.0 : 80.0;
       final doc = pw.Document();
-      final purple = PdfColor.fromInt(0xFF6C4AB6);
-      final palePurple = PdfColor.fromInt(0xFFF1ECF8);
-      final ink = PdfColor.fromInt(0xFF282234);
-      final muted = PdfColor.fromInt(0xFF766E80);
-      final line = PdfColor.fromInt(0xFFE4DDED);
+      const purple = PdfColor.fromInt(0xFF6C4AB6);
+      const palePurple = PdfColor.fromInt(0xFFF1ECF8);
+      const ink = PdfColor.fromInt(0xFF282234);
+      const muted = PdfColor.fromInt(0xFF766E80);
+      const line = PdfColor.fromInt(0xFFE4DDED);
       final labelStyle = pw.TextStyle(fontSize: halfLetter ? 9 : 7, color: muted, fontWeight: pw.FontWeight.bold);
       final valueStyle = pw.TextStyle(fontSize: halfLetter ? 11 : 8, color: ink);
       final smallGap = halfLetter ? 7.0 : 4.0;
@@ -913,12 +913,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 17 : 12, fontWeight: pw.FontWeight.bold)),
                 if (businessAddress.isNotEmpty) pw.Text(businessAddress, textAlign: pw.TextAlign.center,
                   style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 8 : 6)),
-                if (businessPhone.isNotEmpty) pw.Text('Tel. ' + businessPhone, textAlign: pw.TextAlign.center,
+                if (businessPhone.isNotEmpty) pw.Text('Tel. $businessPhone', textAlign: pw.TextAlign.center,
                   style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 8 : 6)),
                 pw.SizedBox(height: 6),
                 pw.Text('RECEPCIÓN DE EQUIPO', textAlign: pw.TextAlign.center,
                   style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 17 : 12, fontWeight: pw.FontWeight.bold)),
-                pw.Text('COMPROBANTE DE INGRESO · FOLIO ' + _str(order['folio']),
+                pw.Text('COMPROBANTE DE INGRESO · FOLIO ${_str(order['folio'])}',
                   textAlign: pw.TextAlign.center,
                   style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 8 : 6)),
               ]),
@@ -956,7 +956,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
                 pw.Center(child: pw.Text('INFORMACIÓN DEL EQUIPO', style: pw.TextStyle(color: purple, fontSize: halfLetter ? 10 : 8, fontWeight: pw.FontWeight.bold))),
                 pw.SizedBox(height: 6),
-                pw.Center(child: pw.Text((_str(order['brand']) + ' ' + _str(order['model'])).trim(),
+                pw.Center(child: pw.Text('${_str(order['brand'])} ${_str(order['model'])}'.trim(),
                   style: pw.TextStyle(fontSize: halfLetter ? 15 : 11, color: ink, fontWeight: pw.FontWeight.bold))),
                 pw.SizedBox(height: 5),
                 field('Servicio solicitado', _str(order['service_name'], 'Diagnóstico')),
@@ -1003,13 +1003,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       }
       if (raster == null) throw StateError('No se pudo generar la imagen del ticket de recepción.');
       final directory = await getTemporaryDirectory();
-      final file = File(directory.path + '/recepcion-' + _str(order['folio']) + '.png');
+      final file = File('${directory.path}/recepcion-${_str(order['folio'])}.png');
       await file.writeAsBytes(await raster.toPng(), flush: true);
-      final message = 'Hola ' + _str(order['client_name'], 'cliente') + '. Te compartimos tu comprobante de recepción. Conserva este ticket para cualquier aclaración.';
+      final message = 'Hola ${_str(order['client_name'], 'cliente')}. Te compartimos tu comprobante de recepción. Conserva este ticket para cualquier aclaración.';
       await ExternalActivitySessionGuard.run(() => SharePlus.instance.share(ShareParams(
         files: [XFile(file.path)],
         text: message,
-        subject: 'Recepción de equipo ' + _str(order['folio']),
+        subject: 'Recepción de equipo ${_str(order['folio'])}',
       )));
     } catch (error) {
       if (mounted) {
