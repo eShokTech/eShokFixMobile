@@ -31,12 +31,21 @@ class EShokFixMobileApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: _appNavigatorKey,
-      title: 'eShokFix',
-      debugShowCheckedModeBanner: false,
-      theme: buildEShokFixTheme(),
-      home: const StoreGate(),
+    return ValueListenableBuilder<String>(
+      valueListenable: eShokThemePreference,
+      builder: (context, preference, _) => MaterialApp(
+        navigatorKey: _appNavigatorKey,
+        title: 'eShokFix',
+        debugShowCheckedModeBanner: false,
+        theme: buildEShokFixTheme(),
+        darkTheme: buildEShokFixDarkTheme(),
+        themeMode: switch (preference) {
+          'dark' => ThemeMode.dark,
+          'system' => ThemeMode.system,
+          _ => ThemeMode.light,
+        },
+        home: const StoreGate(),
+      ),
     );
   }
 }
@@ -59,7 +68,12 @@ class _StoreGateState extends State<StoreGate> {
     // Licensed installs must not be populated with the single-device demo shop.
     // The license is restored before opening SQLite, so new branches start clean.
     final license = await MultibranchLicenseService.shared.restore();
-    return LocalStore.open(seedDemo: license == null);
+    final store = await LocalStore.open(seedDemo: license == null);
+    final savedTheme = await store.setting('appearance.theme', fallback: 'light');
+    eShokThemePreference.value = const {'light', 'dark', 'system'}.contains(savedTheme)
+        ? savedTheme
+        : 'light';
+    return store;
   }
 
   @override
