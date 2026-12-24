@@ -69,7 +69,19 @@ class _StoreGateState extends State<StoreGate> {
     // The license is restored before opening SQLite, so new branches start clean.
     final license = await MultibranchLicenseService.shared.restore();
     final store = await LocalStore.open(seedDemo: license == null);
-    final savedTheme = await store.setting('appearance.theme', fallback: 'light');
+    // Theme restoration runs before AuthGate, so it must not use the
+    // permission-guarded LocalStore.setting() API. Read this non-sensitive
+    // appearance preference directly from SQLite during bootstrap.
+    final themeRows = await store.db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: ['appearance.theme'],
+      limit: 1,
+    );
+    final savedTheme = themeRows.isEmpty
+        ? 'light'
+        : (themeRows.first['value'] as String? ?? 'light');
     eShokThemePreference.value = const {'light', 'dark', 'system'}.contains(savedTheme)
         ? savedTheme
         : 'light';
