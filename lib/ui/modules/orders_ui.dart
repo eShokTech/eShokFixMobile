@@ -1031,8 +1031,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       final file = File('${directory.path}/recepcion-${_str(order['folio'])}.png');
       await file.writeAsBytes(await raster.toPng(), flush: true);
       final message = 'Hola ${_str(order['client_name'], 'cliente')}. Te compartimos tu comprobante de recepción. Conserva este ticket para cualquier aclaración.';
-      final recipient = _str(order['whatsapp'], _str(order['client_phone']))
-          .replaceAll(RegExp(r'[^0-9]'), '');
+      final savedWhatsapp = _str(order['whatsapp']).trim();
+      final recipientSource = savedWhatsapp.isNotEmpty
+          ? savedWhatsapp
+          : _str(order['client_phone']).trim();
+      final recipient = recipientSource.replaceAll(RegExp(r'[^0-9]'), '');
+      if (recipient.isEmpty) {
+        throw StateError('El cliente no tiene un número de WhatsApp o teléfono registrado.');
+      }
       await ExternalActivitySessionGuard.launchAndWaitForResume(() async {
         final opened = await const MethodChannel('com.eshokfix.mobile/share')
             .invokeMethod<bool>('shareQuotationImage', {
@@ -1413,19 +1419,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     }
   }
 
-  Future<void> _editIntakeRecord() async {
-    if (!_can('orders.manage')) return;
-    final order = await widget.store.order(widget.orderId);
-    if (order == null || !mounted) return;
+  bool get _isInternalAdmin =>
+      widget.store.authenticatedUser?.role.toUpperCase() == 'ADMIN';
 
+  Future<void> _editIntakeRecord() async {
+    if (!_isInternalAdmin) return;
     final pinController = TextEditingController();
     final pin = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: const Text('Autorización de administrador'),
+        title: const Text('Acceso de administrador'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Para corregir el registro de ingreso, confirma el PIN de seis dígitos del administrador.'),
+          const Text('Esta herramienta interna permite corregir el registro y los importes de la orden. Confirma el PIN del administrador.'),
           const SizedBox(height: 12),
           TextField(
             controller: pinController,
@@ -1458,87 +1464,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     }
     if (!mounted) return;
 
-    final clientName = TextEditingController(text: _str(order['client_name']));
-    final clientPhone = TextEditingController(text: _str(order['client_phone']));
-    final clientWhatsapp = TextEditingController(text: _str(order['whatsapp']));
-    final brand = TextEditingController(text: _str(order['brand']));
-    final model = TextEditingController(text: _str(order['model']));
-    final equipmentType = TextEditingController(text: _str(order['device_type'], 'Teléfono'));
-    final service = TextEditingController(text: _str(order['service_name']));
-    final failure = TextEditingController(text: _str(order['failure_description']));
-    final condition = TextEditingController(text: _str(order['condition_note']));
-    final accessories = TextEditingController(text: _str(order['accessories']));
-    final imei = TextEditingController(text: _str(order['imei']));
-    final serial = TextEditingController(text: _str(order['serial']));
-    final controllers = [clientName, clientPhone, clientWhatsapp, brand, model, equipmentType, service, failure, condition, accessories, imei, serial];
-    final formKey = GlobalKey<FormState>();
-    try {
-      final save = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Editar registro de ingreso'),
-          content: SizedBox(
-            width: 480,
-            child: Form(
-              key: formKey,
-              child: SingleChildScrollView(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  TextFormField(controller: clientName, decoration: const InputDecoration(labelText: 'Nombre del cliente'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe el nombre del cliente.' : null),
-                  TextFormField(controller: clientPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Teléfono')),
-                  TextFormField(controller: clientWhatsapp, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'WhatsApp')),
-                  const SizedBox(height: 8),
-                  TextFormField(controller: brand, decoration: const InputDecoration(labelText: 'Marca'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe la marca.' : null),
-                  TextFormField(controller: model, decoration: const InputDecoration(labelText: 'Modelo'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe el modelo.' : null),
-                  TextFormField(controller: equipmentType, decoration: const InputDecoration(labelText: 'Tipo de equipo')),
-                  TextFormField(controller: service, decoration: const InputDecoration(labelText: 'Servicio solicitado'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe el servicio.' : null),
-                  TextFormField(controller: failure, maxLines: 2, decoration: const InputDecoration(labelText: 'Falla reportada'), validator: (v) => v == null || v.trim().isEmpty ? 'Describe la falla reportada.' : null),
-                  TextFormField(controller: condition, maxLines: 2, decoration: const InputDecoration(labelText: 'Condición física al recibir')),
-                  TextFormField(controller: accessories, decoration: const InputDecoration(labelText: 'Accesorios recibidos')),
-                  TextFormField(controller: imei, decoration: const InputDecoration(labelText: 'IMEI')),
-                  TextFormField(controller: serial, decoration: const InputDecoration(labelText: 'Número de serie')),
-                ]),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () { if (formKey.currentState!.validate()) Navigator.pop(ctx, true); }, child: const Text('Guardar cambios')),
-          ],
-        ),
-      );
-      if (save != true || !mounted) return;
-      await widget.store.updateOrderIntakeRecord(
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => InternalOrderEditorPage(
+        store: widget.store,
         orderId: widget.orderId,
-        clientName: clientName.text,
-        clientPhone: clientPhone.text,
-        clientWhatsapp: clientWhatsapp.text,
-        brand: brand.text,
-        model: model.text,
-        equipmentType: equipmentType.text,
-        serviceName: service.text,
-        failure: failure.text,
-        condition: condition.text,
-        accessories: accessories.text,
-        imei: imei.text,
-        serial: serial.text,
-      );
-      if (!mounted) return;
-      setState(_refresh);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Registro de ingreso actualizado. El cambio quedó guardado en auditoría.')),
-      );
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo actualizar el registro de ingreso: $error')),
-        );
-      }
-    } finally {
-      for (final controller in controllers) {
-        controller.dispose();
-      }
-    }
+      ),
+    ));
+    if (mounted) setState(_refresh);
   }
 
   Future<void> _deleteOrderPermanently() async {
@@ -3102,7 +3034,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         const SectionHeading('Historial de la orden'), const SizedBox(height: 8),
         FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvents(widget.orderId), builder: (context, eventSnap) => Column(children: (eventSnap.data ?? []).map((e) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.radio_button_checked, color: eShokPurple, size: 18), title: Text(_str(e['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(e['created_at'])}  ·  ${_str(e['from_status']).isEmpty ? 'Inicio' : OrderWorkflow.label(_str(e['from_status']))} → ${_str(e['to_status']).isEmpty ? '—' : OrderWorkflow.label(_str(e['to_status']))}', style: const TextStyle(fontSize: 9)))).toList())),
         ])),
-        if (_can('orders.manage')) ...[
+        if (_isInternalAdmin) ...[
           const SizedBox(height: 14),
           OutlinedButton.icon(
             onPressed: _editIntakeRecord,
@@ -3136,6 +3068,349 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
 }
 
  
+
+
+class InternalOrderEditorPage extends StatefulWidget {
+  const InternalOrderEditorPage({
+    super.key,
+    required this.store,
+    required this.orderId,
+  });
+
+  final LocalStore store;
+  final int orderId;
+
+  @override
+  State<InternalOrderEditorPage> createState() => _InternalOrderEditorPageState();
+}
+
+class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _clientName = TextEditingController();
+  final _clientPhone = TextEditingController();
+  final _clientWhatsapp = TextEditingController();
+  final _brand = TextEditingController();
+  final _model = TextEditingController();
+  final _equipmentType = TextEditingController();
+  final _service = TextEditingController();
+  final _failure = TextEditingController();
+  final _condition = TextEditingController();
+  final _accessories = TextEditingController();
+  final _imei = TextEditingController();
+  final _serial = TextEditingController();
+  final _labor = TextEditingController();
+  final _parts = TextEditingController();
+  final _discount = TextEditingController();
+  final _paid = TextEditingController();
+  String _paymentMethod = 'EFECTIVO';
+  bool _loading = true;
+  bool _saving = false;
+  String _folio = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [
+      _clientName, _clientPhone, _clientWhatsapp, _brand, _model,
+      _equipmentType, _service, _failure, _condition, _accessories,
+      _imei, _serial, _labor, _parts, _discount, _paid,
+    ]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  double _amount(TextEditingController controller) =>
+      double.tryParse(controller.text.trim().replaceAll(',', '.')) ?? 0;
+
+  double get _total =>
+      (_amount(_labor) + _amount(_parts) - _amount(_discount))
+          .clamp(0.0, double.infinity).toDouble();
+
+  double get _remaining =>
+      (_total - _amount(_paid)).clamp(0.0, double.infinity).toDouble();
+
+  String _amountText(Object? value) =>
+      ((value as num?)?.toDouble() ?? 0).toStringAsFixed(2);
+
+  Future<void> _load() async {
+    try {
+      final order = await widget.store.order(widget.orderId);
+      if (order == null) throw StateError('No se encontró el expediente.');
+      if (!mounted) return;
+      _folio = _str(order['folio']);
+      _clientName.text = _str(order['client_name']);
+      _clientPhone.text = _str(order['client_phone']);
+      _clientWhatsapp.text = _str(order['whatsapp']);
+      _brand.text = _str(order['brand']);
+      _model.text = _str(order['model']);
+      _equipmentType.text = _str(order['device_type'], 'Teléfono');
+      _service.text = _str(order['service_name']);
+      _failure.text = _str(order['failure_description']);
+      _condition.text = _str(order['condition_note']);
+      _accessories.text = _str(order['accessories']);
+      _imei.text = _str(order['imei']);
+      _serial.text = _str(order['serial']);
+      _labor.text = _amountText(order['labor']);
+      _parts.text = _amountText(order['parts_total']);
+      _discount.text = _amountText(order['discount']);
+      _paid.text = _amountText(order['paid']);
+      setState(() => _loading = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo cargar el editor interno: $error')),
+      );
+    }
+  }
+
+  InputDecoration _decoration(String label, {String? hint}) =>
+      InputDecoration(labelText: label, hintText: hint);
+
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    bool required = false,
+    bool number = false,
+    int lines = 1,
+    ValueChanged<String>? onChanged,
+  }) => TextFormField(
+    controller: controller,
+    keyboardType: number
+        ? const TextInputType.numberWithOptions(decimal: true)
+        : TextInputType.text,
+    maxLines: lines,
+    decoration: _decoration(label),
+    validator: required
+        ? (value) => value == null || value.trim().isEmpty ? 'Dato obligatorio.' : null
+        : null,
+    onChanged: onChanged,
+  );
+
+  Widget _pair(Widget first, Widget second) {
+    if (MediaQuery.sizeOf(context).width < 520) {
+      return Column(children: [
+        first,
+        const SizedBox(height: 8),
+        second,
+      ]);
+    }
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: first),
+      const SizedBox(width: 12),
+      Expanded(child: second),
+    ]);
+  }
+
+  Widget _section(String title, String subtitle, IconData icon, List<Widget> children) =>
+      GlassCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, color: eShokPurple, size: 21),
+            const SizedBox(width: 9),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: eShokInk)),
+              if (subtitle.isNotEmpty)
+                Text(subtitle, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+            ])),
+          ]),
+          const SizedBox(height: 14),
+          ...children,
+        ]),
+      );
+
+  Widget _financeSummary() => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF4EFFA),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: eShokPurpleLight),
+    ),
+    child: Column(children: [
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        const Text('Total del servicio', style: TextStyle(fontSize: 12, color: Color(0xFF766D81), fontWeight: FontWeight.w700)),
+        Text(_money(_total), style: const TextStyle(fontSize: 17, color: eShokInk, fontWeight: FontWeight.w900)),
+      ]),
+      const SizedBox(height: 7),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        const Text('Anticipo registrado', style: TextStyle(fontSize: 12, color: Color(0xFF766D81), fontWeight: FontWeight.w700)),
+        Text(_money(_amount(_paid)), style: const TextStyle(fontSize: 13, color: eShokPurple, fontWeight: FontWeight.w900)),
+      ]),
+      const Divider(height: 16),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        const Text('Saldo pendiente', style: TextStyle(fontSize: 12, color: Color(0xFF766D81), fontWeight: FontWeight.w700)),
+        Text(_money(_remaining), style: const TextStyle(fontSize: 16, color: eShokPurple, fontWeight: FontWeight.w900)),
+      ]),
+    ]),
+  );
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    final amounts = [_amount(_labor), _amount(_parts), _amount(_discount), _amount(_paid)];
+    if (amounts.any((value) => !value.isFinite || value < 0)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Revisa los importes. Deben ser valores válidos y no negativos.')),
+      );
+      return;
+    }
+    if (_amount(_discount) > _amount(_labor) + _amount(_parts)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('El descuento no puede superar mano de obra más refacciones.')),
+      );
+      return;
+    }
+    if (_amount(_paid) > _total) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('El anticipo no puede superar el total del servicio.')),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await widget.store.updateOrderIntakeRecord(
+        orderId: widget.orderId,
+        clientName: _clientName.text,
+        clientPhone: _clientPhone.text,
+        clientWhatsapp: _clientWhatsapp.text,
+        brand: _brand.text,
+        model: _model.text,
+        equipmentType: _equipmentType.text,
+        serviceName: _service.text,
+        failure: _failure.text,
+        condition: _condition.text,
+        accessories: _accessories.text,
+        imei: _imei.text,
+        serial: _serial.text,
+        labor: _amount(_labor),
+        parts: _amount(_parts),
+        discount: _amount(_discount),
+        targetPaid: _amount(_paid),
+        paymentMethod: _paymentMethod,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Registro y datos financieros actualizados.')),
+      );
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudieron guardar los cambios: $error')),
+      );
+      setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: eShokCanvas,
+    appBar: AppBar(
+      title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Editor interno'),
+        Text(_folio.isEmpty ? 'Registro de ingreso' : _folio,
+          style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+      ]),
+    ),
+    body: _loading
+        ? const Center(child: CircularProgressIndicator())
+        : Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF6E7),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE9D2A3)),
+                  ),
+                  child: const Row(children: [
+                    Icon(Icons.lock_outline, color: Color(0xFF9A6A28), size: 19),
+                    SizedBox(width: 9),
+                    Expanded(child: Text('Herramienta privada de administración y pruebas. Los ajustes financieros quedan registrados en auditoría y caja.',
+                      style: TextStyle(fontSize: 11, color: Color(0xFF735628), height: 1.35))),
+                  ]),
+                ),
+                const SizedBox(height: 12),
+                _section('Cliente', 'Datos de contacto del expediente', Icons.person_outline, [
+                  _field(_clientName, 'Nombre', required: true),
+                  const SizedBox(height: 8),
+                  _pair(
+                    _field(_clientPhone, 'Teléfono'),
+                    _field(_clientWhatsapp, 'WhatsApp'),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                _section('Equipo', 'Identificación del dispositivo', Icons.devices_other, [
+                  _pair(
+                    _field(_brand, 'Marca', required: true),
+                    _field(_model, 'Modelo', required: true),
+                  ),
+                  const SizedBox(height: 8),
+                  _field(_equipmentType, 'Tipo de equipo'),
+                  const SizedBox(height: 8),
+                  _pair(_field(_imei, 'IMEI'), _field(_serial, 'Número de serie')),
+                  const SizedBox(height: 8),
+                  _field(_condition, 'Condición física al recibir', lines: 2),
+                  const SizedBox(height: 8),
+                  _field(_accessories, 'Accesorios recibidos'),
+                ]),
+                const SizedBox(height: 12),
+                _section('Servicio y diagnóstico', 'Información capturada al recibir', Icons.build_outlined, [
+                  _field(_service, 'Servicio solicitado', required: true),
+                  const SizedBox(height: 8),
+                  _field(_failure, 'Falla reportada por el cliente', required: true, lines: 3),
+                ]),
+                const SizedBox(height: 12),
+                _section('Importes', 'Ajusta el total y el anticipo registrado', Icons.payments_outlined, [
+                  _pair(
+                    _field(_labor, 'Mano de obra', number: true, onChanged: (_) => setState(() {})),
+                    _field(_parts, 'Refacciones', number: true, onChanged: (_) => setState(() {})),
+                  ),
+                  const SizedBox(height: 8),
+                  _pair(
+                    _field(_discount, 'Descuento', number: true, onChanged: (_) => setState(() {})),
+                    _field(_paid, 'Anticipo recibido', number: true, onChanged: (_) => setState(() {})),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: _paymentMethod,
+                    decoration: const InputDecoration(labelText: 'Medio para el ajuste de anticipo'),
+                    items: FinancialRules.paymentMethods.map((method) =>
+                      DropdownMenuItem(value: method, child: Text(method))).toList(),
+                    onChanged: (value) => setState(() => _paymentMethod = value ?? _paymentMethod),
+                  ),
+                  const SizedBox(height: 12),
+                  _financeSummary(),
+                ]),
+                const SizedBox(height: 16),
+                Row(children: [
+                  Expanded(child: OutlinedButton(
+                    onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                    child: const Text('Cancelar'),
+                  )),
+                  const SizedBox(width: 10),
+                  Expanded(child: FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.save_outlined),
+                    label: Text(_saving ? 'Guardando…' : 'Guardar cambios'),
+                  )),
+                ]),
+              ],
+            ),
+          ),
+  );
+}
 
 class OrderDetailSectionPage extends StatelessWidget {
   const OrderDetailSectionPage({super.key, required this.title, required this.child});
