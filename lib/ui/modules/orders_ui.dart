@@ -3187,9 +3187,17 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
         : TextInputType.text,
     maxLines: lines,
     decoration: _decoration(label),
-    validator: required
-        ? (value) => value == null || value.trim().isEmpty ? 'Dato obligatorio.' : null
-        : null,
+    validator: (value) {
+      final text = value?.trim() ?? '';
+      if (required && text.isEmpty) return 'Dato obligatorio.';
+      if (number) {
+        final parsed = double.tryParse(text.replaceAll(',', '.'));
+        if (parsed == null || !parsed.isFinite || parsed < 0) {
+          return 'Escribe un importe válido igual o mayor que cero.';
+        }
+      }
+      return null;
+    },
     onChanged: onChanged,
   );
 
