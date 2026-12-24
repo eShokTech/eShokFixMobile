@@ -315,21 +315,54 @@ class MainActivity : FlutterFragmentActivity() {
                                 "El cliente no tiene un número mexicano válido registrado para WhatsApp."
                             )
                         }
-                        val message = call.argument<String>("text").orEmpty()
-                        val uri = Uri.parse(
-                            "https://wa.me/$international?text=" + android.net.Uri.encode(message)
-                        )
-                        // Public click-to-chat opens the exact number, whether saved or not.
-                        val intent = Intent(Intent.ACTION_VIEW, uri).apply { setPackage("com.whatsapp.w4b") }
-                        try {
-                            startActivity(intent)
-                        } catch (_: Exception) {
-                            intent.setPackage("com.whatsapp")
-                            startActivity(intent)
+                        val path = call.argument<String>("path")
+                            ?: throw IllegalArgumentException("No se indicó el comprobante que se va a compartir.")
+                        val image = File(path)
+                        if (!image.exists() || !image.isFile || image.length() !in 256L..(15L * 1024 * 1024)) {
+                            throw IllegalArgumentException("La imagen del comprobante no existe o supera el tamaño permitido.")
                         }
+
+                        val whatsappTargets = listOf("com.whatsapp.w4b", "com.whatsapp")
+                        val whatsappPackage = whatsappTargets.firstOrNull { target ->
+                            try {
+                                @Suppress("DEPRECATION")
+                                packageManager.getPackageInfo(target, 0)
+                                true
+                            } catch (_: PackageManager.NameNotFoundException) {
+                                false
+                            }
+                        } ?: throw IllegalStateException(
+                            "Instala WhatsApp o WhatsApp Business para compartir el comprobante."
+                        )
+
+                        val uri = FileProvider.getUriForFile(
+                            this,
+                            "$packageName.fileprovider",
+                            image
+                        )
+                        val jid = "$international@s.whatsapp.net"
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            setPackage(whatsappPackage)
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_TEXT, call.argument<String>("text").orEmpty())
+                            putExtra("jid", jid)
+                            clipData = android.content.ClipData.newUri(
+                                contentResolver,
+                                "Comprobante digital de recepción",
+                                uri
+                            )
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        grantUriPermission(
+                            whatsappPackage,
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                        startActivity(sendIntent)
                         result.success(true)
                     } catch (error: Exception) {
-                        result.error("WHATSAPP_DIRECT_CHAT_FAILED", error.message, null)
+                        result.error("WHATSAPP_MEDIA_SHARE_FAILED", error.message, null)
                     }
                 }
                 else -> result.notImplemented()

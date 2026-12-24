@@ -880,37 +880,147 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       if (phone.length != 12 || !phone.startsWith('52')) {
         throw StateError('El cliente no tiene un número mexicano válido registrado para WhatsApp.');
       }
+
       final total = _num(order['total']);
       final paid = _num(order['paid']);
       final balance = (total - paid).clamp(0.0, double.infinity);
-      final message = [
-        'Hola ${_str(order['client_name'], 'cliente')}. Te compartimos el registro digital de recepción de tu equipo.',
-        '',
-        'Folio: ${_str(order['folio'])}',
-        'Equipo: ${_str(order['brand'])} ${_str(order['model'])}',
-        'Servicio: ${_str(order['service_name'], 'Diagnóstico')}',
-        'Falla reportada: ${_str(order['failure_description'], 'No especificada')}',
-        'Fecha de ingreso: ${_date(order['received_at'])}',
-        if (total > 0) 'Total: ${_money(total)}',
-        if (paid > 0) 'Anticipo: ${_money(paid)}',
-        if (total > 0) 'Saldo pendiente: ${_money(balance)}',
-        '',
-        'Este aviso confirma la recepción del equipo y los datos declarados al ingreso. El diagnóstico y cualquier trabajo adicional se comunicarán para su autorización.',
-        'Conserva este mensaje para cualquier aclaración.',
-      ].join('\n');
-      final uri = Uri.https('wa.me', '/$phone', {'text': message});
-      final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(
-        () => launchUrl(uri, mode: LaunchMode.externalApplication),
+      final folio = _str(order['folio'], 'SIN-FOLIO');
+      final message = 'Hola ${_str(order['client_name'], 'cliente')}. Te compartimos el comprobante digital de recepción de tu equipo. Folio: $folio.';
+
+      // Render a real receipt image. WhatsApp receives the PNG as EXTRA_STREAM,
+      // not only a click-to-chat URL with prefilled text.
+      final purple = PdfColor(0.42, 0.29, 0.71);
+      final palePurple = PdfColor(0.96, 0.94, 0.99);
+      final ink = PdfColor(0.12, 0.10, 0.17);
+      final muted = PdfColor(0.48, 0.45, 0.53);
+      pw.Widget receiptLine(String label, String value) => pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 4),
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.SizedBox(
+              width: 25 * PdfPageFormat.mm,
+              child: pw.Text(label, style: pw.TextStyle(
+                color: muted, fontSize: 7.5, fontWeight: pw.FontWeight.bold,
+              )),
+            ),
+            pw.Expanded(child: pw.Text(
+              value.isEmpty ? 'No registrado' : value,
+              style: pw.TextStyle(color: ink, fontSize: 8.5),
+            )),
+          ],
+        ),
       );
+
+      final document = pw.Document();
+      document.addPage(pw.Page(
+        pageFormat: PdfPageFormat(
+          80 * PdfPageFormat.mm,
+          205 * PdfPageFormat.mm,
+          marginAll: 5 * PdfPageFormat.mm,
+        ),
+        build: (_) => pw.Container(
+          decoration: pw.BoxDecoration(
+            color: PdfColors.white,
+            border: pw.Border.all(color: purple, width: 1.2),
+            borderRadius: pw.BorderRadius.circular(10),
+          ),
+          padding: const pw.EdgeInsets.all(10),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.Center(child: pw.Text(
+                'eShokFix',
+                style: pw.TextStyle(color: purple, fontSize: 19, fontWeight: pw.FontWeight.bold),
+              )),
+              pw.SizedBox(height: 3),
+              pw.Center(child: pw.Text(
+                'COMPROBANTE DIGITAL DE RECEPCIÓN',
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(color: ink, fontSize: 8, fontWeight: pw.FontWeight.bold),
+              )),
+              pw.SizedBox(height: 7),
+              pw.Container(
+                padding: const pw.EdgeInsets.all(8),
+                decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(7)),
+                child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                  pw.Text('FOLIO', style: pw.TextStyle(color: muted, fontSize: 7, fontWeight: pw.FontWeight.bold)),
+                  pw.SizedBox(height: 2),
+                  pw.Text(folio, style: pw.TextStyle(color: purple, fontSize: 15, fontWeight: pw.FontWeight.bold)),
+                  pw.SizedBox(height: 5),
+                  pw.Text('${_str(order['brand'])} ${_str(order['model'])}'.trim(),
+                    style: pw.TextStyle(color: ink, fontSize: 12, fontWeight: pw.FontWeight.bold)),
+                ]),
+              ),
+              pw.SizedBox(height: 7),
+              pw.Text('DATOS DEL CLIENTE', style: pw.TextStyle(color: purple, fontSize: 8, fontWeight: pw.FontWeight.bold)),
+              receiptLine('Cliente', _str(order['client_name'])),
+              receiptLine('Teléfono', _str(order['client_phone'])),
+              receiptLine('WhatsApp', _str(order['whatsapp'])),
+              pw.Divider(color: PdfColors.grey300),
+              pw.Text('DATOS DE RECEPCIÓN', style: pw.TextStyle(color: purple, fontSize: 8, fontWeight: pw.FontWeight.bold)),
+              receiptLine('Fecha', _date(order['received_at'])),
+              receiptLine('Servicio', _str(order['service_name'], 'Diagnóstico')),
+              receiptLine('Falla', _str(order['failure_description'], 'No especificada')),
+              receiptLine('Condición', _str(order['condition_note'])),
+              receiptLine('Accesorios', _str(order['accessories'])),
+              pw.Divider(color: PdfColors.grey300),
+              pw.Text('RESUMEN', style: pw.TextStyle(color: purple, fontSize: 8, fontWeight: pw.FontWeight.bold)),
+              receiptLine('Total', _money(total)),
+              receiptLine('Anticipo', _money(paid)),
+              receiptLine('Restante', _money(balance)),
+              pw.Spacer(),
+              pw.Container(
+                padding: const pw.EdgeInsets.all(8),
+                decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(7)),
+                child: pw.Text(
+                  'Este aviso digital confirma la recepción del equipo y los datos declarados al ingreso. El diagnóstico y cualquier trabajo adicional se comunicarán para su autorización. Conserve este comprobante para cualquier aclaración.',
+                  textAlign: pw.TextAlign.justify,
+                  style: pw.TextStyle(color: muted, fontSize: 7, lineSpacing: 1.4),
+                ),
+              ),
+              pw.SizedBox(height: 5),
+              pw.Center(child: pw.Text(
+                'Documento informativo · Sin firma requerida',
+                style: pw.TextStyle(color: muted, fontSize: 6.5),
+              )),
+            ],
+          ),
+        ),
+      ));
+
+      PdfRaster? raster;
+      await for (final page in Printing.raster(await document.save(), pages: const [0], dpi: 180)) {
+        raster = page;
+        break;
+      }
+      if (raster == null) {
+        throw StateError('No se pudo generar la imagen del comprobante.');
+      }
+
+      final directory = await getTemporaryDirectory();
+      final safeFolio = folio.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+      final imageFile = File('${directory.path}/recepcion-$safeFolio-${DateTime.now().microsecondsSinceEpoch}.png');
+      await imageFile.writeAsBytes(await raster.toPng(), flush: true);
+
+      final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(() async {
+        final opened = await const MethodChannel('com.eshokfix.mobile/share')
+            .invokeMethod<bool>('shareQuotationImage', {
+          'path': imageFile.path,
+          'text': message,
+          'recipient': phone,
+        });
+        return opened == true;
+      });
       if (!launched && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo abrir la conversación de WhatsApp.')),
+          const SnackBar(content: Text('No se pudo abrir WhatsApp para compartir el comprobante.')),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo abrir WhatsApp: $error')),
+          SnackBar(content: Text('No se pudo generar o compartir el comprobante: $error')),
         );
       }
     }
