@@ -889,10 +889,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
 
       // Render a real receipt image. WhatsApp receives the PNG as EXTRA_STREAM,
       // not only a click-to-chat URL with prefilled text.
-      final purple = PdfColor(0.42, 0.29, 0.71);
-      final palePurple = PdfColor(0.96, 0.94, 0.99);
-      final ink = PdfColor(0.12, 0.10, 0.17);
-      final muted = PdfColor(0.48, 0.45, 0.53);
+      final purple = const PdfColor(0.42, 0.29, 0.71);
+      final palePurple = const PdfColor(0.96, 0.94, 0.99);
+      final ink = const PdfColor(0.12, 0.10, 0.17);
+      final muted = const PdfColor(0.48, 0.45, 0.53);
       pw.Widget receiptLine(String label, String value) => pw.Padding(
         padding: const pw.EdgeInsets.symmetric(vertical: 4),
         child: pw.Row(
@@ -914,7 +914,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
 
       final document = pw.Document();
       document.addPage(pw.Page(
-        pageFormat: PdfPageFormat(
+        pageFormat: const PdfPageFormat(
           80 * PdfPageFormat.mm,
           205 * PdfPageFormat.mm,
           marginAll: 5 * PdfPageFormat.mm,
