@@ -892,17 +892,26 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       final pageFormat = halfLetter
           ? const PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm, marginAll: 7 * PdfPageFormat.mm)
           : PdfPageFormat(paperWidth * PdfPageFormat.mm, 190 * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm);
-      pw.Widget field(String label, String value) => pw.Padding(
-        padding: pw.EdgeInsets.only(bottom: smallGap),
-        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          pw.Text(label.toUpperCase(), style: labelStyle),
-          pw.SizedBox(height: 2),
-          pw.Text(value.trim().isEmpty ? 'No especificado' : value.trim(), style: valueStyle),
-        ]),
-      );
+      pw.Widget? field(String label, String value, {bool centered = false}) {
+        final clean = value.trim();
+        if (clean.isEmpty) return null;
+        return pw.Padding(
+          padding: pw.EdgeInsets.only(bottom: smallGap),
+          child: pw.Column(
+            crossAxisAlignment: centered ? pw.CrossAxisAlignment.center : pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(label.toUpperCase(), textAlign: centered ? pw.TextAlign.center : pw.TextAlign.left, style: labelStyle),
+              pw.SizedBox(height: 2),
+              pw.Text(clean, textAlign: centered ? pw.TextAlign.center : pw.TextAlign.left, style: valueStyle),
+            ],
+          ),
+        );
+      }
       doc.addPage(pw.Page(
         pageFormat: pageFormat,
-        build: (_) => pw.Column(
+        build: (_) => pw.Container(
+          color: PdfColors.white,
+          child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
             pw.Container(
@@ -948,8 +957,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             pw.SizedBox(height: halfLetter ? 12 : 7),
             pw.Center(child: pw.Text('DATOS DEL CLIENTE', style: pw.TextStyle(color: purple, fontSize: halfLetter ? 10 : 8, fontWeight: pw.FontWeight.bold))),
             pw.SizedBox(height: 5),
-            field('Nombre', _str(order['client_name'], 'No registrado')),
-            field('Teléfono / WhatsApp', _str(order['client_phone'])),
+            if (field('Nombre', _str(order['client_name'])) case final nameField?) nameField,
+            if (field('Teléfono / WhatsApp', _str(order['client_phone'])) case final phoneField?) phoneField,
             pw.Container(
               padding: pw.EdgeInsets.all(halfLetter ? 11 : 7),
               decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(7)),
@@ -959,22 +968,39 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 pw.Center(child: pw.Text('${_str(order['brand'])} ${_str(order['model'])}'.trim(),
                   style: pw.TextStyle(fontSize: halfLetter ? 15 : 11, color: ink, fontWeight: pw.FontWeight.bold))),
                 pw.SizedBox(height: 5),
-                field('Servicio solicitado', _str(order['service_name'], 'Diagnóstico')),
-                if (_str(order['imei']).trim().isNotEmpty) field('IMEI', _str(order['imei'])),
-                if (_str(order['serial']).trim().isNotEmpty) field('Número de serie', _str(order['serial'])),
+                if (field('Servicio solicitado', _str(order['service_name']), centered: true) case final serviceField?) serviceField,
+                if (field('IMEI', _str(order['imei'])) case final imeiField?) imeiField,
+                if (field('Número de serie', _str(order['serial'])) case final serialField?) serialField,
               ]),
             ),
             pw.SizedBox(height: halfLetter ? 10 : 6),
-            field('Falla reportada por el cliente', _str(order['failure_description'], 'No especificada')),
-            field('Condición física al recibir', _str(order['condition_note'], 'Sin observaciones registradas')),
-            field('Accesorios recibidos', _str(order['accessories'], 'No especificados')),
-            if (_num(order['paid']) > 0) ...[
+            if (field('Falla reportada por el cliente', _str(order['failure_description'])) case final failureField?) failureField,
+            if (field('Condición física al recibir', _str(order['condition_note'])) case final conditionField?) conditionField,
+            if (field('Accesorios recibidos', _str(order['accessories'])) case final accessoriesField?) accessoriesField,
+            if (_num(order['total']) > 0 || _num(order['paid']) > 0) ...[
               pw.Container(
-                padding: pw.EdgeInsets.all(halfLetter ? 8 : 5),
+                padding: pw.EdgeInsets.all(halfLetter ? 9 : 6),
                 decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(6)),
-                child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-                  pw.Text('ANTICIPO RECIBIDO', style: labelStyle),
-                  pw.Text(_money(order['paid']), style: pw.TextStyle(color: purple, fontSize: halfLetter ? 12 : 9, fontWeight: pw.FontWeight.bold)),
+                child: pw.Column(children: [
+                  if (_num(order['total']) > 0)
+                    pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+                      pw.Text('TOTAL DEL SERVICIO', style: labelStyle),
+                      pw.Text(_money(order['total']), style: pw.TextStyle(color: ink, fontSize: halfLetter ? 11 : 8, fontWeight: pw.FontWeight.bold)),
+                    ]),
+                  if (_num(order['paid']) > 0) ...[
+                    pw.SizedBox(height: 3),
+                    pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+                      pw.Text('ANTICIPO / PAGADO', style: labelStyle),
+                      pw.Text(_money(order['paid']), style: pw.TextStyle(color: purple, fontSize: halfLetter ? 11 : 8, fontWeight: pw.FontWeight.bold)),
+                    ]),
+                  ],
+                  if (_num(order['total']) > 0 && (_num(order['total']) - _num(order['paid'])) > 0.009) ...[
+                    pw.SizedBox(height: 3),
+                    pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+                      pw.Text('SALDO PENDIENTE', style: labelStyle),
+                      pw.Text(_money((_num(order['total']) - _num(order['paid'])).clamp(0, double.infinity)), style: pw.TextStyle(color: purple, fontSize: halfLetter ? 11 : 8, fontWeight: pw.FontWeight.bold)),
+                    ]),
+                  ],
                 ]),
               ),
               pw.SizedBox(height: smallGap),
@@ -994,6 +1020,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(fontSize: halfLetter ? 8 : 6, color: purple, fontWeight: pw.FontWeight.bold))),
           ],
+          ),
         ),
       ));
       PdfRaster? raster;
