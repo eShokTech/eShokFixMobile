@@ -1234,6 +1234,41 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
     });
   }
+  Future<void> reconcileEvidenceCompliance(int orderId) async {
+    final orders = await db.query('service_orders',
+      columns: ['status', 'service_name', 'evidence_missing_categories'],
+      where: 'id=?', whereArgs: [orderId], limit: 1);
+    if (orders.isEmpty) return;
+    final status = OrderWorkflow.normalizeStatus(orders.first['status']?.toString() ?? '');
+    if (!const {'ENTREGADO', 'CANCELADO'}.contains(status)) return;
+    final evidence = await db.query('evidences', columns: ['category'],
+      where: 'order_id=?', whereArgs: [orderId]);
+    final categories = evidence.map((row) => row['category']?.toString() ?? '').toSet();
+    final hasReception = categories.contains('RECEPCION') || categories.contains('DAÑO_PREVIO');
+    final required = <String>{
+      if (!hasReception) 'RECEPCION',
+      'ENTREGA',
+      if (orders.first['service_name']?.toString() == 'Diagnóstico') 'DIAGNOSTICO',
+    };
+    final extraCount = Sqflite.firstIntValue(await db.rawQuery(
+      'SELECT COUNT(*) FROM extra_findings WHERE order_id=?', [orderId])) ?? 0;
+    if (extraCount > 0) required.add('HALLAZGO_ADICIONAL');
+    final missing = required.where((category) => !categories.contains(category)).toList()..sort();
+    final encoded = jsonEncode(missing);
+    if ((orders.first['evidence_missing_categories']?.toString() ?? '[]') == encoded) return;
+    await db.update('service_orders', {
+      'evidence_missing_categories': encoded,
+      if (missing.isEmpty) 'evidence_notice_deleted_at': null,
+      if (missing.isEmpty) 'evidence_notice_deleted_by': null,
+    }, where: 'id=?', whereArgs: [orderId]);
+    await db.insert('audit_log', {
+      'entity': 'service_order', 'entity_id': orderId,
+      'action': 'EVIDENCE_COMPLIANCE_RECONCILED',
+      'detail': 'Evidencias faltantes recalculadas: ' + (missing.isEmpty ? 'ninguna' : missing.join(', ')),
+      'created_at': _now(),
+    });
+  }
+
   Future<void> setOrderStatus(int id, String next, {String note = ''}) async {
     requirePermission('orders.manage');
     final canonicalNext = OrderWorkflow.normalizeStatus(next);
@@ -1330,7 +1365,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         );
         final categories = evidenceRows.map((row) => row['category']?.toString() ?? '').toSet();
         final required = <String>{
-          'DAÑO_PREVIO',
+          'RECEPCION',
           'ENTREGA',
           if (current['service_name']?.toString() == 'Diagnóstico') 'DIAGNOSTICO',
         };
