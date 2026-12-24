@@ -584,7 +584,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
           NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), selectedIcon: Icon(Icons.space_dashboard), label: 'Inicio'),
           NavigationDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment), label: 'Órdenes'),
           NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Clientes'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Caja'),
+          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Punto de Venta'),
           NavigationDestination(icon: Icon(Icons.apps_outlined), selectedIcon: Icon(Icons.apps), label: 'Más'),
         ],
       ),
@@ -696,7 +696,7 @@ class _DashboardPageState extends State<DashboardPage> {
     super.dispose();
   }
   @override
-  Widget build(BuildContext context) => PageFrame(child: FutureBuilder<Map<String, Object?>>(
+  Widget build(BuildContext context) => PageFrame(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), child: FutureBuilder<Map<String, Object?>>(
     future: _data,
     builder: (context, snap) {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
@@ -753,21 +753,49 @@ class _DashboardPageState extends State<DashboardPage> {
           subtitle: 'Herramientas rápidas para atender a tus clientes',
         ),
         const SizedBox(height: 10),
-        _SpecialShortcutCard(
-          title: 'Cotización',
-          description: 'Prepara un precio y compártelo antes de perder al cliente.',
-          icon: Icons.request_quote_outlined,
-          onTap: () => widget.open('cotizacion'),
+        GridView.count(
+          crossAxisCount: 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: 1.12,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            _SpecialShortcutCard(
+              title: 'Cotización',
+              description: 'Prepara y comparte precios.',
+              icon: Icons.request_quote_outlined,
+              onTap: () => widget.open('cotizacion'),
+            ),
+            if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'inventory.view'))
+              _SpecialShortcutCard(
+                title: 'Checador',
+                description: 'Consulta precios con el escáner.',
+                icon: Icons.price_check_outlined,
+                onTap: () => widget.open('checador_precios'),
+              )
+            else
+              const SizedBox.shrink(),
+            if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'orders.view'))
+              _SpecialShortcutCard(
+                title: 'Orden nueva',
+                description: 'Registra un equipo.',
+                icon: Icons.add_circle_outline,
+                onTap: () => widget.open('nueva_orden'),
+              )
+            else
+              const SizedBox.shrink(),
+            if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'sales.view'))
+              _SpecialShortcutCard(
+                title: 'Punto de Venta',
+                description: 'Abre caja y registra ventas.',
+                icon: Icons.point_of_sale_outlined,
+                onTap: () => widget.open('pos'),
+              )
+            else
+              const SizedBox.shrink(),
+          ],
         ),
-        if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'inventory.view')) ...[
-          const SizedBox(height: 9),
-          _SpecialShortcutCard(
-            title: 'Checador de precios',
-            description: 'Abre el escáner al instante y consulta precios sin entrar a Caja.',
-            icon: Icons.price_check_outlined,
-            onTap: () => widget.open('checador_precios'),
-          ),
-        ],
         const SizedBox(height: 16),
         if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'reports.view'))
           DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes')),
@@ -804,7 +832,7 @@ class _SpecialShortcutCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(22),
         child: Ink(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               colors: [Color(0xFF6C4AB6), Color(0xFF9273D0)],
@@ -820,35 +848,35 @@ class _SpecialShortcutCard extends StatelessWidget {
               ),
             ],
           ),
-          child: Row(children: [
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
-              width: 58,
-              height: 58,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: .18),
-                borderRadius: BorderRadius.circular(17),
+                borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(icon, color: Colors.white, size: 30),
+              child: Icon(icon, color: Colors.white, size: 23),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(height: 8),
             Expanded(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 19,
+                  fontSize: 15,
                   fontWeight: FontWeight.w900,
                 )),
                 const SizedBox(height: 4),
                 Text(description, style: TextStyle(
                   color: Colors.white.withValues(alpha: .88),
-                  fontSize: 11,
+                  fontSize: 10,
                   height: 1.35,
                 )),
               ],
             )),
-            const SizedBox(width: 8),
-            const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 25),
+            const SizedBox(height: 5),
+            const Align(alignment: Alignment.centerRight, child: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18)),
           ]),
         ),
       ),
