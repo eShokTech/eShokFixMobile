@@ -342,7 +342,7 @@ void main() {
     await store.setOrderStatus(orderId, 'ENTREGADO');
     order = await store.order(orderId);
     expect(order!['status'], 'ENTREGADO');
-    expect(jsonDecode(order['evidence_missing_categories'] as String), contains('DAÑO_PREVIO'));
+    expect(jsonDecode(order['evidence_missing_categories'] as String), contains('RECEPCION'));
     expect((order['evidence_locked_at'] as String).isNotEmpty, isTrue);
     await expectLater(
       store.addEvidence(orderId, deliveryPhoto.path, 'Intento posterior', category: 'DAÑO_PREVIO'),
