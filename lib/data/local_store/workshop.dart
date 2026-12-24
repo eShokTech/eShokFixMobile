@@ -1264,7 +1264,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     await db.insert('audit_log', {
       'entity': 'service_order', 'entity_id': orderId,
       'action': 'EVIDENCE_COMPLIANCE_RECONCILED',
-      'detail': 'Evidencias faltantes recalculadas: ' + (missing.isEmpty ? 'ninguna' : missing.join(', ')),
+      'detail': 'Evidencias faltantes recalculadas: ${missing.isEmpty ? 'ninguna' : missing.join(', ')}',
       'created_at': _now(),
     });
   }
