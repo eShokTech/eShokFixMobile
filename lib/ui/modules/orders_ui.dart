@@ -867,55 +867,87 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
   }
 
   Future<void> _shareIntakeRecord(Map<String, Object?> order) async {
-    final phone = _str(order['whatsapp']).trim().isNotEmpty
-        ? _str(order['whatsapp']).trim()
-        : _str(order['client_phone']).trim();
-    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Esta orden no tiene un teléfono de WhatsApp registrado.'),
-      ));
-      return;
-    }
-    final international = digits.length == 10 ? '52$digits' : digits;
-    final lines = <String>[
-      '*${_str(order['client_name'], 'Cliente')}*, te compartimos el registro de ingreso de tu equipo.',
-      '',
-      '*Folio:* ${_str(order['folio'])}',
-      '*Fecha de ingreso:* ${_date(order['received_at'])}',
-      '*Equipo:* ${_str(order['brand'])} ${_str(order['model'])}'.trim(),
-      '*Servicio solicitado:* ${_str(order['service_name'], 'Diagnóstico')}',
-      if (_str(order['failure_description']).trim().isNotEmpty)
-        '*Falla reportada:* ${_str(order['failure_description'])}',
-      if (_str(order['condition_note']).trim().isNotEmpty)
-        '*Estado físico al recibir:* ${_str(order['condition_note'])}',
-      if (_str(order['accessories']).trim().isNotEmpty)
-        '*Accesorios recibidos:* ${_str(order['accessories'])}',
-      if (_str(order['imei']).trim().isNotEmpty)
-        '*IMEI:* ${_str(order['imei'])}',
-      if (_str(order['serial']).trim().isNotEmpty)
-        '*Número de serie:* ${_str(order['serial'])}',
-      if (_num(order['paid']) > 0)
-        '*Anticipo registrado:* ${_money(order['paid'])}',
-      '',
-      'Este mensaje confirma los datos capturados al recibir el equipo. El diagnóstico y cualquier servicio adicional se informarán por separado.',
-    ];
-    final uri = Uri.https('wa.me', '/$international', {'text': lines.join('\n')});
     try {
-      final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(
-        () => launchUrl(uri, mode: LaunchMode.externalApplication),
-      );
-      if (mounted && !launched) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('No se pudo abrir WhatsApp. Verifica que esté instalado.'),
-        ));
+      final business = await _ticketBusinessInfo(widget.store);
+      final evidenceRows = await widget.store.orderEvidence(widget.orderId);
+      final photos = <pw.MemoryImage>[];
+      for (final evidence in evidenceRows.where((row) =>
+          const {'RECEPCION', 'DAÑO_PREVIO'}.contains(_str(row['category'])))) {
+        final path = _str(evidence['file_path']);
+        final file = File(path);
+        if (path.isNotEmpty && await file.exists()) {
+          final bytes = await file.readAsBytes();
+          if (bytes.isNotEmpty) photos.add(pw.MemoryImage(bytes));
+        }
       }
+      final doc = pw.Document();
+      doc.addPage(pw.Page(
+        pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, 300 * PdfPageFormat.mm),
+        margin: const pw.EdgeInsets.all(14),
+        build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          ..._ticketBusinessHeader(business),
+          pw.Center(child: pw.Text('COMPROBANTE DE RECEPCIÓN',
+            style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold))),
+          pw.Center(child: pw.Text('Registro de ingreso del equipo', style: const pw.TextStyle(fontSize: 8))),
+          pw.Divider(),
+          pw.Text('FOLIO: ${_str(order['folio'])}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Fecha de ingreso: ${_date(order['received_at'])}'),
+          pw.SizedBox(height: 5),
+          pw.Text('CLIENTE', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          pw.Text(${_str(order['client_name'], 'No registrado')}),
+          pw.SizedBox(height: 5),
+          pw.Text('EQUIPO', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          pw.Text('${_str(order['brand'])} ${_str(order['model'])}'.trim(), style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Servicio solicitado: ${_str(order['service_name'], 'Diagnóstico')}'),
+          if (_str(order['imei']).trim().isNotEmpty) pw.Text('IMEI: ${_str(order['imei'])}'),
+          if (_str(order['serial']).trim().isNotEmpty) pw.Text('Serie: ${_str(order['serial'])}'),
+          pw.Divider(),
+          pw.Text('CONDICIÓN AL RECIBIR', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          pw.Text(${_str(order['condition_note'], 'Sin observaciones registradas')}),
+          pw.SizedBox(height: 4),
+          pw.Text('Falla reportada', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          pw.Text(${_str(order['failure_description'], 'No especificada')}),
+          pw.SizedBox(height: 4),
+          pw.Text('Accesorios recibidos', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          pw.Text(${_str(order['accessories'], 'No especificados')}),
+          if (_num(order['paid']) > 0) ...[
+            pw.Divider(),
+            pw.Text('Anticipo recibido: ${_money(order['paid'])}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+          ],
+          if (photos.isNotEmpty) ...[
+            pw.Divider(),
+            pw.Text('EVIDENCIA FOTOGRÁFICA DE RECEPCIÓN', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 5),
+            pw.Wrap(spacing: 5, runSpacing: 5, children: photos.take(4).map((photo) =>
+              pw.Container(width: 145, height: 105, child: pw.Image(photo, fit: pw.BoxFit.cover))
+            ).toList()),
+          ],
+          pw.Divider(),
+          pw.Text('Este comprobante acredita los datos y el estado físico registrados al momento de recibir el equipo. El diagnóstico, presupuesto y trabajos adicionales se informarán para su autorización.', style: const pw.TextStyle(fontSize: 7)),
+          pw.SizedBox(height: 12),
+          pw.Center(child: pw.Text('Firma del cliente: ____________________', style: const pw.TextStyle(fontSize: 8))),
+          pw.SizedBox(height: 8),
+          pw.Center(child: pw.Text('Conserve este comprobante · ${_str(business['name'])}', style: const pw.TextStyle(fontSize: 7))),
+        ]),
+      ));
+      PdfRaster? raster;
+      await for (final page in Printing.raster(await doc.save(), pages: const [0], dpi: 180)) {
+        raster = page;
+        break;
+      }
+      if (raster == null) throw StateError('No se pudo generar la imagen del comprobante.');
+      final directory = await getTemporaryDirectory();
+      final file = File('${directory.path}/recepcion-${_str(order['folio'])}.png');
+      await file.writeAsBytes(await raster.toPng(), flush: true);
+      final message = 'Hola ${_str(order['client_name'], 'No registrado')}. Te compartimos la imagen de tu comprobante de recepción. Conserva este registro para cualquier aclaración.';
+      await ExternalActivitySessionGuard.run(() => SharePlus.instance.share(ShareParams(
+        files: [XFile(file.path)], text: message,
+        subject: 'Comprobante de recepción ${_str(order['folio'])}',
+      )));
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo compartir el ingreso: $error')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo generar o compartir el comprobante: $error')),
+      );
     }
   }
 
@@ -1176,7 +1208,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     ],
   );
 
-  void _refresh() => _data = widget.store.order(widget.orderId);
+  void _refresh() => _data = _loadOrderDetails();
+
+  Future<Map<String, Object?>?> _loadOrderDetails() async {
+    await widget.store.reconcileEvidenceCompliance(widget.orderId);
+    return widget.store.order(widget.orderId);
+  }
 
   @override
   void dispose() {
