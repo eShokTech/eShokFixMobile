@@ -909,6 +909,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       }
       doc.addPage(pw.Page(
         pageFormat: pageFormat,
+        margin: EdgeInsets.all(halfLetter ? 9 * PdfPageFormat.mm : 8 * PdfPageFormat.mm),
         build: (_) => pw.Container(
           color: PdfColors.white,
           child: pw.Column(
@@ -1033,11 +1034,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       final file = File('${directory.path}/recepcion-${_str(order['folio'])}.png');
       await file.writeAsBytes(await raster.toPng(), flush: true);
       final message = 'Hola ${_str(order['client_name'], 'cliente')}. Te compartimos tu comprobante de recepción. Conserva este ticket para cualquier aclaración.';
-      await ExternalActivitySessionGuard.run(() => SharePlus.instance.share(ShareParams(
-        files: [XFile(file.path)],
-        text: message,
-        subject: 'Recepción de equipo ${_str(order['folio'])}',
-      )));
+      final recipient = _str(order['whatsapp'], _str(order['client_phone']))
+          .replaceAll(RegExp(r'[^0-9]'), '');
+      await ExternalActivitySessionGuard.launchAndWaitForResume(() async {
+        final opened = await const MethodChannel('com.eshokfix.mobile/share')
+            .invokeMethod<bool>('shareQuotationImage', {
+          'path': file.path,
+          'text': message,
+          'recipient': recipient,
+        });
+        return opened == true;
+      });
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
