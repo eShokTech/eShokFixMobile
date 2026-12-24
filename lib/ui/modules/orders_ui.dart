@@ -891,7 +891,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       final smallGap = halfLetter ? 7.0 : 4.0;
       final pageFormat = halfLetter
           ? const PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm, marginAll: 7 * PdfPageFormat.mm)
-          : PdfPageFormat(paperWidth * PdfPageFormat.mm, 190 * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm);
+          : PdfPageFormat(paperWidth * PdfPageFormat.mm, 220 * PdfPageFormat.mm, marginAll: 6 * PdfPageFormat.mm);
       pw.Widget? field(String label, String value, {bool centered = false}) {
         final clean = value.trim();
         if (clean.isEmpty) return null;
