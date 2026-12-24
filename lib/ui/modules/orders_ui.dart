@@ -1013,11 +1013,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               textAlign: pw.TextAlign.justify,
               style: pw.TextStyle(fontSize: halfLetter ? 8 : 6, color: muted),
             ),
-            pw.SizedBox(height: halfLetter ? 17 : 12),
-            pw.Center(child: pw.Text('Firma del cliente: __________________________________',
-              style: pw.TextStyle(fontSize: halfLetter ? 8 : 6, color: ink))),
-            pw.SizedBox(height: halfLetter ? 9 : 5),
-            pw.Center(child: pw.Text('Conserve este comprobante y solicite informes en sucursal.',
+            pw.SizedBox(height: halfLetter ? 10 : 6),
+            pw.Center(child: pw.Text('AVISO DIGITAL DE RECEPCIÓN · Conserve este comprobante y solicite informes en sucursal.',
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(fontSize: halfLetter ? 8 : 6, color: purple, fontWeight: pw.FontWeight.bold))),
           ],
@@ -1413,6 +1410,134 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally {
       reason.dispose();
+    }
+  }
+
+  Future<void> _editIntakeRecord() async {
+    if (!_can('orders.manage')) return;
+    final order = await widget.store.order(widget.orderId);
+    if (order == null || !mounted) return;
+
+    final pinController = TextEditingController();
+    final pin = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Autorización de administrador'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Para corregir el registro de ingreso, confirma el PIN de seis dígitos del administrador.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: pinController,
+            autofocus: true,
+            obscureText: true,
+            maxLength: 6,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(labelText: 'PIN de administrador'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, pinController.text.trim()), child: const Text('Verificar PIN')),
+        ],
+      ),
+    );
+    pinController.dispose();
+    if (pin == null || !mounted) return;
+
+    try {
+      await AuthService(widget.store.db).verifyAdministratorPin(pin);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se autorizó la edición: $error')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+
+    final clientName = TextEditingController(text: _str(order['client_name']));
+    final clientPhone = TextEditingController(text: _str(order['client_phone']));
+    final clientWhatsapp = TextEditingController(text: _str(order['whatsapp']));
+    final brand = TextEditingController(text: _str(order['brand']));
+    final model = TextEditingController(text: _str(order['model']));
+    final equipmentType = TextEditingController(text: _str(order['device_type'], 'Teléfono'));
+    final service = TextEditingController(text: _str(order['service_name']));
+    final failure = TextEditingController(text: _str(order['failure_description']));
+    final condition = TextEditingController(text: _str(order['condition_note']));
+    final accessories = TextEditingController(text: _str(order['accessories']));
+    final imei = TextEditingController(text: _str(order['imei']));
+    final serial = TextEditingController(text: _str(order['serial']));
+    final controllers = [clientName, clientPhone, clientWhatsapp, brand, model, equipmentType, service, failure, condition, accessories, imei, serial];
+    final formKey = GlobalKey<FormState>();
+    try {
+      final save = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Editar registro de ingreso'),
+          content: SizedBox(
+            width: 480,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  TextFormField(controller: clientName, decoration: const InputDecoration(labelText: 'Nombre del cliente'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe el nombre del cliente.' : null),
+                  TextFormField(controller: clientPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Teléfono')),
+                  TextFormField(controller: clientWhatsapp, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'WhatsApp')),
+                  const SizedBox(height: 8),
+                  TextFormField(controller: brand, decoration: const InputDecoration(labelText: 'Marca'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe la marca.' : null),
+                  TextFormField(controller: model, decoration: const InputDecoration(labelText: 'Modelo'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe el modelo.' : null),
+                  TextFormField(controller: equipmentType, decoration: const InputDecoration(labelText: 'Tipo de equipo')),
+                  TextFormField(controller: service, decoration: const InputDecoration(labelText: 'Servicio solicitado'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe el servicio.' : null),
+                  TextFormField(controller: failure, maxLines: 2, decoration: const InputDecoration(labelText: 'Falla reportada'), validator: (v) => v == null || v.trim().isEmpty ? 'Describe la falla reportada.' : null),
+                  TextFormField(controller: condition, maxLines: 2, decoration: const InputDecoration(labelText: 'Condición física al recibir')),
+                  TextFormField(controller: accessories, decoration: const InputDecoration(labelText: 'Accesorios recibidos')),
+                  TextFormField(controller: imei, decoration: const InputDecoration(labelText: 'IMEI')),
+                  TextFormField(controller: serial, decoration: const InputDecoration(labelText: 'Número de serie')),
+                ]),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () { if (formKey.currentState!.validate()) Navigator.pop(ctx, true); }, child: const Text('Guardar cambios')),
+          ],
+        ),
+      );
+      if (save != true || !mounted) return;
+      await widget.store.updateOrderIntakeRecord(
+        orderId: widget.orderId,
+        clientName: clientName.text,
+        clientPhone: clientPhone.text,
+        clientWhatsapp: clientWhatsapp.text,
+        brand: brand.text,
+        model: model.text,
+        equipmentType: equipmentType.text,
+        serviceName: service.text,
+        failure: failure.text,
+        condition: condition.text,
+        accessories: accessories.text,
+        imei: imei.text,
+        serial: serial.text,
+      );
+      if (!mounted) return;
+      setState(_refresh);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Registro de ingreso actualizado. El cambio quedó guardado en auditoría.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo actualizar el registro de ingreso: $error')),
+        );
+      }
+    } finally {
+      for (final controller in controllers) {
+        controller.dispose();
+      }
     }
   }
 
@@ -2977,6 +3102,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         const SectionHeading('Historial de la orden'), const SizedBox(height: 8),
         FutureBuilder<List<Map<String, Object?>>>(future: widget.store.orderEvents(widget.orderId), builder: (context, eventSnap) => Column(children: (eventSnap.data ?? []).map((e) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.radio_button_checked, color: eShokPurple, size: 18), title: Text(_str(e['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(e['created_at'])}  ·  ${_str(e['from_status']).isEmpty ? 'Inicio' : OrderWorkflow.label(_str(e['from_status']))} → ${_str(e['to_status']).isEmpty ? '—' : OrderWorkflow.label(_str(e['to_status']))}', style: const TextStyle(fontSize: 9)))).toList())),
         ])),
+        if (_can('orders.manage')) ...[
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: _editIntakeRecord,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: eShokPurple,
+              side: const BorderSide(color: eShokPurpleLight),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+            icon: const Icon(Icons.edit_note_outlined),
+            label: const Text('Editar registro de ingreso'),
+          ),
+        ],
         if (_can('orders.delete')) ...[
           const SizedBox(height: 14),
           OutlinedButton.icon(
