@@ -1689,8 +1689,10 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }
       final paid = (row['paid'] as num).toDouble();
       final previousRefunds = (row['refunded_total'] as num).toDouble();
+      // service_orders.paid is stored as the net amount still held by the
+      // workshop. Earlier refunds have already been deducted from it.
       final refund = FinancialRules.money(
-        (paid - previousRefunds).clamp(0.0, double.infinity).toDouble(),
+        paid.clamp(0.0, double.infinity).toDouble(),
       );
       if (refund > 0) {
         await tx.insert('order_refunds', {
