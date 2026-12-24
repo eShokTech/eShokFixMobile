@@ -312,20 +312,21 @@ class MainActivity : FlutterFragmentActivity() {
                             throw IllegalArgumentException("La imagen de la cotización no existe o está incompleta.")
                         }
                         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", image)
-                        val recipient = call.argument<String>("recipient").orEmpty()
-                            .filter { it.isDigit() }
-                        val jid = if (recipient.isNotBlank()) {
-                            val international = if (recipient.length == 10) "52$recipient" else recipient
-                            "$international@s.whatsapp.net"
-                        } else ""
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "image/png"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            putExtra(Intent.EXTRA_TEXT, call.argument<String>("text").orEmpty())
-                            if (jid.isNotEmpty()) putExtra("jid", jid)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        val rawRecipient = call.argument<String>("recipient").orEmpty()
+                        val digits = rawRecipient.filter { it.isDigit() }
+                        val international = when {
+                            digits.length == 10 -> "52$digits"
+                            digits.length == 12 && digits.startsWith("52") -> digits
+                            // Old Mexican mobile format: 521 + ten-digit number.
+                            digits.length == 13 && digits.startsWith("521") -> "52" + digits.substring(3)
+                            else -> throw IllegalArgumentException(
+                                "El cliente no tiene un WhatsApp válido. Corrige su número en el expediente."
+                            )
                         }
-                        val whatsappTargets = listOf("com.whatsapp", "com.whatsapp.w4b")
+                        val jid = "$international@s.whatsapp.net"
+
+                        // Prefer WhatsApp Business because this workshop uses it for customer chats.
+                        val whatsappTargets = listOf("com.whatsapp.w4b", "com.whatsapp")
                         val whatsappPackage = whatsappTargets.firstOrNull { target ->
                             try {
                                 packageManager.getPackageInfo(target, 0)
@@ -333,13 +334,36 @@ class MainActivity : FlutterFragmentActivity() {
                             } catch (_: PackageManager.NameNotFoundException) {
                                 false
                             }
+                        } ?: throw IllegalStateException("Instala WhatsApp o WhatsApp Business para enviar el comprobante.")
+
+                        // WhatsApp's ACTION_SEND resolver normally opens its contact picker.
+                        // Target its own attachment/contact activity and provide the destination JID.
+                        val pickerClasses = listOf(
+                            "$whatsappPackage.contact.picker.ContactPicker",
+                            "$whatsappPackage.ContactPicker"
+                        )
+                        val pickerComponent = pickerClasses.firstNotNullOfOrNull { className ->
+                            try {
+                                val candidate = android.content.ComponentName(whatsappPackage, className)
+                                packageManager.getActivityInfo(candidate, 0)
+                                candidate
+                            } catch (_: Exception) {
+                                null
+                            }
+                        } ?: throw IllegalStateException(
+                            "Esta versión de WhatsApp no permite abrir directamente el envío al número. Actualiza WhatsApp e inténtalo de nuevo."
+                        )
+
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            component = pickerComponent
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_TEXT, call.argument<String>("text").orEmpty())
+                            putExtra("jid", jid)
+                            clipData = android.content.ClipData.newUri(contentResolver, "Comprobante de recepción", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        if (whatsappPackage != null) {
-                            sendIntent.setPackage(whatsappPackage)
-                            startActivity(sendIntent)
-                        } else {
-                            startActivity(Intent.createChooser(sendIntent, "Instala WhatsApp para enviar la cotización"))
-                        }
+                        startActivity(sendIntent)
                         result.success(true)
                     } catch (error: Exception) {
                         result.error("QUOTE_SHARE_FAILED", error.message, null)
