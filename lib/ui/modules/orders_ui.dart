@@ -887,36 +887,36 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           ..._ticketBusinessHeader(business),
           pw.Center(child: pw.Text('COMPROBANTE DE RECEPCIÓN',
-            style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold))),
+            style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold))),
           pw.Center(child: pw.Text('Registro de ingreso del equipo', style: const pw.TextStyle(fontSize: 8))),
           pw.Divider(),
-          pw.Text('FOLIO: ${_str(order['folio'])}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          pw.Text('FOLIO: ${_str(order['folio'])}', style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
           pw.Text('Fecha de ingreso: ${_date(order['received_at'])}'),
           pw.SizedBox(height: 5),
-          pw.Text('CLIENTE', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          pw.Text('CLIENTE', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
           pw.Text(_str(order['client_name'], 'No registrado')),
           pw.SizedBox(height: 5),
-          pw.Text('EQUIPO', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-          pw.Text('${_str(order['brand'])} ${_str(order['model'])}'.trim(), style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+          pw.Text('EQUIPO', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          pw.Text('${_str(order['brand'])} ${_str(order['model'])}'.trim(), style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
           pw.Text('Servicio solicitado: ${_str(order['service_name'], 'Diagnóstico')}'),
           if (_str(order['imei']).trim().isNotEmpty) pw.Text('IMEI: ${_str(order['imei'])}'),
           if (_str(order['serial']).trim().isNotEmpty) pw.Text('Serie: ${_str(order['serial'])}'),
           pw.Divider(),
-          pw.Text('CONDICIÓN AL RECIBIR', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          pw.Text('CONDICIÓN AL RECIBIR', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
           pw.Text(_str(order['condition_note'], 'Sin observaciones registradas')),
           pw.SizedBox(height: 4),
-          pw.Text('Falla reportada', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Falla reportada', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
           pw.Text(_str(order['failure_description'], 'No especificada')),
           pw.SizedBox(height: 4),
-          pw.Text('Accesorios recibidos', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Accesorios recibidos', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
           pw.Text(_str(order['accessories'], 'No especificados')),
           if (_num(order['paid']) > 0) ...[
             pw.Divider(),
-            pw.Text('Anticipo recibido: ${_money(order['paid'])}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+            pw.Text('Anticipo recibido: ${_money(order['paid'])}', style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
           ],
           if (photos.isNotEmpty) ...[
             pw.Divider(),
-            pw.Text('EVIDENCIA FOTOGRÁFICA DE RECEPCIÓN', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+            pw.Text('EVIDENCIA FOTOGRÁFICA DE RECEPCIÓN', style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 5),
             pw.Wrap(spacing: 5, runSpacing: 5, children: photos.take(4).map((photo) =>
               pw.Container(width: 145, height: 105, child: pw.Image(photo, fit: pw.BoxFit.cover))
@@ -945,9 +945,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         subject: 'Comprobante de recepción ${_str(order['folio'])}',
       )));
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo generar o compartir el comprobante: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo generar o compartir el comprobante: $error')),
+        );
+      }
     }
   }
 
