@@ -376,7 +376,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'ordenes' || 'nueva_orden' => 'orders.view',
       'clientes' => 'clients.view',
       'inventario' || 'checador_precios' => 'inventory.view',
-      'pos' || 'caja' => 'sales.view',
+      'pos' || 'caja' || 'nueva_venta' => 'sales.view',
       'cortes' => 'cash.view',
       'proveedores' => 'purchases.view',
       'garantias' => 'warranties.view',
@@ -440,6 +440,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       'inventario' => InventoryPage(store: widget.store),
       'checador_precios' => PriceCheckerPage(store: widget.store),
       'pos' || 'caja' => SalesPage(store: widget.store),
+      'nueva_venta' => SaleCartPage(store: widget.store),
       'cortes' => CashPage(store: widget.store),
       'garantias' => WarrantiesPage(store: widget.store),
       'reportes' => ReportsPage(store: widget.store),
@@ -584,7 +585,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
           NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), selectedIcon: Icon(Icons.space_dashboard), label: 'Inicio'),
           NavigationDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment), label: 'Órdenes'),
           NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Clientes'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Punto de Venta'),
+          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'P. Venta'),
           NavigationDestination(icon: Icon(Icons.apps_outlined), selectedIcon: Icon(Icons.apps), label: 'Más'),
         ],
       ),
@@ -757,7 +758,7 @@ class _DashboardPageState extends State<DashboardPage> {
           crossAxisCount: 2,
           crossAxisSpacing: 10,
           mainAxisSpacing: 10,
-          childAspectRatio: 1.12,
+          childAspectRatio: 1.38,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           children: [
@@ -790,7 +791,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 title: 'Punto de Venta',
                 description: 'Abre caja y registra ventas.',
                 icon: Icons.point_of_sale_outlined,
-                onTap: () => widget.open('pos'),
+                onTap: () => widget.open('nueva_venta'),
               )
             else
               const SizedBox.shrink(),
@@ -832,7 +833,7 @@ class _SpecialShortcutCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(22),
         child: Ink(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               colors: [Color(0xFF6C4AB6), Color(0xFF9273D0)],
@@ -850,32 +851,32 @@ class _SpecialShortcutCard extends StatelessWidget {
           ),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
-              width: 42,
-              height: 42,
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: .18),
-                borderRadius: BorderRadius.circular(13),
+                borderRadius: BorderRadius.circular(11),
               ),
-              child: Icon(icon, color: Colors.white, size: 23),
+              child: Icon(icon, color: Colors.white, size: 20),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 5),
             Expanded(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w900,
                 )),
                 const SizedBox(height: 4),
                 Text(description, style: TextStyle(
                   color: Colors.white.withValues(alpha: .88),
-                  fontSize: 10,
-                  height: 1.35,
+                  fontSize: 9,
+                  height: 1.2,
                 )),
               ],
             )),
-            const SizedBox(height: 5),
+            const SizedBox(height: 2),
             const Align(alignment: Alignment.centerRight, child: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18)),
           ]),
         ),
