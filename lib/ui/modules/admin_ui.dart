@@ -892,12 +892,64 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   );
 
+  Widget _themeSettings() => ValueListenableBuilder<String>(
+    valueListenable: eShokThemePreference,
+    builder: (context, selected, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeading(
+          'Apariencia de eShokFix',
+          subtitle: 'Elige cómo se verá la aplicación. Aquí podremos incorporar más temas después.',
+        ),
+        const SizedBox(height: 12),
+        RadioGroup<String>(
+          groupValue: selected,
+          onChanged: (value) async {
+            if (value == null) return;
+            eShokThemePreference.value = value;
+            await widget.store.saveSetting('appearance.theme', value);
+          },
+          child: const Column(
+            children: [
+              RadioListTile<String>(
+                value: 'light',
+                title: Text('Modo claro'),
+                subtitle: Text('Interfaz clara con acentos morados.'),
+                secondary: Icon(Icons.light_mode_outlined),
+              ),
+              RadioListTile<String>(
+                value: 'dark',
+                title: Text('Modo oscuro'),
+                subtitle: Text('Fondos oscuros y acentos morados.'),
+                secondary: Icon(Icons.dark_mode_outlined),
+              ),
+              RadioListTile<String>(
+                value: 'system',
+                title: Text('Seguir el sistema'),
+                subtitle: Text('Adapta la apariencia al teléfono.'),
+                secondary: Icon(Icons.brightness_auto_outlined),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Los temas adicionales se podrán agregar en esta misma sección sin cambiar tus datos.',
+          style: TextStyle(fontSize: 11, color: Color(0xFF81778D)),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => PageFrame(child: ListView(children: [
     const SectionHeading('Configuración', subtitle: 'Identidad y reglas generales'),
     const SizedBox(height: 13),
     _settingsRow(context, Icons.system_update_alt, 'Actualizar aplicación', 'Buscar e instalar versiones nuevas', () {
       _openSection('Actualizar eShokFix', const AppUpdatePage());
+    }),
+    _settingsRow(context, Icons.palette_outlined, 'Temas', 'Modo claro, oscuro y apariencia del sistema', () {
+      _openSection('Temas', _themeSettings());
     }),
     _settingsRow(context, Icons.storefront_outlined, 'Datos del taller', 'Nombre, teléfonos, Facebook y dirección', () {
       _openSection('Datos del taller', _shopSettings());
