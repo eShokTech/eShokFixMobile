@@ -267,10 +267,11 @@ extension LocalStoreWorkshopOperations on LocalStore {
       final currentPaid = FinancialRules.money(
         existingPaymentRows.isEmpty
             ? ((order['paid'] as num?)?.toDouble() ?? 0).clamp(0.0, double.infinity).toDouble()
-            : (((await tx.rawQuery(
+            : ((((await tx.rawQuery(
                   'SELECT COALESCE(SUM(amount),0) total FROM payments WHERE order_id=?',
                   [orderId],
-                )).first['total'] as num?)?.toDouble() ?? 0) - ledgerRefunds,
+                )).first['total'] as num?)?.toDouble() ?? 0) - ledgerRefunds)
+                .clamp(0.0, double.infinity).toDouble(),
       );
       // Legacy orders may only have service_orders.paid and no payment rows.
       // Seed a baseline ledger entry before adding/removing the edited advance.
