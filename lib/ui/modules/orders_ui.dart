@@ -3193,6 +3193,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
     bool required = false,
     bool number = false,
     int lines = 1,
+    String? hint,
     ValueChanged<String>? onChanged,
   }) => TextFormField(
     controller: controller,
@@ -3200,7 +3201,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
         ? const TextInputType.numberWithOptions(decimal: true)
         : TextInputType.text,
     maxLines: lines,
-    decoration: _decoration(label),
+    decoration: _decoration(label, hint: hint),
     validator: (value) {
       final text = value?.trim() ?? '';
       if (required && text.isEmpty) return 'Dato obligatorio.';
