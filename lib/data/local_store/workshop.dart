@@ -131,8 +131,10 @@ extension LocalStoreWorkshopOperations on LocalStore {
     }
     final where = filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}';
     final rows = await db.rawQuery('''SELECT o.*, c.name client_name, c.phone client_phone, d.brand, d.model, d.device_type, d.imei,
-      (COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id=o.id),o.paid)
-        - COALESCE((SELECT SUM(r.amount) FROM order_refunds r WHERE r.order_id=o.id),0)) payment_ledger_paid
+      CASE WHEN EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id)
+        THEN COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id=o.id),0)
+          - COALESCE((SELECT SUM(r.amount) FROM order_refunds r WHERE r.order_id=o.id),0)
+        ELSE o.paid END payment_ledger_paid
       FROM service_orders o JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id
       $where ORDER BY o.id DESC''', args);
     return rows.map((row) {
@@ -167,8 +169,10 @@ extension LocalStoreWorkshopOperations on LocalStore {
       (SELECT claim_process FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_claim_process,
       (SELECT resolution FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_resolution,
       (SELECT conditions FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_conditions,
-      (COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id=o.id),o.paid)
-        - COALESCE((SELECT SUM(r.amount) FROM order_refunds r WHERE r.order_id=o.id),0)) payment_ledger_paid
+      CASE WHEN EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id)
+        THEN COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id=o.id),0)
+          - COALESCE((SELECT SUM(r.amount) FROM order_refunds r WHERE r.order_id=o.id),0)
+        ELSE o.paid END payment_ledger_paid
       FROM service_orders o JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id WHERE o.id=?''', [id]);
     if (rows.isEmpty) return null;
     final result = Map<String, Object?>.from(rows.first);
@@ -248,15 +252,38 @@ extension LocalStoreWorkshopOperations on LocalStore {
         throw StateError('El expediente no tiene un equipo asociado para editar.');
       }
 
-      final ledgerRows = await tx.rawQuery('''
-        SELECT
-          COALESCE((SELECT SUM(amount) FROM payments WHERE order_id=?), ?) -
-          COALESCE((SELECT SUM(amount) FROM order_refunds WHERE order_id=?), 0) AS net_paid
-      ''', [orderId, order['paid'] ?? 0, orderId]);
-      final currentPaid = FinancialRules.money(
-        ((ledgerRows.first['net_paid'] as num?)?.toDouble() ?? 0)
-            .clamp(0.0, double.infinity).toDouble(),
+      final existingPaymentRows = await tx.query(
+        'payments',
+        columns: ['id'],
+        where: 'order_id=?',
+        whereArgs: [orderId],
+        limit: 1,
       );
+      final refundRows = await tx.rawQuery(
+        'SELECT COALESCE(SUM(amount),0) total FROM order_refunds WHERE order_id=?',
+        [orderId],
+      );
+      final ledgerRefunds = (refundRows.first['total'] as num?)?.toDouble() ?? 0;
+      final currentPaid = FinancialRules.money(
+        existingPaymentRows.isEmpty
+            ? ((order['paid'] as num?)?.toDouble() ?? 0).clamp(0.0, double.infinity).toDouble()
+            : (((await tx.rawQuery(
+                  'SELECT COALESCE(SUM(amount),0) total FROM payments WHERE order_id=?',
+                  [orderId],
+                )).first['total'] as num?)?.toDouble() ?? 0) - ledgerRefunds,
+      );
+      // Legacy orders may only have service_orders.paid and no payment rows.
+      // Seed a baseline ledger entry before adding/removing the edited advance.
+      if (existingPaymentRows.isEmpty && currentPaid + ledgerRefunds > 0) {
+        await tx.insert('payments', {
+          'order_id': orderId,
+          'amount': FinancialRules.money(currentPaid + ledgerRefunds),
+          'method': 'EFECTIVO',
+          'reference': 'LEGACY_BASELINE',
+          'notes': 'Saldo histórico importado al editor interno.',
+          'created_at': now,
+        });
+      }
       final difference = FinancialRules.money(nextPaid - currentPaid);
       final folio = order['folio']?.toString() ?? '';
       final previousRefunds = (order['refunded_total'] as num?)?.toDouble() ?? 0;
