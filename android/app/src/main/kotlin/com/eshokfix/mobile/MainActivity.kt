@@ -340,8 +340,10 @@ class MainActivity : FlutterFragmentActivity() {
                         // Target its own attachment/contact activity and provide the destination JID.
                         val pickerClasses = listOf(
                             "$whatsappPackage.contact.picker.ContactPicker",
-                            "$whatsappPackage.ContactPicker"
-                        )
+                            "com.whatsapp.contact.picker.ContactPicker",
+                            "$whatsappPackage.ContactPicker",
+                            "com.whatsapp.ContactPicker"
+                        ).distinct()
                         val pickerComponent = pickerClasses.firstNotNullOfOrNull { className ->
                             try {
                                 val candidate = android.content.ComponentName(whatsappPackage, className)
