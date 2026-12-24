@@ -191,8 +191,17 @@ extension LocalStoreWorkshopOperations on LocalStore {
     required String accessories,
     required String imei,
     required String serial,
+    required double labor,
+    required double parts,
+    required double discount,
+    required double targetPaid,
+    String paymentMethod = 'EFECTIVO',
   }) async {
     requirePermission('orders.manage');
+    final actor = _authenticatedUser;
+    if (actor == null || actor.role.toUpperCase() != 'ADMIN') {
+      throw StateError('Esta herramienta interna solo está disponible para el administrador.');
+    }
     if (clientName.trim().isEmpty ||
         brand.trim().isEmpty ||
         model.trim().isEmpty ||
@@ -201,11 +210,32 @@ extension LocalStoreWorkshopOperations on LocalStore {
       throw ArgumentError('Cliente, marca, modelo, servicio y falla son obligatorios.');
     }
 
+    final values = [labor, parts, discount, targetPaid];
+    if (values.any((value) => !value.isFinite || value < 0)) {
+      throw ArgumentError('Los importes deben ser válidos y no negativos.');
+    }
+    final laborAmount = FinancialRules.money(labor);
+    final partsAmount = FinancialRules.money(parts);
+    final discountAmount = FinancialRules.money(discount);
+    final nextPaid = FinancialRules.money(targetPaid);
+    final subtotal = FinancialRules.money(laborAmount + partsAmount);
+    if (discountAmount > subtotal) {
+      throw ArgumentError('El descuento no puede superar la suma de mano de obra y refacciones.');
+    }
+    final nextTotal = FinancialRules.money(subtotal - discountAmount);
+    if (nextPaid > nextTotal) {
+      throw ArgumentError('El anticipo no puede superar el total del servicio.');
+    }
+    final method = paymentMethod.trim().toUpperCase();
+    if (!FinancialRules.paymentMethods.contains(method)) {
+      throw ArgumentError('Selecciona un medio de pago válido para el ajuste.');
+    }
+
     final now = _now();
     await db.transaction((tx) async {
       final rows = await tx.query(
         'service_orders',
-        columns: ['id', 'folio', 'client_id', 'device_id'],
+        columns: ['id', 'folio', 'client_id', 'device_id', 'paid', 'refunded_total'],
         where: 'id=?',
         whereArgs: [orderId],
         limit: 1,
@@ -217,6 +247,19 @@ extension LocalStoreWorkshopOperations on LocalStore {
       if (deviceId == null) {
         throw StateError('El expediente no tiene un equipo asociado para editar.');
       }
+
+      final ledgerRows = await tx.rawQuery('''
+        SELECT
+          COALESCE((SELECT SUM(amount) FROM payments WHERE order_id=?), ?) -
+          COALESCE((SELECT SUM(amount) FROM order_refunds WHERE order_id=?), 0) AS net_paid
+      ''', [orderId, order['paid'] ?? 0, orderId]);
+      final currentPaid = FinancialRules.money(
+        ((ledgerRows.first['net_paid'] as num?)?.toDouble() ?? 0)
+            .clamp(0.0, double.infinity).toDouble(),
+      );
+      final difference = FinancialRules.money(nextPaid - currentPaid);
+      final folio = order['folio']?.toString() ?? '';
+      final previousRefunds = (order['refunded_total'] as num?)?.toDouble() ?? 0;
 
       await tx.update('clients', {
         'name': clientName.trim(),
@@ -235,19 +278,72 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'condition_note': condition.trim(),
       }, where: 'id=?', whereArgs: [deviceId]);
 
+      if (difference > 0) {
+        await tx.insert('payments', {
+          'order_id': orderId,
+          'amount': difference,
+          'method': method,
+          'reference': 'AJUSTE_ADMIN',
+          'notes': 'Ajuste de anticipo desde editor interno.',
+          'created_at': now,
+        });
+        await tx.insert('cash_movements', {
+          'movement_type': 'IN',
+          'amount': difference,
+          'concept': 'Ajuste de anticipo de orden $folio',
+          'reference': 'AJUSTE_ADMIN',
+          'payment_method': method,
+          'related_order_id': orderId,
+          'created_at': now,
+        });
+      } else if (difference < 0) {
+        final refundAmount = -difference;
+        await tx.insert('order_refunds', {
+          'order_id': orderId,
+          'amount': refundAmount,
+          'method': method,
+          'reason': 'Corrección de anticipo desde editor interno.',
+          'created_at': now,
+        });
+        await tx.insert('cash_movements', {
+          'movement_type': 'OUT',
+          'amount': refundAmount,
+          'concept': 'Corrección de anticipo de orden $folio',
+          'reference': 'AJUSTE_ADMIN',
+          'payment_method': method,
+          'related_order_id': orderId,
+          'created_at': now,
+        });
+      }
+
       await tx.update('service_orders', {
         'service_name': serviceName.trim(),
         'failure_description': failure.trim(),
+        'labor': laborAmount,
+        'parts_total': partsAmount,
+        'discount': discountAmount,
+        'total': nextTotal,
+        'paid': nextPaid,
+        'deposit': nextPaid,
+        'refunded_total': FinancialRules.money(previousRefunds + (difference < 0 ? -difference : 0)),
       }, where: 'id=?', whereArgs: [orderId]);
 
-      final detail = 'Registro de ingreso corregido con autorización PIN de administrador.';
+      final detail = 'Editor interno autorizado · total $nextTotal · anticipo $currentPaid → $nextPaid · ajuste ${difference.toStringAsFixed(2)} $method.';
       await tx.insert('audit_log', {
         'entity': 'service_order',
         'entity_id': orderId,
         'action': 'INTAKE_EDIT',
         'detail': detail,
         'created_at': now,
-        'actor': _authenticatedUser?.displayName ?? 'Administrador',
+        'actor': actor.displayName,
+      });
+      await tx.insert('order_events', {
+        'order_id': orderId,
+        'from_status': null,
+        'to_status': null,
+        'description': 'Registro de ingreso y datos financieros corregidos por administración.',
+        'created_at': now,
+        'actor': actor.displayName,
       });
       await tx.insert('sync_outbox', {
         'entity': 'service_order',
@@ -255,8 +351,11 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'operation': 'UPDATE',
         'payload': jsonEncode({
           'intake_updated': true,
+          'financials_updated': true,
           'client_id': clientId,
           'device_id': deviceId,
+          'total': nextTotal,
+          'paid': nextPaid,
           'updated_at': now,
         }),
         'created_at': now,
