@@ -902,39 +902,32 @@ class _SettingsPageState extends State<SettingsPage> {
           subtitle: 'Elige cómo se verá la aplicación. Aquí podremos incorporar más temas después.',
         ),
         const SizedBox(height: 12),
-        RadioGroup<String>(
-          groupValue: selected,
-          onChanged: (value) async {
-            if (value == null) return;
+        SegmentedButton<String>(
+          selected: {selected},
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: 'light', icon: Icon(Icons.light_mode_outlined), label: Text('Claro')),
+            ButtonSegment(value: 'dark', icon: Icon(Icons.dark_mode_outlined), label: Text('Oscuro')),
+            ButtonSegment(value: 'system', icon: Icon(Icons.brightness_auto_outlined), label: Text('Sistema')),
+          ],
+          onSelectionChanged: (values) async {
+            final value = values.first;
             eShokThemePreference.value = value;
             await widget.store.saveSetting('appearance.theme', value);
           },
-          child: const Column(
-            children: [
-              RadioListTile<String>(
-                value: 'light',
-                title: Text('Modo claro'),
-                subtitle: Text('Interfaz clara con acentos morados.'),
-                secondary: Icon(Icons.light_mode_outlined),
-              ),
-              RadioListTile<String>(
-                value: 'dark',
-                title: Text('Modo oscuro'),
-                subtitle: Text('Fondos oscuros y acentos morados.'),
-                secondary: Icon(Icons.dark_mode_outlined),
-              ),
-              RadioListTile<String>(
-                value: 'system',
-                title: Text('Seguir el sistema'),
-                subtitle: Text('Adapta la apariencia al teléfono.'),
-                secondary: Icon(Icons.brightness_auto_outlined),
-              ),
-            ],
-          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          selected == 'dark'
+              ? 'Modo oscuro activado.'
+              : selected == 'system'
+                  ? 'eShokFix seguirá la apariencia del teléfono.'
+                  : 'Modo claro activado.',
+          style: const TextStyle(fontSize: 12, color: Color(0xFF81778D)),
         ),
         const SizedBox(height: 8),
         const Text(
-          'Los temas adicionales se podrán agregar en esta misma sección sin cambiar tus datos.',
+          'Esta sección queda preparada para agregar nuevos temas en futuras versiones.',
           style: TextStyle(fontSize: 11, color: Color(0xFF81778D)),
         ),
       ],
