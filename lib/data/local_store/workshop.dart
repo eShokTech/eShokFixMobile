@@ -176,6 +176,95 @@ extension LocalStoreWorkshopOperations on LocalStore {
         .clamp(0.0, double.infinity).toDouble();
     return result;
   }
+
+  Future<void> updateOrderIntakeRecord({
+    required int orderId,
+    required String clientName,
+    required String clientPhone,
+    required String clientWhatsapp,
+    required String brand,
+    required String model,
+    required String equipmentType,
+    required String serviceName,
+    required String failure,
+    required String condition,
+    required String accessories,
+    required String imei,
+    required String serial,
+  }) async {
+    requirePermission('orders.manage');
+    if (clientName.trim().isEmpty ||
+        brand.trim().isEmpty ||
+        model.trim().isEmpty ||
+        serviceName.trim().isEmpty ||
+        failure.trim().isEmpty) {
+      throw ArgumentError('Cliente, marca, modelo, servicio y falla son obligatorios.');
+    }
+
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query(
+        'service_orders',
+        columns: ['id', 'folio', 'client_id', 'device_id'],
+        where: 'id=?',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('El expediente ya no existe.');
+      final order = rows.first;
+      final clientId = (order['client_id'] as num).toInt();
+      final deviceId = (order['device_id'] as num?)?.toInt();
+      if (deviceId == null) {
+        throw StateError('El expediente no tiene un equipo asociado para editar.');
+      }
+
+      await tx.update('clients', {
+        'name': clientName.trim(),
+        'phone': clientPhone.trim(),
+        'whatsapp': clientWhatsapp.trim(),
+        'updated_at': now,
+      }, where: 'id=?', whereArgs: [clientId]);
+
+      await tx.update('devices', {
+        'brand': brand.trim(),
+        'model': model.trim(),
+        'device_type': equipmentType.trim(),
+        'imei': imei.trim(),
+        'serial': serial.trim(),
+        'accessories': accessories.trim(),
+        'condition_note': condition.trim(),
+      }, where: 'id=?', whereArgs: [deviceId]);
+
+      await tx.update('service_orders', {
+        'service_name': serviceName.trim(),
+        'failure_description': failure.trim(),
+      }, where: 'id=?', whereArgs: [orderId]);
+
+      final detail = 'Registro de ingreso corregido con autorización PIN de administrador.';
+      await tx.insert('audit_log', {
+        'entity': 'service_order',
+        'entity_id': orderId,
+        'action': 'INTAKE_EDIT',
+        'detail': detail,
+        'created_at': now,
+        'actor': _authenticatedUser?.displayName ?? 'Administrador',
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'service_order',
+        'entity_id': orderId,
+        'operation': 'UPDATE',
+        'payload': jsonEncode({
+          'intake_updated': true,
+          'client_id': clientId,
+          'device_id': deviceId,
+          'updated_at': now,
+        }),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+  }
+
   Future<int> createOrder({ 
     required int clientId,
     String serviceName = 'Diagnóstico',
