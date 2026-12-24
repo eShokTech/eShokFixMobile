@@ -305,54 +305,31 @@ class MainActivity : FlutterFragmentActivity() {
             when (call.method) {
                 "shareQuotationImage" -> {
                     try {
-                        val path = call.argument<String>("path")
-                            ?: throw IllegalArgumentException("No se indicó la imagen de la cotización.")
-                        val image = File(path)
-                        if (!image.exists() || !image.isFile || image.length() < 256) {
-                            throw IllegalArgumentException("La imagen de la cotización no existe o está incompleta.")
-                        }
-                        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", image)
                         val rawRecipient = call.argument<String>("recipient").orEmpty()
                         val digits = rawRecipient.filter { it.isDigit() }
                         val international = when {
                             digits.length == 10 -> "52$digits"
                             digits.length == 12 && digits.startsWith("52") -> digits
-                            // Old Mexican mobile format: 521 + ten-digit number.
                             digits.length == 13 && digits.startsWith("521") -> "52" + digits.substring(3)
                             else -> throw IllegalArgumentException(
-                                "El cliente no tiene un WhatsApp válido. Corrige su número en el expediente."
+                                "El cliente no tiene un número mexicano válido registrado para WhatsApp."
                             )
                         }
-                        val jid = "$international@s.whatsapp.net"
-
-                        // Prefer WhatsApp Business because this workshop uses it for customer chats.
-                        val whatsappTargets = listOf("com.whatsapp.w4b", "com.whatsapp")
-                        val whatsappPackage = whatsappTargets.firstOrNull { target ->
-                            try {
-                                packageManager.getPackageInfo(target, 0)
-                                true
-                            } catch (_: PackageManager.NameNotFoundException) {
-                                false
-                            }
-                        } ?: throw IllegalStateException("Instala WhatsApp o WhatsApp Business para enviar el comprobante.")
-
-                        // Send directly to the saved WhatsApp JID. Do not launch
-                        // ContactPicker: it ignores the requested destination on many builds.
-                        // WhatsApp still requires the operator to tap Send in the conversation.
-                        val sendIntent = Intent(Intent.ACTION_MAIN).apply {
-                            action = Intent.ACTION_SEND
-                            setPackage(whatsappPackage)
-                            type = "image/png"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            putExtra(Intent.EXTRA_TEXT, call.argument<String>("text").orEmpty())
-                            putExtra("jid", jid)
-                            clipData = android.content.ClipData.newUri(contentResolver, "Comprobante de recepción", uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        val message = call.argument<String>("text").orEmpty()
+                        val uri = Uri.parse(
+                            "https://wa.me/$international?text=" + android.net.Uri.encode(message)
+                        )
+                        // Public click-to-chat opens the exact number, whether saved or not.
+                        val intent = Intent(Intent.ACTION_VIEW, uri).apply { setPackage("com.whatsapp.w4b") }
+                        try {
+                            startActivity(intent)
+                        } catch (_: Exception) {
+                            intent.setPackage("com.whatsapp")
+                            startActivity(intent)
                         }
-                        startActivity(sendIntent)
                         result.success(true)
                     } catch (error: Exception) {
-                        result.error("QUOTE_SHARE_FAILED", error.message, null)
+                        result.error("WHATSAPP_DIRECT_CHAT_FAILED", error.message, null)
                     }
                 }
                 else -> result.notImplemented()

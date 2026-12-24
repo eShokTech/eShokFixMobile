@@ -868,192 +868,49 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
 
   Future<void> _shareIntakeRecord(Map<String, Object?> order) async {
     try {
-      final values = await Future.wait<String>([
-        widget.store.setting('shop_name', fallback: 'Computech · eShokFix'),
-        widget.store.setting('business.phone'),
-        widget.store.setting('business.address'),
-        widget.store.setting('print.service_format', fallback: 'thermal'),
-        widget.store.setting('print.paper_width', fallback: '80'),
-      ]);
-      final businessName = values[0].trim().isEmpty ? 'Computech · eShokFix' : values[0].trim();
-      final businessPhone = values[1].trim();
-      final businessAddress = values[2].trim();
-      final halfLetter = values[3] == 'half_letter_landscape';
-      final paperWidth = values[4] == '58' ? 58.0 : 80.0;
-      final doc = pw.Document();
-      const purple = PdfColor.fromInt(0xFF6C4AB6);
-      const palePurple = PdfColor.fromInt(0xFFF1ECF8);
-      const ink = PdfColor.fromInt(0xFF282234);
-      const muted = PdfColor.fromInt(0xFF766E80);
-      const line = PdfColor.fromInt(0xFFE4DDED);
-      final labelStyle = pw.TextStyle(fontSize: halfLetter ? 9 : 7, color: muted, fontWeight: pw.FontWeight.bold);
-      final valueStyle = pw.TextStyle(fontSize: halfLetter ? 11 : 8, color: ink);
-      final smallGap = halfLetter ? 7.0 : 4.0;
-      final pageFormat = halfLetter
-          ? const PdfPageFormat(215.9 * PdfPageFormat.mm, 139.7 * PdfPageFormat.mm, marginAll: 7 * PdfPageFormat.mm)
-          : PdfPageFormat(paperWidth * PdfPageFormat.mm, 220 * PdfPageFormat.mm, marginAll: 6 * PdfPageFormat.mm);
-      pw.Widget? field(String label, String value, {bool centered = false}) {
-        final clean = value.trim();
-        if (clean.isEmpty) return null;
-        return pw.Padding(
-          padding: pw.EdgeInsets.only(bottom: smallGap),
-          child: pw.Column(
-            crossAxisAlignment: centered ? pw.CrossAxisAlignment.center : pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(label.toUpperCase(), textAlign: centered ? pw.TextAlign.center : pw.TextAlign.left, style: labelStyle),
-              pw.SizedBox(height: 2),
-              pw.Text(clean, textAlign: centered ? pw.TextAlign.center : pw.TextAlign.left, style: valueStyle),
-            ],
-          ),
-        );
-      }
-      doc.addPage(pw.Page(
-        pageFormat: pageFormat,
-        margin: pw.EdgeInsets.all(halfLetter ? 9 * PdfPageFormat.mm : 8 * PdfPageFormat.mm),
-        build: (_) => pw.Container(
-          color: PdfColors.white,
-          child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            pw.Container(
-              padding: pw.EdgeInsets.symmetric(horizontal: 10, vertical: halfLetter ? 13 : 9),
-              decoration: pw.BoxDecoration(color: purple, borderRadius: pw.BorderRadius.circular(9)),
-              child: pw.Column(children: [
-                pw.Text(businessName, textAlign: pw.TextAlign.center,
-                  style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 17 : 12, fontWeight: pw.FontWeight.bold)),
-                if (businessAddress.isNotEmpty) pw.Text(businessAddress, textAlign: pw.TextAlign.center,
-                  style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 8 : 6)),
-                if (businessPhone.isNotEmpty) pw.Text('Tel. $businessPhone', textAlign: pw.TextAlign.center,
-                  style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 8 : 6)),
-                pw.SizedBox(height: 6),
-                pw.Text('RECEPCIÓN DE EQUIPO', textAlign: pw.TextAlign.center,
-                  style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 17 : 12, fontWeight: pw.FontWeight.bold)),
-                pw.Text('COMPROBANTE DE INGRESO · FOLIO ${_str(order['folio'])}',
-                  textAlign: pw.TextAlign.center,
-                  style: pw.TextStyle(color: PdfColors.white, fontSize: halfLetter ? 8 : 6)),
-              ]),
-            ),
-            pw.SizedBox(height: halfLetter ? 12 : 7),
-            pw.Row(children: [
-              pw.Expanded(child: pw.Container(
-                padding: pw.EdgeInsets.all(halfLetter ? 9 : 6),
-                decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(6)),
-                child: pw.Column(children: [
-                  pw.Text('FECHA DE INGRESO', style: labelStyle),
-                  pw.SizedBox(height: 3),
-                  pw.Text(_date(order['received_at']), style: pw.TextStyle(fontSize: halfLetter ? 10 : 8, color: ink, fontWeight: pw.FontWeight.bold)),
-                ]),
-              )),
-              pw.SizedBox(width: 7),
-              pw.Expanded(child: pw.Container(
-                padding: pw.EdgeInsets.all(halfLetter ? 9 : 6),
-                decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(6)),
-                child: pw.Column(children: [
-                  pw.Text('ESTADO', style: labelStyle),
-                  pw.SizedBox(height: 3),
-                  pw.Text('RECIBIDO', style: pw.TextStyle(fontSize: halfLetter ? 10 : 8, color: ink, fontWeight: pw.FontWeight.bold)),
-                ]),
-              )),
-            ]),
-            pw.SizedBox(height: halfLetter ? 12 : 7),
-            pw.Center(child: pw.Text('DATOS DEL CLIENTE', style: pw.TextStyle(color: purple, fontSize: halfLetter ? 10 : 8, fontWeight: pw.FontWeight.bold))),
-            pw.SizedBox(height: 5),
-            ?field('Nombre', _str(order['client_name'])), 
-            ?field('Teléfono / WhatsApp', _str(order['client_phone'])), 
-            pw.Container(
-              padding: pw.EdgeInsets.all(halfLetter ? 11 : 7),
-              decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(7)),
-              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-                pw.Center(child: pw.Text('INFORMACIÓN DEL EQUIPO', style: pw.TextStyle(color: purple, fontSize: halfLetter ? 10 : 8, fontWeight: pw.FontWeight.bold))),
-                pw.SizedBox(height: 6),
-                pw.Center(child: pw.Text('${_str(order['brand'])} ${_str(order['model'])}'.trim(),
-                  style: pw.TextStyle(fontSize: halfLetter ? 15 : 11, color: ink, fontWeight: pw.FontWeight.bold))),
-                pw.SizedBox(height: 5),
-                ?field('Servicio solicitado', _str(order['service_name']), centered: true), 
-                ?field('IMEI', _str(order['imei'])), 
-                ?field('Número de serie', _str(order['serial'])), 
-              ]),
-            ),
-            pw.SizedBox(height: halfLetter ? 10 : 6),
-            ?field('Falla reportada por el cliente', _str(order['failure_description'])), 
-            ?field('Condición física al recibir', _str(order['condition_note'])), 
-            ?field('Accesorios recibidos', _str(order['accessories'])), 
-            if (_num(order['total']) > 0 || _num(order['paid']) > 0) ...[
-              pw.Container(
-                padding: pw.EdgeInsets.all(halfLetter ? 9 : 6),
-                decoration: pw.BoxDecoration(color: palePurple, borderRadius: pw.BorderRadius.circular(6)),
-                child: pw.Column(children: [
-                  if (_num(order['total']) > 0)
-                    pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-                      pw.Text('TOTAL DEL SERVICIO', style: labelStyle),
-                      pw.Text(_money(order['total']), style: pw.TextStyle(color: ink, fontSize: halfLetter ? 11 : 8, fontWeight: pw.FontWeight.bold)),
-                    ]),
-                  if (_num(order['paid']) > 0) ...[
-                    pw.SizedBox(height: 3),
-                    pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-                      pw.Text('ANTICIPO / PAGADO', style: labelStyle),
-                      pw.Text(_money(order['paid']), style: pw.TextStyle(color: purple, fontSize: halfLetter ? 11 : 8, fontWeight: pw.FontWeight.bold)),
-                    ]),
-                  ],
-                  if (_num(order['total']) > 0 && (_num(order['total']) - _num(order['paid'])) > 0.009) ...[
-                    pw.SizedBox(height: 3),
-                    pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-                      pw.Text('SALDO PENDIENTE', style: labelStyle),
-                      pw.Text(_money((_num(order['total']) - _num(order['paid'])).clamp(0, double.infinity)), style: pw.TextStyle(color: purple, fontSize: halfLetter ? 11 : 8, fontWeight: pw.FontWeight.bold)),
-                    ]),
-                  ],
-                ]),
-              ),
-              pw.SizedBox(height: smallGap),
-            ],
-            pw.Container(height: .7, color: line),
-            pw.SizedBox(height: halfLetter ? 8 : 5),
-            pw.Text(
-              'Este comprobante acredita únicamente la recepción del equipo y los datos declarados al ingreso. El diagnóstico, presupuesto y cualquier trabajo adicional se comunicarán para su autorización.',
-              textAlign: pw.TextAlign.justify,
-              style: pw.TextStyle(fontSize: halfLetter ? 8 : 6, color: muted),
-            ),
-            pw.SizedBox(height: halfLetter ? 10 : 6),
-            pw.Center(child: pw.Text('AVISO DIGITAL DE RECEPCIÓN · Conserve este comprobante y solicite informes en sucursal.',
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(fontSize: halfLetter ? 8 : 6, color: purple, fontWeight: pw.FontWeight.bold))),
-          ],
-          ),
-        ),
-      ));
-      PdfRaster? raster;
-      await for (final page in Printing.raster(await doc.save(), pages: const [0], dpi: 180)) {
-        raster = page;
-        break;
-      }
-      if (raster == null) throw StateError('No se pudo generar la imagen del ticket de recepción.');
-      final directory = await getTemporaryDirectory();
-      final file = File('${directory.path}/recepcion-${_str(order['folio'])}.png');
-      await file.writeAsBytes(await raster.toPng(), flush: true);
-      final message = 'Hola ${_str(order['client_name'], 'cliente')}. Te compartimos tu comprobante de recepción. Conserva este ticket para cualquier aclaración.';
-      final savedWhatsapp = _str(order['whatsapp']).trim();
-      final recipientSource = savedWhatsapp.isNotEmpty
-          ? savedWhatsapp
+      final source = _str(order['whatsapp']).trim().isNotEmpty
+          ? _str(order['whatsapp']).trim()
           : _str(order['client_phone']).trim();
-      final recipient = recipientSource.replaceAll(RegExp(r'[^0-9]'), '');
-      if (recipient.isEmpty) {
-        throw StateError('El cliente no tiene un número de WhatsApp o teléfono registrado.');
+      final digits = source.replaceAll(RegExp(r'[^0-9]'), '');
+      final phone = digits.length == 10
+          ? '52$digits'
+          : digits.length == 13 && digits.startsWith('521')
+              ? '52${digits.substring(3)}'
+              : digits;
+      if (phone.length != 12 || !phone.startsWith('52')) {
+        throw StateError('El cliente no tiene un número mexicano válido registrado para WhatsApp.');
       }
-      await ExternalActivitySessionGuard.launchAndWaitForResume(() async {
-        final opened = await const MethodChannel('com.eshokfix.mobile/share')
-            .invokeMethod<bool>('shareQuotationImage', {
-          'path': file.path,
-          'text': message,
-          'recipient': recipient,
-        });
-        return opened == true;
-      });
-    } catch (error) {
-      if (mounted) {
+      final total = _num(order['total']);
+      final paid = _num(order['paid']);
+      final balance = (total - paid).clamp(0.0, double.infinity);
+      final message = [
+        'Hola ${_str(order['client_name'], 'cliente')}. Te compartimos el registro digital de recepción de tu equipo.',
+        '',
+        'Folio: ${_str(order['folio'])}',
+        'Equipo: ${_str(order['brand'])} ${_str(order['model'])}',
+        'Servicio: ${_str(order['service_name'], 'Diagnóstico')}',
+        'Falla reportada: ${_str(order['failure_description'], 'No especificada')}',
+        'Fecha de ingreso: ${_date(order['received_at'])}',
+        if (total > 0) 'Total: ${_money(total)}',
+        if (paid > 0) 'Anticipo: ${_money(paid)}',
+        if (total > 0) 'Saldo pendiente: ${_money(balance)}',
+        '',
+        'Este aviso confirma la recepción del equipo y los datos declarados al ingreso. El diagnóstico y cualquier trabajo adicional se comunicarán para su autorización.',
+        'Conserva este mensaje para cualquier aclaración.',
+      ].join('\n');
+      final uri = Uri.https('wa.me', '/$phone', {'text': message});
+      final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(
+        () => launchUrl(uri, mode: LaunchMode.externalApplication),
+      );
+      if (!launched && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo generar o compartir el ticket: $error')),
+          const SnackBar(content: Text('No se pudo abrir la conversación de WhatsApp.')),
         );
       }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo abrir WhatsApp: $error')),
+      );
     }
   }
 
@@ -1269,6 +1126,81 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           ),
         ),
       ),
+    );
+  }
+
+  Widget _deliveredWarrantyPanel(Map<String, Object?> order) {
+    final days = _num(order['warranty_days']).round();
+    final start = _warrantyStart(order);
+    final expires = start?.add(Duration(days: days));
+    final expired = expires != null && DateTime.now().isAfter(expires);
+    final pending = days > 0 && start == null;
+    final active = days > 0 && start != null && !expired;
+    final accent = days <= 0 ? const Color(0xFF81778D)
+        : pending ? const Color(0xFFB17A2B)
+        : expired ? const Color(0xFFB65E69) : const Color(0xFF278C70);
+    final title = days <= 0 ? 'Sin garantía'
+        : pending ? 'Garantía pendiente de inicio'
+        : expired ? 'Garantía vencida' : 'Garantía vigente';
+    final type = _str(order['warranty_record_type_name'],
+        _str(order['warranty_type_name'], 'Garantía del servicio'));
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: .07),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: accent.withValues(alpha: .24)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(active ? Icons.verified_user_rounded : Icons.shield_outlined, color: accent, size: 23),
+          const SizedBox(width: 9),
+          Expanded(child: Text('Garantía del equipo',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: accent))),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(color: accent.withValues(alpha: .10), borderRadius: BorderRadius.circular(18)),
+            child: Text(title, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: accent)),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        if (days > 0) ...[
+          Text(type, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text(
+            pending ? '$days días asignados. La vigencia inicia al liquidar el servicio.'
+                : '$days días de cobertura${start != null ? ' · Desde ${_date(start.toIso8601String())}' : ''}',
+            style: const TextStyle(fontSize: 11, color: Color(0xFF70677E)),
+          ),
+          if (expires != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text('Vence: ${_date(expires.toIso8601String())}',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: accent)),
+            ),
+        ] else
+          const Text('Esta orden no tiene una garantía asignada.',
+            style: TextStyle(fontSize: 11, color: Color(0xFF70677E))),
+        if (_str(order['warranty_record_coverage'], _str(order['warranty_coverage'])).trim().isNotEmpty) ...[
+          const SizedBox(height: 7),
+          Text('Cobertura: ${_str(order['warranty_record_coverage'], _str(order['warranty_coverage']))}',
+            maxLines: 3, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: eShokInk)),
+        ],
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () => _showWarrantyRecord(order),
+            icon: const Icon(Icons.open_in_new, size: 15),
+            label: const Text('Ver garantía'),
+            style: TextButton.styleFrom(foregroundColor: accent, visualDensity: VisualDensity.compact),
+          ),
+        ),
+      ]),
     );
   }
 
@@ -2417,11 +2349,28 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           const {'ENTREGADO', 'CANCELADO'}.contains(status);
       return ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(
-          gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Colors.white]),
+          gradient: LinearGradient(
+            colors: status == 'ENTREGADO'
+                ? const [Color(0xFFE7F8F1), Colors.white]
+                : const [Color(0xFFF3ECFB), Colors.white],
+          ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(_str(o['folio']), style: const TextStyle(color: eShokPurple, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))),
-              StatusChip(status: status),
+              if (status == 'ENTREGADO')
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE3F6EE),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: const Color(0xFF9BD9BD)),
+                  ),
+                  child: const Text('Entregado', style: TextStyle(
+                    color: Color(0xFF278C70), fontSize: 11, fontWeight: FontWeight.w900,
+                  )),
+                )
+              else
+                StatusChip(status: status),
             ]),
             const SizedBox(height: 10),
             Text('${_str(o['brand'])} ${_str(o['model'])}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: eShokInk)),
@@ -2436,18 +2385,22 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 padding: const EdgeInsets.only(top: 4),
                 child: Text('Entrega estimada: ${_date(o['estimated_delivery_at'])}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w600)),
               ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
                 onPressed: () => _shareIntakeRecord(o),
-                icon: const Icon(Icons.share_outlined),
-                label: const Text('Compartir registro de ingreso por WhatsApp'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: eShokPurple,
-                  side: const BorderSide(color: eShokPurple),
-                  padding: const EdgeInsets.symmetric(vertical: 13),
+                style: TextButton.styleFrom(
+                  foregroundColor: status == 'ENTREGADO' ? const Color(0xFF278C70) : eShokPurple,
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.receipt_long_outlined, size: 17),
+                  SizedBox(width: 6),
+                  Icon(Icons.share_outlined, size: 16),
+                ]),
               ),
             ),
             if (_str(o['failure_description']).trim().isNotEmpty) ...[
@@ -2500,10 +2453,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           ]),
         ),
         const SizedBox(height: 12),
-        const SectionHeading('Flujo de trabajo', subtitle: 'Acciones claras según el servicio y su autorización'),
-        const SizedBox(height: 8),
+
         GlassCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (status != 'ENTREGADO') ...[
             Row(children: [
               AnimatedBuilder(
                 animation: _statusGlowController,
@@ -2591,6 +2544,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               ),
             ),
             const SizedBox(height: 13),
+
+            ],
+            if (status == 'ENTREGADO') _deliveredWarrantyPanel(o),
             if (status == 'REGISTRADO' && _can('orders.manage') && _str(o['service_name']) == 'Diagnóstico')
               SizedBox(
                 width: double.infinity,
