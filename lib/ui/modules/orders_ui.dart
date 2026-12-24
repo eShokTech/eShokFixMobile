@@ -3160,6 +3160,20 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
       _parts.text = _amountText(order['parts_total']);
       _discount.text = _amountText(order['discount']);
       _paid.text = _amountText(order['paid']);
+      final paymentRows = await widget.store.db.query(
+        'payments',
+        columns: ['method'],
+        where: 'order_id=?',
+        whereArgs: [widget.orderId],
+        orderBy: 'created_at DESC, id DESC',
+        limit: 1,
+      );
+      if (paymentRows.isNotEmpty) {
+        final savedMethod = _str(paymentRows.first['method'], 'EFECTIVO').toUpperCase();
+        if (FinancialRules.paymentMethods.contains(savedMethod)) {
+          _paymentMethod = savedMethod;
+        }
+      }
       setState(() => _loading = false);
     } catch (error) {
       if (!mounted) return;
@@ -3260,6 +3274,16 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
   );
 
   Future<void> _save() async {
+    if (_clientName.text.trim().isEmpty ||
+        _brand.text.trim().isEmpty ||
+        _model.text.trim().isEmpty ||
+        _service.text.trim().isEmpty ||
+        _failure.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Completa cliente, marca, modelo, servicio y falla antes de guardar.')),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
     final amounts = [_amount(_labor), _amount(_parts), _amount(_discount), _amount(_paid)];
     if (amounts.any((value) => !value.isFinite || value < 0)) {
@@ -3317,96 +3341,145 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: eShokCanvas,
-    appBar: AppBar(
-      title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Editor interno'),
-        Text(_folio.isEmpty ? 'Registro de ingreso' : _folio,
-          style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-      ]),
-    ),
-    body: _loading
-        ? const Center(child: CircularProgressIndicator())
-        : Form(
-            key: _formKey,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF6E7),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE9D2A3)),
-                  ),
-                  child: const Row(children: [
-                    Icon(Icons.lock_outline, color: Color(0xFF9A6A28), size: 19),
-                    SizedBox(width: 9),
-                    Expanded(child: Text('Herramienta privada de administración y pruebas. Los ajustes financieros quedan registrados en auditoría y caja.',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF735628), height: 1.35))),
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 4,
+    child: Scaffold(
+      backgroundColor: eShokCanvas,
+      appBar: AppBar(
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Editor interno'),
+          Text(
+            _folio.isEmpty ? 'Herramienta privada de administración' : '$_folio · Herramienta privada',
+            style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
+          ),
+        ]),
+        bottom: const TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: [
+            Tab(icon: Icon(Icons.person_outline), text: 'Cliente'),
+            Tab(icon: Icon(Icons.devices_other_outlined), text: 'Equipo'),
+            Tab(icon: Icon(Icons.build_outlined), text: 'Servicio'),
+            Tab(icon: Icon(Icons.payments_outlined), text: 'Finanzas'),
+          ],
+        ),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(children: [
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF6E7),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: const Color(0xFFE9D2A3)),
+                ),
+                child: const Row(children: [
+                  Icon(Icons.lock_outline, color: Color(0xFF9A6A28), size: 17),
+                  SizedBox(width: 8),
+                  Expanded(child: Text(
+                    'Área privada de pruebas. Los cambios quedan auditados y los ajustes de anticipo generan su movimiento de caja.',
+                    style: TextStyle(fontSize: 10, color: Color(0xFF735628), height: 1.3),
+                  )),
+                ]),
+              ),
+              Expanded(
+                child: Form(
+                  key: _formKey,
+                  child: TabBarView(children: [
+                    ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                      children: [
+                        _section('Datos del cliente', 'Contacto asociado al expediente', Icons.person_outline, [
+                          _field(_clientName, 'Nombre del cliente', required: true),
+                          const SizedBox(height: 12),
+                          _field(_clientPhone, 'Teléfono'),
+                          const SizedBox(height: 12),
+                          _field(_clientWhatsapp, 'WhatsApp de destino', hint: '10 dígitos o +52'),
+                        ]),
+                      ],
+                    ),
+                    ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                      children: [
+                        _section('Identificación del equipo', 'Datos del dispositivo recibido', Icons.devices_other_outlined, [
+                          _pair(
+                            _field(_brand, 'Marca', required: true),
+                            _field(_model, 'Modelo', required: true),
+                          ),
+                          const SizedBox(height: 12),
+                          _field(_equipmentType, 'Tipo de equipo'),
+                          const SizedBox(height: 12),
+                          _pair(_field(_imei, 'IMEI'), _field(_serial, 'Número de serie')),
+                        ]),
+                        const SizedBox(height: 12),
+                        _section('Condición de recepción', 'Estado físico y elementos entregados', Icons.inventory_2_outlined, [
+                          _field(_condition, 'Condición física al recibir', lines: 3),
+                          const SizedBox(height: 12),
+                          _field(_accessories, 'Accesorios recibidos', lines: 2),
+                        ]),
+                      ],
+                    ),
+                    ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                      children: [
+                        _section('Servicio solicitado', 'Lo que el cliente pidió al ingresar', Icons.build_outlined, [
+                          _field(_service, 'Servicio solicitado', required: true),
+                          const SizedBox(height: 12),
+                          _field(_failure, 'Falla reportada por el cliente', required: true, lines: 5),
+                        ]),
+                      ],
+                    ),
+                    ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                      children: [
+                        _section('Ajuste de importes', 'Corrige mano de obra, refacciones y descuento', Icons.calculate_outlined, [
+                          _pair(
+                            _field(_labor, 'Mano de obra', number: true, onChanged: (_) => setState(() {})),
+                            _field(_parts, 'Refacciones', number: true, onChanged: (_) => setState(() {})),
+                          ),
+                          const SizedBox(height: 12),
+                          _pair(
+                            _field(_discount, 'Descuento', number: true, onChanged: (_) => setState(() {})),
+                            _field(_paid, 'Anticipo recibido', number: true, onChanged: (_) => setState(() {})),
+                          ),
+                        ]),
+                        const SizedBox(height: 12),
+                        _section('Registro del pago', 'El ajuste se reflejará también en caja', Icons.account_balance_wallet_outlined, [
+                          DropdownButtonFormField<String>(
+                            initialValue: _paymentMethod,
+                            decoration: const InputDecoration(labelText: 'Método del ajuste'),
+                            items: FinancialRules.paymentMethods.map((method) =>
+                              DropdownMenuItem(value: method, child: Text(method))).toList(),
+                            onChanged: (value) => setState(() => _paymentMethod = value ?? _paymentMethod),
+                          ),
+                          const SizedBox(height: 14),
+                          _financeSummary(),
+                        ]),
+                      ],
+                    ),
                   ]),
                 ),
-                const SizedBox(height: 12),
-                _section('Cliente', 'Datos de contacto del expediente', Icons.person_outline, [
-                  _field(_clientName, 'Nombre', required: true),
-                  const SizedBox(height: 8),
-                  _pair(
-                    _field(_clientPhone, 'Teléfono'),
-                    _field(_clientWhatsapp, 'WhatsApp'),
-                  ),
-                ]),
-                const SizedBox(height: 12),
-                _section('Equipo', 'Identificación del dispositivo', Icons.devices_other, [
-                  _pair(
-                    _field(_brand, 'Marca', required: true),
-                    _field(_model, 'Modelo', required: true),
-                  ),
-                  const SizedBox(height: 8),
-                  _field(_equipmentType, 'Tipo de equipo'),
-                  const SizedBox(height: 8),
-                  _pair(_field(_imei, 'IMEI'), _field(_serial, 'Número de serie')),
-                  const SizedBox(height: 8),
-                  _field(_condition, 'Condición física al recibir', lines: 2),
-                  const SizedBox(height: 8),
-                  _field(_accessories, 'Accesorios recibidos'),
-                ]),
-                const SizedBox(height: 12),
-                _section('Servicio y diagnóstico', 'Información capturada al recibir', Icons.build_outlined, [
-                  _field(_service, 'Servicio solicitado', required: true),
-                  const SizedBox(height: 8),
-                  _field(_failure, 'Falla reportada por el cliente', required: true, lines: 3),
-                ]),
-                const SizedBox(height: 12),
-                _section('Importes', 'Ajusta el total y el anticipo registrado', Icons.payments_outlined, [
-                  _pair(
-                    _field(_labor, 'Mano de obra', number: true, onChanged: (_) => setState(() {})),
-                    _field(_parts, 'Refacciones', number: true, onChanged: (_) => setState(() {})),
-                  ),
-                  const SizedBox(height: 8),
-                  _pair(
-                    _field(_discount, 'Descuento', number: true, onChanged: (_) => setState(() {})),
-                    _field(_paid, 'Anticipo recibido', number: true, onChanged: (_) => setState(() {})),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: _paymentMethod,
-                    decoration: const InputDecoration(labelText: 'Medio para el ajuste de anticipo'),
-                    items: FinancialRules.paymentMethods.map((method) =>
-                      DropdownMenuItem(value: method, child: Text(method))).toList(),
-                    onChanged: (value) => setState(() => _paymentMethod = value ?? _paymentMethod),
-                  ),
-                  const SizedBox(height: 12),
-                  _financeSummary(),
-                ]),
-                const SizedBox(height: 16),
-                Row(children: [
+              ),
+            ]),
+      bottomNavigationBar: _loading
+          ? null
+          : SafeArea(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  border: Border(top: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: 0.45))),
+                ),
+                child: Row(children: [
                   Expanded(child: OutlinedButton(
                     onPressed: _saving ? null : () => Navigator.of(context).pop(),
                     child: const Text('Cancelar'),
                   )),
-                  const SizedBox(width: 10),
-                  Expanded(child: FilledButton.icon(
+                  const SizedBox(width: 12),
+                  Expanded(flex: 2, child: FilledButton.icon(
                     onPressed: _saving ? null : _save,
                     icon: _saving
                         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
@@ -3414,9 +3487,9 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
                     label: Text(_saving ? 'Guardando…' : 'Guardar cambios'),
                   )),
                 ]),
-              ],
+              ),
             ),
-          ),
+    ),
   );
 }
 

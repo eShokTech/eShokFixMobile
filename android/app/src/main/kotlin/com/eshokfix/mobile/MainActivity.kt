@@ -336,28 +336,12 @@ class MainActivity : FlutterFragmentActivity() {
                             }
                         } ?: throw IllegalStateException("Instala WhatsApp o WhatsApp Business para enviar el comprobante.")
 
-                        // WhatsApp's ACTION_SEND resolver normally opens its contact picker.
-                        // Target its own attachment/contact activity and provide the destination JID.
-                        val pickerClasses = listOf(
-                            "$whatsappPackage.contact.picker.ContactPicker",
-                            "com.whatsapp.contact.picker.ContactPicker",
-                            "$whatsappPackage.ContactPicker",
-                            "com.whatsapp.ContactPicker"
-                        ).distinct()
-                        val pickerComponent = pickerClasses.firstNotNullOfOrNull { className ->
-                            try {
-                                val candidate = android.content.ComponentName(whatsappPackage, className)
-                                packageManager.getActivityInfo(candidate, 0)
-                                candidate
-                            } catch (_: Exception) {
-                                null
-                            }
-                        } ?: throw IllegalStateException(
-                            "Esta versión de WhatsApp no permite abrir directamente el envío al número. Actualiza WhatsApp e inténtalo de nuevo."
-                        )
-
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            component = pickerComponent
+                        // Send directly to the saved WhatsApp JID. Do not launch
+                        // ContactPicker: it ignores the requested destination on many builds.
+                        // WhatsApp still requires the operator to tap Send in the conversation.
+                        val sendIntent = Intent(Intent.ACTION_MAIN).apply {
+                            action = Intent.ACTION_SEND
+                            setPackage(whatsappPackage)
                             type = "image/png"
                             putExtra(Intent.EXTRA_STREAM, uri)
                             putExtra(Intent.EXTRA_TEXT, call.argument<String>("text").orEmpty())
