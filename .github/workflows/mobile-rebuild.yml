@@ -1,6 +1,6 @@
 name: eShokFix Mobile
-run-name: eShokFix Mobile 0.0.1.0109 (${{ github.ref_name }})
-# Stable in-app update channel: publish a signed 0.0.1.0109 APK directly to GitHub Releases. Version 0.0.1.0063 is the final legacy baseline.
+run-name: eShokFix Mobile 0.0.1.0110 (${{ github.ref_name }})
+# Stable in-app update channel: publish a signed 0.0.1.0110 APK directly to GitHub Releases. Version 0.0.1.0063 is the final legacy baseline.
 
 on:
   push:
@@ -146,7 +146,7 @@ jobs:
           set -uo pipefail
           for attempt in 1 2 3 4 5 6; do
             echo "Signed release APK build attempt $attempt/6"
-            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0109" --dart-define=ESHOKFIX_VERSION="0.0.1.0109"; then
+            if flutter build apk --release --build-number "${GITHUB_RUN_NUMBER}" --build-name "0.0.1.0110" --dart-define=ESHOKFIX_VERSION="0.0.1.0110"; then
               exit 0
             fi
             if [ "$attempt" -lt 6 ]; then
@@ -188,7 +188,7 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
-          EXPECTED_VERSION_NAME: 0.0.1.0109
+          EXPECTED_VERSION_NAME: 0.0.1.0110
           MINIMUM_INSTALLED_VERSION_CODE: 1234
         run: |
           set -euo pipefail
@@ -267,10 +267,10 @@ jobs:
         with:
           tag_name: mobile-${{ github.run_number }}
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
-          name: eShokFix Mobile 0.0.1.0109
+          name: eShokFix Mobile 0.0.1.0110
           body: |
-            Version: 0.0.1.0109
-            Milestone: 0.0.1.0063 was the final legacy release. Starting with 0.0.1.0109, the new version line begins.
+            Version: 0.0.1.0110
+            Milestone: 0.0.1.0063 was the final legacy release. Starting with 0.0.1.0110, the new version line begins.
             Update channel: stable in-app update, signed with the established eShokFix certificate.
             - .0063: importador masivo de inventario con plantilla Excel oficial descargable y carga de archivos XLSX/CSV.
             - .0063: reconocimiento de encabezados y perfiles de origen para Eleventa, SICAR, Aspel SAE, CONTPAQi, Loyverse y Bind ERP, con mapeo automático de campos comunes.
