@@ -908,9 +908,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         );
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo abrir WhatsApp: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo abrir WhatsApp: $error')),
+        );
+      }
     }
   }
 
