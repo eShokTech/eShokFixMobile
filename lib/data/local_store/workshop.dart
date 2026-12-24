@@ -130,9 +130,17 @@ extension LocalStoreWorkshopOperations on LocalStore {
       args.addAll(compatibleStatuses);
     }
     final where = filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}';
-    return db.rawQuery('''SELECT o.*, c.name client_name, c.phone client_phone, d.brand, d.model, d.device_type, d.imei
+    final rows = await db.rawQuery('''SELECT o.*, c.name client_name, c.phone client_phone, d.brand, d.model, d.device_type, d.imei,
+      (COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id=o.id),o.paid)
+        - COALESCE((SELECT SUM(r.amount) FROM order_refunds r WHERE r.order_id=o.id),0)) payment_ledger_paid
       FROM service_orders o JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id
       $where ORDER BY o.id DESC''', args);
+    return rows.map((row) {
+      final result = Map<String, Object?>.from(row);
+      result['paid'] = ((row['payment_ledger_paid'] as num?)?.toDouble() ?? (row['paid'] as num? ?? 0).toDouble())
+          .clamp(0.0, double.infinity).toDouble();
+      return result;
+    }).toList();
   }
   Future<List<Map<String, Object?>>> deletedClientOrders(int clientId) async {
     requirePermission('clients.view');
@@ -158,9 +166,15 @@ extension LocalStoreWorkshopOperations on LocalStore {
       (SELECT coverage FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_coverage,
       (SELECT claim_process FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_claim_process,
       (SELECT resolution FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_resolution,
-      (SELECT conditions FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_conditions
+      (SELECT conditions FROM warranties w WHERE w.order_id=o.id ORDER BY w.id DESC LIMIT 1) warranty_record_conditions,
+      (COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id=o.id),o.paid)
+        - COALESCE((SELECT SUM(r.amount) FROM order_refunds r WHERE r.order_id=o.id),0)) payment_ledger_paid
       FROM service_orders o JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id WHERE o.id=?''', [id]);
-    return rows.isEmpty ? null : rows.first;
+    if (rows.isEmpty) return null;
+    final result = Map<String, Object?>.from(rows.first);
+    result['paid'] = ((rows.first['payment_ledger_paid'] as num?)?.toDouble() ?? (rows.first['paid'] as num? ?? 0).toDouble())
+        .clamp(0.0, double.infinity).toDouble();
+    return result;
   }
   Future<int> createOrder({ 
     required int clientId,
