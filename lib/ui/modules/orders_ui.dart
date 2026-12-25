@@ -262,8 +262,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
     ],
   };
   List<String> get _appleModelOptions => [
-    ...(_appleModels[_equipmentType] ?? const <String>[]),
     'Otro modelo',
+    ...(_appleModels[_equipmentType] ?? const <String>[]).where((model) => model != 'Otro modelo'),
   ];
   bool get _usesDeviceCatalog =>
       _brandChoice.isNotEmpty && _brandChoice != 'Otra marca' && _equipmentType != 'Consola';
@@ -694,6 +694,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           _gap(),
           AnimatedSelectField<String>(
             value: _availableBrands.contains(_brandChoice) ? _brandChoice : null,
+            guideActive: _brandChoice.isEmpty,
             label: 'Marca',
             hint: 'Selecciona una marca',
             options: _availableBrands.map((value) => AnimatedSelectOption(value, value)).toList(),
@@ -719,6 +720,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           if (_usesDeviceCatalog)
             AnimatedSelectField<String>(
               value: _appleModelOptions.contains(_modelChoice) ? _modelChoice : null,
+              guideActive: _brandChoice.isNotEmpty && _modelChoice.isEmpty,
               label: _brandChoice == 'Apple' ? (_equipmentType == 'Teléfono' ? 'Modelo de iPhone' : _equipmentType == 'Tablet' ? 'Modelo de iPad' : 'Modelo de Mac') : 'Modelo de $_brandChoice',
               hint: 'Buscar y seleccionar modelo',
               options: _appleModelOptions.map((value) => AnimatedSelectOption(value, value)).toList(),
