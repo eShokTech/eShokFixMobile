@@ -282,6 +282,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
   List<Map<String, Object?>> _services = [];
   List<Map<String, Object?>> _warrantyTypes = [];
   int? _clientId;
+  final _orderContactPhone = TextEditingController();
+  String _contactType = 'DIRECT';
+  TimeOfDay? _pickupTime;
+  Map<String, Object?>? get _selectedClient { for (final client in _clients) { if (client['id'] == _clientId) return client; } return null; }
+  String get _registeredClientPhone { final client = _selectedClient; final phone = _str(client?['phone']).trim(); return phone.isNotEmpty ? phone : _str(client?['whatsapp']).trim(); }
   String _serviceName = 'Diagnóstico';
   final String _depositMethod = 'EFECTIVO';
   bool _saving = false;
@@ -389,7 +394,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
   @override
   void dispose() {
     for (final c in [_brand,_model,_failure,_condition,_accessories,_technician,_imei,
-      _serial,_labor,_parts,_discount,_deposit,_notes,_accessValue]) {
+      _serial,_labor,_parts,_discount,_deposit,_notes,_accessValue,_orderContactPhone]) {
       c.dispose();
     }
     for (var i = _receptionEvidenceSaved; i < _receptionEvidenceFiles.length; i++) {
@@ -471,12 +476,25 @@ class _NewOrderPageState extends State<NewOrderPage> {
     if (mounted) setState(() => _clientId = id);
   }
 
+  Future<void> _choosePickupTime() async {
+    final selected = await showTimePicker(context: context, initialTime: _pickupTime ?? TimeOfDay.now(), helpText: '¿A qué hora pasará el cliente?');
+    if (selected != null && mounted) setState(() => _pickupTime = selected);
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     if (_receptionEvidenceFiles.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('La recepción requiere al menos una fotografía del equipo.')),
       );
+      return;
+    }
+    if (_contactType == 'PICKUP' && _pickupTime == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Selecciona la hora exacta en que pasará el cliente.')));
+      return;
+    }
+    if ((_contactType == 'FAMILY' || (_contactType == 'DIRECT' && _registeredClientPhone.isEmpty)) && _orderContactPhone.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Captura el número de contacto para esta orden.')));
       return;
     }
     if (_clientId == null) {
@@ -507,6 +525,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
         deposit: _isDiagnosis || !_can('orders.pay') ? 0 : _v(_deposit),
         depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text,
         serial: _serial.text, warrantyDays: 0, warrantyType: _selectedWarrantyType,
+        contactType: _contactType,
+        contactPhone: _contactType == 'DIRECT' ? (_registeredClientPhone.isNotEmpty ? _registeredClientPhone : _orderContactPhone.text.trim()) : (_contactType == 'FAMILY' ? _orderContactPhone.text.trim() : ''),
+        pickupTime: _pickupTime == null ? '' : _pickupTime!.format(context),
         receptionEvidence: List.generate(_receptionEvidenceFiles.length, (index) => {
           'path': _receptionEvidenceFiles[index].path,
           'caption': _receptionEvidenceCaptions[index],
@@ -573,6 +594,27 @@ class _NewOrderPageState extends State<NewOrderPage> {
             IconButton.filledTonal(tooltip: 'Nuevo cliente', onPressed: _createClient,
               icon: const Icon(Icons.person_add_alt_1)),
           ]),
+          if (_selectedClient != null) ...[
+            _gap(8),
+            if (_registeredClientPhone.isEmpty)
+              Container(width: double.infinity, padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFFFFF5DF), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE8CD91))), child: const Text('Falta número de contacto para este cliente. Puedes registrarlo aquí o elegir otra forma de comunicación.', style: TextStyle(fontSize: 11, color: Color(0xFF805A20), fontWeight: FontWeight.w700)))
+            else
+              Text('Contacto registrado: ' + _registeredClientPhone, style: const TextStyle(fontSize: 11, color: Color(0xFF70677E), fontWeight: FontWeight.w700)),
+            _gap(8),
+            AnimatedSelectField<String>(value: _contactType, label: 'Comunicación con el cliente', options: const [AnimatedSelectOption('DIRECT', 'Número del cliente'), AnimatedSelectOption('FAMILY', 'Número de familiar / conocido'), AnimatedSelectOption('PICKUP', 'No tiene teléfono · pasa por él')], onChanged: (value) => setState(() { _contactType = value; _orderContactPhone.clear(); if (value != 'PICKUP') _pickupTime = null; })),
+            if (_contactType == 'DIRECT' && _registeredClientPhone.isEmpty) ...[
+              _gap(8), _field(_orderContactPhone, 'Número / WhatsApp del cliente', required: true),
+              const Text('Al guardar la orden, este número también se guardará en la ficha del cliente.', style: TextStyle(fontSize: 10, color: Color(0xFF70677E))),
+            ],
+            if (_contactType == 'FAMILY') ...[
+              _gap(8), _field(_orderContactPhone, 'Número de familiar / conocido', required: true),
+              const Text('Este número se utilizará únicamente para esta orden.', style: TextStyle(fontSize: 10, color: Color(0xFF70677E))),
+            ],
+            if (_contactType == 'PICKUP') ...[
+              _gap(8), OutlinedButton.icon(onPressed: _choosePickupTime, icon: const Icon(Icons.schedule), label: Text(_pickupTime == null ? 'Elegir hora exacta de recogida' : 'Pasará a las ' + _pickupTime!.format(context))),
+              const Text('Este aviso pertenece solo a esta orden y no modifica la ficha del cliente.', style: TextStyle(fontSize: 10, color: Color(0xFF70677E))),
+            ],
+          ],
         ]),
         _gap(),
         _section('Equipo y falla', '', Icons.devices_other_outlined, [
@@ -1196,6 +1238,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      backgroundColor: Color.lerp(Colors.white, color, .075)!,
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -1282,12 +1325,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         ))),
         Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
         Column(children: [
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(active ? Icons.verified_user_rounded : Icons.shield_outlined, color: accent, size: 23),
-            const SizedBox(width: 8),
-            Text('Garantía del equipo',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: accent)),
-          ]),
+          Icon(active ? Icons.verified_user_rounded : Icons.shield_outlined, color: accent, size: 35),
           const SizedBox(height: 7),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
@@ -2643,58 +2681,24 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.receipt_long_outlined, size: 17),
-                  SizedBox(width: 6),
-                  Icon(Icons.share_outlined, size: 16),
+                  Icon(Icons.receipt_long_outlined, size: 20),
+                  SizedBox(width: 7),
+                  Icon(Icons.share_outlined, size: 19),
                 ]),
               ),
             ),
             if (_str(o['failure_description']).trim().isNotEmpty) ...[
-              const SizedBox(height: 9),
+              const SizedBox(height: 3),
               const Text('Falla reportada', style: TextStyle(fontSize: 10, color: Color(0xFF877D93), fontWeight: FontWeight.w800)),
               const SizedBox(height: 3),
               Text(_str(o['failure_description']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w600)),
             ],
-            if (const {'LISTO', 'ENTREGADO'}.contains(status) && _num(o['warranty_days']) > 0) ...[
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    if (balance <= 0.01)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE5F6EC),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: const Color(0xFF9BD7B2)),
-                        ),
-                        child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.check_circle, size: 14, color: Color(0xFF218653)),
-                          SizedBox(width: 5),
-                          Text('Pagado', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF218653))),
-                        ]),
-                      ),
-                    _warrantyBadge(o),
-                  ],
-                ),
-              ),
-            ],
-            if (_num(o['total']) > 0) ...[
+            if (_num(o['total']) > 0 && status == 'ENTREGADO') ...[
+              const SizedBox(height: 9),
+              Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), decoration: BoxDecoration(color: const Color(0xFFE8F8F2), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFA8DCCB))), child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.verified_rounded, color: Color(0xFF278C70), size: 19), SizedBox(width: 8), Text('PAGADO COMPLETO', style: TextStyle(color: Color(0xFF278C70), fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: .4))])),
+            ] else if (_num(o['total']) > 0) ...[
               const SizedBox(height: 11),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-                decoration: BoxDecoration(color: const Color(0xFFF8F5FC), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE9E1F2))),
-                child: Row(children: [
-                  Expanded(child: _orderMoneyMini('Total', _num(o['total']))),
-                  Expanded(child: _orderMoneyMini('Anticipo', _num(o['paid']))),
-                  Expanded(child: _orderMoneyMini('Restante', balance, emphasize: true)),
-                ]),
-              ),
+              Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), decoration: BoxDecoration(color: const Color(0xFFF8F5FC), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE9E1F2))), child: Row(children: [Expanded(child: _orderMoneyMini('Total', _num(o['total']))), Expanded(child: _orderMoneyMini('Anticipo', _num(o['paid']))), Expanded(child: _orderMoneyMini('Restante', balance, emphasize: true))])),
             ],
           ]),
         ),
@@ -5078,17 +5082,19 @@ class _WarrantyFireflyPainter extends CustomPainter {
       [0.12, 0.24, 0.00], [0.31, 0.72, 0.19], [0.56, 0.18, 0.37],
       [0.78, 0.63, 0.54], [0.91, 0.28, 0.71], [0.43, 0.88, 0.83],
       [0.68, 0.43, 0.11], [0.20, 0.52, 0.63],
+      [0.08, 0.78, 0.31], [0.37, 0.34, 0.47], [0.84, 0.84, 0.76],
+      [0.53, 0.56, 0.91], [0.72, 0.12, 0.25], [0.27, 0.13, 0.59],
     ];
     for (final seed in seeds) {
       final phase = (progress + seed[2]) % 1.0;
       final pulse = (0.5 + 0.5 * math.sin(phase * math.pi * 2)).clamp(0.0, 1.0).toDouble();
       final drift = math.sin((phase + seed[2]) * math.pi * 2) * 5;
       final point = Offset(size.width * seed[0] + drift, size.height * seed[1]);
-      final opacity = 0.08 + pulse * 0.34;
-      canvas.drawCircle(point, 2.0 + pulse * 1.2, Paint()
+      final opacity = 0.22 + pulse * 0.58;
+      canvas.drawCircle(point, 2.8 + pulse * 2.0, Paint()
         ..color = const Color(0xFF9B72E8).withValues(alpha: opacity)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-      canvas.drawCircle(point, 0.8, Paint()
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7));
+      canvas.drawCircle(point, 1.25, Paint()
         ..color = const Color(0xFFD9C7FF).withValues(alpha: opacity + 0.12));
     }
   }

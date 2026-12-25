@@ -32,14 +32,14 @@ extension LocalStoreWorkshopOperations on LocalStore {
       FROM clients c WHERE COALESCE(c.is_demo,0)=0 AND (c.name LIKE ? OR COALESCE(c.phone,'') LIKE ? OR COALESCE(c.whatsapp,'') LIKE ?)
       ORDER BY c.name COLLATE NOCASE''', [q, q, q]);
   }
-  Future<int> saveClient({int? id, required String name, String phone = '', String whatsapp = '', String email = '', String address = '', String notes = ''}) async {
+  Future<int> saveClient({int? id, required String name, String phone = '', String whatsapp = '', String secondaryPhone = '', String email = '', String address = '', String notes = ''}) async {
     requirePermission('clients.manage');
     
     
 
     if (name.trim().isEmpty) throw ArgumentError('El nombre del cliente es obligatorio.');
     final now = _now();
-    final data = {'name': name.trim(), 'phone': phone.trim(), 'whatsapp': whatsapp.trim(), 'email': email.trim(), 'address': address.trim(), 'notes': notes.trim(), 'updated_at': now};
+    final data = {'name': name.trim(), 'phone': phone.trim(), 'whatsapp': whatsapp.trim(), 'secondary_phone': secondaryPhone.trim(), 'email': email.trim(), 'address': address.trim(), 'notes': notes.trim(), 'updated_at': now};
     return db.transaction((tx) async {
       late final int clientId;
       final creating = id == null;
@@ -455,6 +455,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     int warrantyDays = 0,
     Map<String, Object?>? warrantyType,
     List<Map<String, String>> receptionEvidence = const <Map<String, String>>[],
+    String contactType = 'DIRECT', String contactPhone = '', String pickupTime = '',
   }) async {
     requirePermission('orders.manage');
     if (deposit > 0) requirePermission('orders.pay');
@@ -493,9 +494,13 @@ extension LocalStoreWorkshopOperations on LocalStore {
         ? 'MIXTO'
         : (depositTender.isEmpty ? depositMethod : depositTender.first['method'] as String);
     final clientExists = await db.query(
-      'clients', columns: ['id'], where: 'id=?', whereArgs: [clientId], limit: 1,
+      'clients', columns: ['id', 'phone', 'whatsapp'], where: 'id=?', whereArgs: [clientId], limit: 1,
     );
     if (clientExists.isEmpty) throw StateError('El cliente seleccionado ya no existe.');
+    final normalizedContactType = const {'DIRECT', 'PICKUP', 'FAMILY'}.contains(contactType) ? contactType : 'DIRECT';
+    final normalizedContactPhone = contactPhone.trim();
+    if (normalizedContactType == 'PICKUP' && pickupTime.trim().isEmpty) throw ArgumentError('Indica la hora exacta en que el cliente pasará por el equipo.');
+    if ((normalizedContactType == 'FAMILY' || (normalizedContactType == 'DIRECT' && '${clientExists.first['phone'] ?? ''}'.trim().isEmpty && '${clientExists.first['whatsapp'] ?? ''}'.trim().isEmpty)) && normalizedContactPhone.isEmpty) throw ArgumentError('Registra el número de contacto para esta orden.');
     for (final evidence in receptionEvidence) {
       final path = evidence['path']?.trim() ?? '';
       if (path.isEmpty) throw ArgumentError('La evidencia de recepción no tiene una ruta válida.');
@@ -535,7 +540,19 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado',
         'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO',
         'authorization_note': isDiagnosticService ? '' : 'Servicio preestablecido seleccionado al recibir el equipo.',
+        'contact_type': normalizedContactType,
+        'contact_phone': normalizedContactPhone,
+        'pickup_time': pickupTime.trim(),
       });
+      if (normalizedContactType == 'DIRECT' && normalizedContactPhone.isNotEmpty) {
+        final savedPhone = '${clientExists.first['phone'] ?? ''}'.trim();
+        final savedWhatsapp = '${clientExists.first['whatsapp'] ?? ''}'.trim();
+        if (savedPhone.isEmpty && savedWhatsapp.isEmpty) {
+          await tx.update('clients', {'phone': normalizedContactPhone, 'whatsapp': normalizedContactPhone, 'updated_at': now}, where: 'id=?', whereArgs: [clientId]);
+          await tx.insert('audit_log', {'entity': 'client', 'entity_id': clientId, 'action': 'UPDATE', 'detail': 'Número agregado desde la recepción de una orden.', 'created_at': now});
+          await tx.insert('sync_outbox', {'entity': 'client', 'entity_id': clientId, 'operation': 'UPDATE', 'payload': jsonEncode({'phone': normalizedContactPhone, 'whatsapp': normalizedContactPhone}), 'created_at': now});
+        }
+      }
       final folio = _moneyFolio('EF', orderId);
       await tx.update('service_orders', {'folio': folio}, where: 'id=?', whereArgs: [orderId]);
       await tx.insert('order_events', {
@@ -552,7 +569,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       await tx.insert('sync_outbox', {
         'entity': 'service_order', 'entity_id': orderId, 'operation': 'CREATE',
-        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED', 'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado', 'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO', 'authorized_at': isDiagnosticService ? null : now, 'total': computedTotal}),
+        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED', 'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado', 'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO', 'authorized_at': isDiagnosticService ? null : now, 'total': computedTotal, 'contact_type': normalizedContactType, 'contact_phone': normalizedContactPhone, 'pickup_time': pickupTime.trim()}),
         'created_at': now,
       });
       for (final evidence in receptionEvidence) {

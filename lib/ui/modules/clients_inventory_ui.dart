@@ -223,14 +223,14 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(_str(widget.client['name']), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                Text('ID de cliente #' + _str(widget.client['id']), style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                 Text(_str(widget.client['phone'], 'Sin teléfono'), style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
               ])),
             ]),
             const Divider(height: 22),
-            _detail('WhatsApp', _str(widget.client['whatsapp'], 'No registrado')),
-            _detail('Correo', _str(widget.client['email'], 'No registrado')),
-            _detail('Dirección', _str(widget.client['address'], 'No registrada')),
-            if (_str(widget.client['notes']).isNotEmpty) _detail('Notas', _str(widget.client['notes'])),
+            _detail('Número / WhatsApp', _str(widget.client['phone'], 'No registrado')),
+            if (_str(widget.client['secondary_phone']).trim().isNotEmpty)
+              _detail('Otro número', _str(widget.client['secondary_phone'])),
           ])),
           const SizedBox(height: 12),
           Row(children: [
@@ -369,13 +369,10 @@ class ClientFormDialog extends StatefulWidget {
 class _ClientFormDialogState extends State<ClientFormDialog> {
   late final _name = TextEditingController(text: _str(widget.client?['name']));
   late final _phone = TextEditingController(text: _str(widget.client?['phone']));
-  late final _wa = TextEditingController(text: _str(widget.client?['whatsapp']));
-  late final _email = TextEditingController(text: _str(widget.client?['email']));
-  late final _address = TextEditingController(text: _str(widget.client?['address']));
-  late final _notes = TextEditingController(text: _str(widget.client?['notes']));
+  late final _secondaryPhone = TextEditingController(text: _str(widget.client?['secondary_phone']));
   final _form = GlobalKey<FormState>();
   @override
-  void dispose() { for (final c in [_name,_phone,_wa,_email,_address,_notes]) { c.dispose(); } super.dispose(); }
+  void dispose() { for (final c in [_name,_phone,_secondaryPhone]) { c.dispose(); } super.dispose(); }
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -389,15 +386,9 @@ class _ClientFormDialogState extends State<ClientFormDialog> {
         children: [
           _field(_name, 'Nombre completo', required: true),
           const SizedBox(height: 12),
-          _field(_phone, 'Teléfono'),
+          _field(_phone, 'Número / WhatsApp'),
           const SizedBox(height: 12),
-          _field(_wa, 'WhatsApp'),
-          const SizedBox(height: 12),
-          _field(_email, 'Correo'),
-          const SizedBox(height: 12),
-          _field(_address, 'Dirección'),
-          const SizedBox(height: 12),
-          _field(_notes, 'Notas', lines: 3),
+          _field(_secondaryPhone, 'Otro número (opcional)'),
         ],
       ),
     ),
@@ -410,8 +401,8 @@ class _ClientFormDialogState extends State<ClientFormDialog> {
             try {
               final id = await widget.store.saveClient(
                 id: widget.client?['id'] as int?, name: _name.text,
-                phone: _phone.text, whatsapp: _wa.text, email: _email.text,
-                address: _address.text, notes: _notes.text,
+                phone: _phone.text, whatsapp: _phone.text,
+                secondaryPhone: _secondaryPhone.text,
               );
               if (context.mounted) Navigator.pop(context, id);
             } catch (error) {

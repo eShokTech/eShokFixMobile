@@ -364,13 +364,13 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 27,
+      version: 28,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
         batch.execute('''CREATE TABLE clients(
           id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT,
-          whatsapp TEXT, email TEXT, address TEXT, notes TEXT,
+          whatsapp TEXT, secondary_phone TEXT DEFAULT '', email TEXT, address TEXT, notes TEXT,
           created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_demo INTEGER NOT NULL DEFAULT 0)''');
         batch.execute('''CREATE TABLE devices(
           id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL,
@@ -394,6 +394,7 @@ class LocalStore {
           notes TEXT DEFAULT '', is_demo INTEGER NOT NULL DEFAULT 0,
           authorization_status TEXT NOT NULL DEFAULT 'PENDING', authorized_at TEXT,
           authorized_by TEXT DEFAULT '', authorization_method TEXT DEFAULT '', authorization_note TEXT DEFAULT '',
+          contact_type TEXT NOT NULL DEFAULT 'DIRECT', contact_phone TEXT DEFAULT '', pickup_time TEXT DEFAULT '',
           evidence_missing_categories TEXT NOT NULL DEFAULT '[]',
           evidence_notice_deleted_at TEXT, evidence_notice_deleted_by TEXT DEFAULT '', evidence_locked_at TEXT,
           materials_reviewed_at TEXT,
@@ -618,6 +619,12 @@ class LocalStore {
         }
         if (oldVersion < 26) {
           await db.execute("ALTER TABLE devices ADD COLUMN device_type TEXT NOT NULL DEFAULT 'Teléfono'");
+        }
+        if (oldVersion < 28) {
+          await db.execute("ALTER TABLE clients ADD COLUMN secondary_phone TEXT NOT NULL DEFAULT ''");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN contact_type TEXT NOT NULL DEFAULT 'DIRECT'");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN contact_phone TEXT NOT NULL DEFAULT ''");
+          await db.execute("ALTER TABLE service_orders ADD COLUMN pickup_time TEXT NOT NULL DEFAULT ''");
         }
         if (oldVersion < 27) {
           await db.execute("ALTER TABLE inventory_items ADD COLUMN created_at TEXT NOT NULL DEFAULT ''");
