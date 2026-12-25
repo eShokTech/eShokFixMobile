@@ -624,16 +624,16 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
           Container(
             padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
-              color: const Color(0xFFF7F3FC),
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: const Color(0xFFE3D8F1)),
+              border: Border.all(color: Theme.of(context).dividerColor),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text(_phase, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: eShokInk))),
+                    Expanded(child: Text(_phase, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface))),
                     if (_phase.startsWith('Descargando') || _phase.startsWith('Descarga'))
                       Text('$_percent%', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: eShokPurple)),
                     if (_phase == 'Buscando actualización…')
@@ -1684,7 +1684,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
       const SizedBox(height: 3),
-      Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+      Text(subtitle, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
     ]),
   );
 
@@ -2811,12 +2811,12 @@ class _LicensePageState extends State<LicensePage> {
                 const SizedBox(height: 13),
                 Text(
                   (payload['organization_name'] ?? 'Empresa eShokFix').toString(),
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: eShokInk),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   '${license?.branchName ?? 'Sin sucursal'} · ${role == 'Principal' ? 'Sucursal principal' : 'Sucursal secundaria'}',
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
+                  style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 13),
                 if (license != null) ...[
