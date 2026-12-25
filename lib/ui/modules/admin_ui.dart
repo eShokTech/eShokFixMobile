@@ -276,7 +276,7 @@ class _UsersPageState extends State<UsersPage> {
               const SizedBox(width: 10),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(_str(user['display_name']), style: const TextStyle(fontWeight: FontWeight.w800)),
-                Text('@${_str(user['username'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                Text('@${_str(user['username'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
               ])),
               Switch(value: _num(user['active']) == 1, onChanged: (isCurrentUser || _num(user['protected_admin']) == 1) ? null : (value) => _changeUser(user, active: value)),
             ]),
@@ -1592,7 +1592,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
       const SizedBox(height: 3),
-      Text(description, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      Text(description, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       const SizedBox(height: 8),
       DropdownButtonFormField<Printer>(
         initialValue: selected,
@@ -1675,7 +1675,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      subtitle: Text(subtitle, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       value: value, onChanged: loaded ? onChanged : null,
     );
 
@@ -2199,14 +2199,14 @@ Aclaraciones complementarias:
             Text('${_num(type['days']).round()} días', style: const TextStyle(color: eShokPurple, fontWeight: FontWeight.w900)),
           ]),
           const SizedBox(height: 7),
-          Text('Cubre: ${_str(type['coverage'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+          Text('Cubre: ${_str(type['coverage'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(height: 4),
-          Text('Para hacerla válida: ${_str(type['claim_process'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+          Text('Para hacerla válida: ${_str(type['claim_process'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(height: 4),
-          Text('Solución: ${_str(type['resolution'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+          Text('Solución: ${_str(type['resolution'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           if (_str(type['conditions']).isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text('Condiciones: ${_str(type['conditions'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+            Text('Condiciones: ${_str(type['conditions'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ],
           const SizedBox(height: 6),
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
@@ -2329,7 +2329,7 @@ class _WholesaleDiscountSettingsSectionState
                 type == 'fixed'
                     ? 'Ejemplo: \$20 resta veinte pesos al precio de cada unidad.'
                     : 'Ejemplo: 15% resta el quince por ciento del precio unitario.',
-                style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+                style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -2424,7 +2424,7 @@ class _WholesaleDiscountSettingsSectionState
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
               subtitle: Text(
                 fixed ? 'Restar ${_money(value)} por unidad' : 'Restar ${value.toStringAsFixed(2)}%',
-                style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+                style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               trailing: IconButton(
                 tooltip: 'Eliminar descuento',
@@ -2526,7 +2526,7 @@ class _WhatsAppTicketConnectivitySettingsState extends State<WhatsAppTicketConne
 }
 
 class WhatsAppEventsPage extends StatefulWidget { const WhatsAppEventsPage({super.key, required this.store}); final LocalStore store; @override State<WhatsAppEventsPage> createState() => _WhatsAppEventsPageState(); }
-class _WhatsAppEventsPageState extends State<WhatsAppEventsPage> { late Future<List<Map<String, Object?>>> _future; @override void initState() { super.initState(); _future = widget.store.whatsappEvents(); } @override Widget build(BuildContext context) => PageFrame(child: Column(children: [const SectionHeading('Eventos de WhatsApp', subtitle: 'Registro local de los tres avisos autorizados'), const SizedBox(height: 10), const GlassCard(child: Text('Estos registros todavía no envían mensajes. La integración con WhatsApp Business Platform requiere configurar un número, credenciales, consentimiento y plantillas; la conversación normal del técnico permanece fuera de eShokFix.', style: TextStyle(fontSize: 10, color: Color(0xFF7D7389), height: 1.4))), const SizedBox(height: 10), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) { if (!snap.hasData) return const Center(child: CircularProgressIndicator()); final rows = snap.data!; if (rows.isEmpty) return const EmptyState(title: 'Sin eventos', message: 'Al recibir, marcar listo o entregar un expediente aparecerán aquí.'); return ListView.builder(itemCount: rows.length, itemBuilder: (_, i) { final e = rows[i]; return Padding(padding: const EdgeInsets.only(top: 8), child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [const Icon(Icons.chat_bubble_outline, color: eShokPurple), const SizedBox(width: 8), Expanded(child: Text(_str(e['event_type']), style: const TextStyle(fontWeight: FontWeight.w800))), const Text('PENDIENTE', style: TextStyle(fontSize: 8, color: Color(0xFFB47A2C), fontWeight: FontWeight.w900))]), const SizedBox(height: 5), Text('${_str(e['folio'])} · ${_str(e['client_name'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))), const SizedBox(height: 7), Text(_str(e['message']), style: const TextStyle(fontSize: 11))]))); }); }))])); }
+class _WhatsAppEventsPageState extends State<WhatsAppEventsPage> { late Future<List<Map<String, Object?>>> _future; @override void initState() { super.initState(); _future = widget.store.whatsappEvents(); } @override Widget build(BuildContext context) => PageFrame(child: Column(children: [const SectionHeading('Eventos de WhatsApp', subtitle: 'Registro local de los tres avisos autorizados'), const SizedBox(height: 10), const GlassCard(child: Text('Estos registros todavía no envían mensajes. La integración con WhatsApp Business Platform requiere configurar un número, credenciales, consentimiento y plantillas; la conversación normal del técnico permanece fuera de eShokFix.', style: TextStyle(fontSize: 10, color: Color(0xFF7D7389), height: 1.4))), const SizedBox(height: 10), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) { if (!snap.hasData) return const Center(child: CircularProgressIndicator()); final rows = snap.data!; if (rows.isEmpty) return const EmptyState(title: 'Sin eventos', message: 'Al recibir, marcar listo o entregar un expediente aparecerán aquí.'); return ListView.builder(itemCount: rows.length, itemBuilder: (_, i) { final e = rows[i]; return Padding(padding: const EdgeInsets.only(top: 8), child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [const Icon(Icons.chat_bubble_outline, color: eShokPurple), const SizedBox(width: 8), Expanded(child: Text(_str(e['event_type']), style: const TextStyle(fontWeight: FontWeight.w800))), const Text('PENDIENTE', style: TextStyle(fontSize: 8, color: Color(0xFFB47A2C), fontWeight: FontWeight.w900))]), const SizedBox(height: 5), Text('${_str(e['folio'])} · ${_str(e['client_name'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)), const SizedBox(height: 7), Text(_str(e['message']), style: const TextStyle(fontSize: 11))]))); }); }))])); }
 
 class LicensePage extends StatefulWidget {
   const LicensePage({super.key});
@@ -2736,9 +2736,9 @@ class _LicensePageState extends State<LicensePage> {
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SizedBox(
         width: 132,
-        child: Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+        child: Text(label, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ),
-      Expanded(child: Text(value, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
+      Expanded(child: Text(value, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface))),
     ]),
   );
 
@@ -2782,11 +2782,7 @@ class _LicensePageState extends State<LicensePage> {
           ),
           const SizedBox(height: 12),
           GlassCard(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFF3ECFB), Colors.white],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -3213,7 +3209,7 @@ class _ServiceCatalogSettingsState extends State<ServiceCatalogSettings> {
             const SizedBox(width: 9),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_str(service['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
-              Text('${service['charge'] == 'NONE' ? 'Diagnóstico · sin anticipo' : service['charge'] == 'FIXED' ? 'Total sugerido · ${_money(_num(service['fixed']))}' : 'Total y anticipo al recibir'} · $warrantyLabel', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+              Text('${service['charge'] == 'NONE' ? 'Diagnóstico · sin anticipo' : service['charge'] == 'FIXED' ? 'Total sugerido · ${_money(_num(service['fixed']))}' : 'Total y anticipo al recibir'} · $warrantyLabel', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ])),
             IconButton(onPressed: _saving ? null : () => _edit(service), icon: const Icon(Icons.edit_outlined)),
             IconButton(onPressed: _saving ? null : () => _remove(service), icon: const Icon(Icons.delete_outline)),
