@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'theme.dart';
 
 class AnimatedSelectOption<T> {
   const AnimatedSelectOption(this.value, this.label);
@@ -16,6 +17,7 @@ class AnimatedSelectField<T> extends StatefulWidget {
     this.label,
     this.hint = 'Seleccionar',
     this.enabled = true,
+    this.guideActive = false,
   });
 
   final T? value;
@@ -24,6 +26,7 @@ class AnimatedSelectField<T> extends StatefulWidget {
   final String? label;
   final String hint;
   final bool enabled;
+  final bool guideActive;
 
   @override
   State<AnimatedSelectField<T>> createState() => _AnimatedSelectFieldState<T>();
@@ -98,31 +101,55 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
       builder: (context, controller, child) => InkWell(
         onTap: widget.enabled ? () => controller.isOpen ? controller.close() : controller.open() : null,
         borderRadius: BorderRadius.circular(15),
-        child: InputDecorator(
-          isFocused: controller.isOpen,
-          isEmpty: widget.value == null,
-          decoration: InputDecoration(
-            labelText: widget.label,
-            hintText: widget.value == null ? widget.hint : null,
-            enabled: widget.enabled,
-            suffixIcon: Padding(
-              padding: const EdgeInsets.only(right: 5),
-              child: AnimatedRotation(
-                turns: controller.isOpen ? .5 : 0,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                child: const Icon(Icons.keyboard_arrow_down_rounded, size: 23),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeInOutCubic,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: widget.guideActive ? eShokGuidanceColor(context) : Colors.transparent,
+              width: widget.guideActive ? 1.8 : 0,
+            ),
+            boxShadow: widget.guideActive ? [
+              BoxShadow(
+                color: eShokGuidanceColor(context).withValues(alpha: .42),
+                blurRadius: 12,
+                spreadRadius: 1,
+              ),
+              BoxShadow(
+                color: eShokGuidanceColor(context).withValues(alpha: .18),
+                blurRadius: 3,
+                spreadRadius: 1,
+              ),
+            ] : const [],
+          ),
+          child: InputDecorator(
+            isFocused: controller.isOpen,
+            isEmpty: widget.value == null,
+            decoration: InputDecoration(
+              labelText: widget.label,
+              hintText: widget.value == null ? widget.hint : null,
+              enabled: widget.enabled,
+              suffixIcon: Padding(
+                padding: const EdgeInsets.only(right: 5),
+                child: AnimatedRotation(
+                  turns: controller.isOpen ? .5 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: const Icon(Icons.keyboard_arrow_down_rounded, size: 23),
+                ),
               ),
             ),
-          ),
-          child: Text(
-            widget.value == null ? '' : _selectedLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: Theme.of(context).colorScheme.onSurface,
+            child: Text(
+              widget.value == null ? '' : _selectedLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
           ),
         ),
