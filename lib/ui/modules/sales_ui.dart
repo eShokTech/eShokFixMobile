@@ -166,7 +166,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
             style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
           const SizedBox(height: 12),
           Text(_money(item['price']),
-            style: TextStyle(fontSize: 34, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w900)),
+            style: TextStyle(fontSize: 34, color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w900)),
           Text('Precio de venta',
             style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const Divider(height: 22),
@@ -310,7 +310,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
                       dense: true,
                       leading: CircleAvatar(
                         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-                        child: Icon(Icons.inventory_2_outlined, color: Theme.of(context).colorScheme.primary),
+                        child: Icon(Icons.inventory_2_outlined, color: Theme.of(context).colorScheme.secondary),
                       ),
                       title: Text(_str(_matches[i]['name']),
                         maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -319,7 +319,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
                         'Existencia: ${_matches[i]['stock'] ?? 0}',
                         style: const TextStyle(fontSize: 11)),
                       trailing: Text(_money(_matches[i]['price']),
-                        style: TextStyle(fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.primary)),
+                        style: TextStyle(fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.secondary)),
                       onTap: () => _selectItem(_matches[i]),
                     ),
                     if (i != _matches.length - 1) const Divider(height: 1),
@@ -492,7 +492,7 @@ class _SalesPageState extends State<SalesPage> {
                 child: GlassCard(
                   child: ListTile(
                     onTap: () => _openSale(sale),
-                    leading: Icon(Icons.receipt_long_outlined, color: Theme.of(context).colorScheme.primary),
+                    leading: Icon(Icons.receipt_long_outlined, color: Theme.of(context).colorScheme.secondary),
                     title: Text(_str(sale['folio']),
                       style: const TextStyle(fontWeight: FontWeight.w800)),
                     subtitle: Text(
@@ -1325,7 +1325,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                       IconButton(
                         tooltip: 'Crear otro ticket',
                         onPressed: _createDraftTicket,
-                        icon: Icon(Icons.add_circle, color: Theme.of(context).colorScheme.primary),
+                        icon: Icon(Icons.add_circle, color: Theme.of(context).colorScheme.secondary),
                       ),
                     ],
                   ),
@@ -1437,7 +1437,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                                 Text(_money(product['price']),
                                   style: const TextStyle(fontWeight: FontWeight.w800)),
                                 const SizedBox(width: 5),
-                                Icon(Icons.add_circle, color: Theme.of(context).colorScheme.primary),
+                                Icon(Icons.add_circle, color: Theme.of(context).colorScheme.secondary),
                               ],
                             ),
                           );
@@ -1542,7 +1542,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                                         setState(() => line.quantity += 1);
                                         _scheduleDraftSave();
                                       },
-                                      icon: Icon(Icons.add_circle_outline, color: Theme.of(context).colorScheme.primary),
+                                      icon: Icon(Icons.add_circle_outline, color: Theme.of(context).colorScheme.secondary),
                                     ),
                                   ],
                                 ),
@@ -1581,7 +1581,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
                       ),
                       Text(_money(_total),
-                        style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.primary)),
+                        style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.secondary)),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -1935,7 +1935,7 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
                         children: [
                           Text('Total a cobrar', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           const SizedBox(height: 5),
-                          Text(_money(widget.total), style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.primary)),
+                          Text(_money(widget.total), style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.secondary)),
                         ],
                       ),
                     ),
@@ -2083,7 +2083,7 @@ class _SaleSuccessPage extends StatelessWidget {
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF81778D))),
                     const SizedBox(height: 4),
                     Text(_money(receipt.total),
-                      style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.primary)),
+                      style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.secondary)),
                     const Divider(height: 24),
                     if (receipt.cashPayment) ...[
                       const Text('CAMBIO A ENTREGAR',
@@ -2748,7 +2748,7 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
                 tooltip: 'Devolver partida',
                 onPressed: widget.sale['status'] == 'VOID' || _num(item['returned_quantity']) >= _num(item['quantity'])
                   ? null : () => _returnLine(item),
-                icon: Icon(Icons.assignment_return_outlined, color: Theme.of(context).colorScheme.primary),
+                icon: Icon(Icons.assignment_return_outlined, color: Theme.of(context).colorScheme.secondary),
               ),
             ]),
           )),
