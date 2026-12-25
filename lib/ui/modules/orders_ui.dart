@@ -1696,6 +1696,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       if (decision == null) return;
       evidenceDecision = decision;
     }
+    if (!mounted) return;
     final note = TextEditingController();
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: Text('Cambiar a ${OrderWorkflow.label(status)}'), content: TextField(controller: note, maxLines: 2, decoration: const InputDecoration(labelText: 'Nota del movimiento (opcional)')), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar'))]));
     if (ok != true) return;
@@ -2287,13 +2288,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       // the same logout rule as every other screen; no external-activity bypass.
       final List<File> selectedFiles;
       if (fromGallery) {
-        final picked = await FilePicker.platform.pickFiles(
+        final picked = await FilePicker.pickFiles(
           type: FileType.image,
-          allowMultiple: true,
-          withData: false,
         );
-        if (!mounted || picked == null || picked.files.isEmpty) return false;
-        selectedFiles = picked.files.map((item) {
+        if (!mounted || picked.isEmpty) return false;
+        selectedFiles = picked.map((item) {
           final path = item.path;
           if (path == null || path.isEmpty) {
             throw StateError('No se pudo acceder a uno de los archivos seleccionados.');
