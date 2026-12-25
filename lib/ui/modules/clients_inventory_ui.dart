@@ -111,7 +111,7 @@ class _ClientsPageState extends State<ClientsPage> {
                       tooltip: 'Editar cliente',
                       visualDensity: VisualDensity.compact,
                       onPressed: () => _edit(client),
-                      icon: Icon(Icons.edit_outlined, color: Theme.of(tileContext).colorScheme.primary),
+                      icon: Icon(Icons.edit_outlined, color: Theme.of(tileContext).colorScheme.secondary),
                     ),
                     if (_can('clients.delete'))
                       IconButton(
@@ -148,7 +148,7 @@ class _ClientsPageState extends State<ClientsPage> {
                         icon: const Icon(Icons.delete_outline, color: Color(0xFFB65E69)),
                       ),
                   ] else
-                    Icon(expanded ? Icons.keyboard_arrow_up : Icons.chevron_right, color: Theme.of(tileContext).colorScheme.primary),
+                    Icon(expanded ? Icons.keyboard_arrow_up : Icons.chevron_right, color: Theme.of(tileContext).colorScheme.secondary),
                 ])),
               ),
             );
@@ -159,9 +159,9 @@ class _ClientsPageState extends State<ClientsPage> {
   ]));
 
   Widget _clientCount(BuildContext context, IconData icon, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
-    Icon(icon, size: 13, color: Theme.of(context).colorScheme.primary),
+    Icon(icon, size: 13, color: Theme.of(context).colorScheme.secondary),
     const SizedBox(width: 3),
-    Text(label, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700)),
+    Text(label, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w700)),
   ]);
 
 }
@@ -249,7 +249,7 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
                 Row(children: [
                   Container(width: 40, height: 40, decoration: BoxDecoration(
                     color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(12)),
-                    child: Icon(Icons.smartphone_outlined, color: Theme.of(context).colorScheme.primary)),
+                    child: Icon(Icons.smartphone_outlined, color: Theme.of(context).colorScheme.secondary)),
                   const SizedBox(width: 10),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${_str(device['brand'])} ${_str(device['model'])}'.trim(),
@@ -320,7 +320,7 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
               padding: const EdgeInsets.only(top: 7),
               child: GlassCard(child: ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.assignment_outlined, color: Theme.of(context).colorScheme.primary),
+                leading: Icon(Icons.assignment_outlined, color: Theme.of(context).colorScheme.secondary),
                 title: Text('${_str(order['folio'])} · ${_str(order['status'])}',
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                 subtitle: Text('${_str(order['brand'])} ${_str(order['model'])} · ${_str(order['service_name'])}',
@@ -349,7 +349,7 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
 
   Widget _clientMetric(String label, String value, IconData icon) => GlassCard(
     child: Row(children: [
-      Icon(icon, color: Theme.of(context).colorScheme.primary),
+      Icon(icon, color: Theme.of(context).colorScheme.secondary),
       const SizedBox(width: 8),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
@@ -559,7 +559,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                             child: const SizedBox(
                               width: 22, height: 22,
                               child: Stack(alignment: Alignment.center, children: [
-                                Icon(Icons.change_history, color: Theme.of(context).colorScheme.primary, size: 25),
+                                Icon(Icons.change_history, color: Theme.of(context).colorScheme.secondary, size: 25),
                                 Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.lightbulb, color: Colors.white, size: 11)),
                               ]),
                             ),
@@ -567,7 +567,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                         ),
                       ],
                       const SizedBox(width: 9),
-                      Text(_money(item['price']), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.primary)),
+                      Text(_money(item['price']), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.secondary)),
                     ]),
                   ),
                 ),
@@ -873,7 +873,7 @@ class _InventoryFormDialogState extends State<InventoryFormDialog> {
                 child: Text(cost.text.trim().isEmpty || val(price) <= 0
                   ? '—'
                   : '${(((val(price) - val(cost)) / val(price)) * 100).toStringAsFixed(1)}%',
-                  style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
+                  style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.secondary)),
               )),
             ]),
             if (pricingMode != 'direct') ...[
