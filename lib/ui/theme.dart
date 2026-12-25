@@ -172,7 +172,7 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
       indicatorColor: palette.light.withValues(alpha: .42),
       backgroundColor: Colors.white,
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: palette.primary,
       foregroundColor: Colors.white,
     ),
@@ -198,7 +198,7 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: eShokPurple,
+        backgroundColor: palette.primary,
         foregroundColor: Colors.white,
         disabledBackgroundColor: const Color(0xFFE5E1EA),
         disabledForegroundColor: const Color(0xFF77717F),
