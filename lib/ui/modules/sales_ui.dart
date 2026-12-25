@@ -163,12 +163,12 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
             ],
           ),
           Text(_str(item['name']),
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: eShokInk)),
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
           const SizedBox(height: 12),
           Text(_money(item['price']),
             style: const TextStyle(fontSize: 34, color: eShokPurple, fontWeight: FontWeight.w900)),
           const Text('Precio de venta',
-            style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const Divider(height: 22),
           if (stock != null)
             _priceInfoRow('Existencias', '$stock unidades'),
@@ -186,7 +186,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(child: Text(label, style: const TextStyle(
-          fontSize: 12, color: Color(0xFF81778D)))),
+          fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant))),
         const SizedBox(width: 12),
         Flexible(child: Text(value, textAlign: TextAlign.end,
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
@@ -309,7 +309,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
                     ListTile(
                       dense: true,
                       leading: const CircleAvatar(
-                        backgroundColor: Color(0xFFF0EAF8),
+                        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                         child: Icon(Icons.inventory_2_outlined, color: eShokPurple),
                       ),
                       title: Text(_str(_matches[i]['name']),
@@ -339,7 +339,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
             const SizedBox(height: 12),
             const Text('No se encontraron artículos con esa búsqueda.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF81778D), fontSize: 12)),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
           ],
         ],
       ),
@@ -408,7 +408,7 @@ class _SalesPageState extends State<SalesPage> {
           padding: const EdgeInsets.all(15),
           gradient: primary
               ? const LinearGradient(
-                  colors: [Color(0xFFF0E8FA), Colors.white],
+                  colors: [Theme.of(context).colorScheme.surfaceContainerHighest, Theme.of(context).cardColor],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 )
@@ -430,10 +430,10 @@ class _SalesPageState extends State<SalesPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(title,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: eShokInk)),
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
                     const SizedBox(height: 3),
                     Text(subtitle,
-                      style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                      style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -1429,7 +1429,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                             subtitle: Text(
                               '${_str(product['sku'], 'Sin SKU')} · ${_num(product['stock']).toStringAsFixed(0)} disponibles',
-                              style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+                              style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                             ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1482,7 +1482,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                             child: GlassCard(
                               gradient: selected
                                   ? const LinearGradient(
-                                      colors: [Color(0xFFF0E8FA), Colors.white],
+                                      colors: [Theme.of(context).colorScheme.surfaceContainerHighest, Theme.of(context).cardColor],
                                       begin: Alignment.topLeft,
                                       end: Alignment.bottomRight,
                                     )
@@ -1933,7 +1933,7 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text('Total a cobrar', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+                          const Text('Total a cobrar', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           const SizedBox(height: 5),
                           Text(_money(widget.total), style: const TextStyle(fontSize: 29, fontWeight: FontWeight.w900, color: eShokPurple)),
                         ],
@@ -1948,7 +1948,7 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(_isUsdCash ? 'Cambio en MXN' : 'Cambio a entregar',
-                            style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+                            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           const SizedBox(height: 5),
                           Text(_money(_change), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF279B70))),
                           if (shortfall > 0)
@@ -2065,15 +2065,15 @@ class _SaleSuccessPage extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               const Text('¡Cobro registrado!',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: eShokInk)),
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
               const SizedBox(height: 5),
               Text('Folio ${receipt.folio}',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF81778D))),
+                style: const TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
               const SizedBox(height: 26),
               GlassCard(
                 padding: const EdgeInsets.all(19),
                 gradient: const LinearGradient(
-                  colors: [Color(0xFFF1EBF9), Colors.white],
+                  colors: [Theme.of(context).colorScheme.surfaceContainerHighest, Theme.of(context).cardColor],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -2093,7 +2093,7 @@ class _SaleSuccessPage extends StatelessWidget {
                         style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900, color: Color(0xFF279B70))),
                     ] else
                       Text(receipt.paymentSummary,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: eShokInk)),
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
                   ],
                 ),
               ),
@@ -2735,7 +2735,7 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
         final rows = snap.data!;
         return Column(mainAxisSize: MainAxisSize.min, children: [
           Text('${_str(widget.sale['client_name'], 'Venta de mostrador')} · ${_date(widget.sale['created_at'])}',
-            style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+            style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(height: 8),
           ...rows.map((item) => ListTile(
             dense: true,
