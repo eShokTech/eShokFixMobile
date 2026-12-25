@@ -419,10 +419,10 @@ class _SalesPageState extends State<SalesPage> {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: eShokPurpleLight.withValues(alpha: .30),
+                  color: eShokSelectedPalette.light.withValues(alpha: .30),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(icon, color: eShokPurple, size: 25),
+                child: Icon(icon, color: eShokSelectedPalette.primary, size: 25),
               ),
               const SizedBox(width: 13),
               Expanded(
