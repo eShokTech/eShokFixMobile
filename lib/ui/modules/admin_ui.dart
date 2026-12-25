@@ -533,8 +533,8 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
             _receivedBytes = received;
             _totalBytes = total;
             _downloadProgress = total > 0
-                ? (received / total).clamp(0.0, 1.0)
-                : 0;
+                ? (received / total).clamp(0.0, 1.0).toDouble()
+                : 0.0;
             _phase = 'Descargando paquete de actualización';
             _status = 'Descargando eShokFix…';
           });
