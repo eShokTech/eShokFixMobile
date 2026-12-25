@@ -77,7 +77,7 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
                   style: ButtonStyle(
                     minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
                     padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 15)),
-                    foregroundColor: WidgetStatePropertyAll(selected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface),
+                    foregroundColor: WidgetStatePropertyAll(selected ? Theme.of(context).colorScheme.secondary : Theme.of(context).colorScheme.onSurface),
                     backgroundColor: WidgetStatePropertyAll(
                       selected ? Theme.of(context).colorScheme.secondaryContainer : Colors.transparent,
                     ),
@@ -89,7 +89,7 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
                     Expanded(child: Text(option.label,
                       maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontWeight: selected ? FontWeight.w800 : FontWeight.w600))),
-                    if (selected) Icon(Icons.check_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
+                    if (selected) Icon(Icons.check_rounded, size: 18, color: Theme.of(context).colorScheme.secondary),
                   ]),
                 );
               }).toList(),
