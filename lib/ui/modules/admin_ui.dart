@@ -619,6 +619,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final usdExchangeRate = TextEditingController();
   bool loaded = false;
   bool acceptUsdCash = false;
+  bool chargeUnrepairableDiagnostic = false;
+  final unrepairableDiagnosticPrice = TextEditingController(text: '0');
   late Future<Map<String, int>> _demoCounts;
 
   @override
@@ -641,6 +643,8 @@ class _SettingsPageState extends State<SettingsPage> {
     businessAddress.text = await widget.store.setting('business.address');
     usdExchangeRate.text = await widget.store.setting('pos.usd_exchange_rate', fallback: '');
     acceptUsdCash = await widget.store.setting('pos.accept_usd_cash', fallback: '0') == '1';
+    chargeUnrepairableDiagnostic = await widget.store.setting('orders.unrepairable_diagnostic_charge_enabled', fallback: '0') == '1';
+    unrepairableDiagnosticPrice.text = await widget.store.setting('orders.unrepairable_diagnostic_charge', fallback: '0');
     if (mounted) setState(() => loaded = true);
   }
 
@@ -759,6 +763,7 @@ class _SettingsPageState extends State<SettingsPage> {
     businessFacebook.dispose();
     businessAddress.dispose();
     usdExchangeRate.dispose();
+    unrepairableDiagnosticPrice.dispose();
     super.dispose();
   }
 
@@ -911,6 +916,49 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   );
 
+
+  Widget _unrepairableDiagnosticSettings() => StatefulBuilder(
+    builder: (context, setDiagnosticState) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeading('Diagnóstico no reparable', subtitle: 'Define si se cobra la revisión cuando el equipo no tiene reparación viable.'),
+        const SizedBox(height: 10),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: chargeUnrepairableDiagnostic,
+          title: const Text('Cobrar diagnóstico', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+          subtitle: const Text('Si se desactiva, el equipo se entrega sin generar ningún cobro.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+          onChanged: (value) => setDiagnosticState(() => chargeUnrepairableDiagnostic = value),
+        ),
+        if (chargeUnrepairableDiagnostic) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: unrepairableDiagnosticPrice,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Precio del diagnóstico', prefixText: r'$ ', helperText: 'Importe libre en pesos mexicanos.'),
+          ),
+        ],
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: () async {
+            final price = double.tryParse(unrepairableDiagnosticPrice.text.trim().replaceAll(',', '.'));
+            if (chargeUnrepairableDiagnostic && (price == null || !price.isFinite || price < 0)) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ingresa un precio válido, igual o mayor a cero.')));
+              return;
+            }
+            await widget.store.saveSettings({
+              'orders.unrepairable_diagnostic_charge_enabled': chargeUnrepairableDiagnostic ? '1' : '0',
+              'orders.unrepairable_diagnostic_charge': (price ?? 0).toStringAsFixed(2),
+            });
+            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Configuración de diagnóstico guardada.')));
+          },
+          icon: const Icon(Icons.save_outlined),
+          label: const Text('Guardar configuración'),
+        ),
+      ],
+    ),
+  );
+
   Widget _themeSettings() => ValueListenableBuilder<String>(
     valueListenable: eShokThemePreference,
     builder: (context, selected, _) => Column(
@@ -965,6 +1013,9 @@ class _SettingsPageState extends State<SettingsPage> {
     }),
     _settingsRow(context, Icons.storefront_outlined, 'Datos del taller', 'Nombre, teléfonos, Facebook y dirección', () {
       _openSection('Datos del taller', _shopSettings());
+    }),
+    _settingsRow(context, Icons.medical_services_outlined, 'Diagnóstico no reparable', 'Configurar si se cobra y cuánto cuesta el diagnóstico', () {
+      _openSection('Diagnóstico no reparable', _unrepairableDiagnosticSettings());
     }),
     _settingsRow(context, Icons.handyman_outlined, 'Servicios', 'Catálogo y reglas de cobro por servicio', () {
       _openSection('Servicios', ServiceCatalogSettings(store: widget.store));

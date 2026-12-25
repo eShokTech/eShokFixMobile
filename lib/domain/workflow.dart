@@ -7,6 +7,7 @@ class OrderWorkflow {
     'ESPERANDO_AUTORIZACION',
     'EN_REPARACION',
     'LISTO',
+    'NO_REPARABLE',
     'ENTREGADO',
     'CANCELADO',
   ];
@@ -22,6 +23,7 @@ class OrderWorkflow {
     'ESPERA_REFACCION': 'En reparación',
     'PRUEBAS': 'En reparación',
     'LISTO': 'Listo',
+    'NO_REPARABLE': 'No reparable',
     'ENTREGADO': 'Entregado',
     'CANCELADO': 'Cancelado',
   };
@@ -32,6 +34,7 @@ class OrderWorkflow {
     'ESPERANDO_AUTORIZACION': 'Pendiente de aprobación del cliente.',
     'EN_REPARACION': 'Trabajo técnico en curso.',
     'LISTO': 'Reparación terminada, pendiente de entrega.',
+    'NO_REPARABLE': 'Diagnóstico concluido, pendiente de devolución del equipo.',
     'ENTREGADO': 'Equipo devuelto al cliente.',
     'CANCELADO': 'Expediente cancelado.',
   };
@@ -42,6 +45,7 @@ class OrderWorkflow {
     'ESPERANDO_AUTORIZACION': {'EN_REPARACION'},
     'EN_REPARACION': {'LISTO'},
     'LISTO': {'EN_REPARACION', 'ENTREGADO'},
+    'NO_REPARABLE': {'ENTREGADO'},
     'ENTREGADO': {},
     'CANCELADO': {},
   };
@@ -51,7 +55,7 @@ class OrderWorkflow {
     'ESPERA_AUTORIZACION' => 'ESPERANDO_AUTORIZACION',
     'ESPERA_REFACCION' || 'REPARACION' || 'PRUEBAS' => 'EN_REPARACION',
     'REGISTRADO' || 'DIAGNOSTICO' || 'ESPERANDO_AUTORIZACION' ||
-    'EN_REPARACION' || 'LISTO' || 'ENTREGADO' || 'CANCELADO' =>
+    'EN_REPARACION' || 'LISTO' || 'NO_REPARABLE' || 'ENTREGADO' || 'CANCELADO' =>
       status.trim().toUpperCase(),
     '' => 'REGISTRADO',
     _ => status.trim().toUpperCase(),

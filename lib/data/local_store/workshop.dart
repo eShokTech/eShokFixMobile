@@ -1437,7 +1437,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         }
       }
       final outcome = repairable ? 'REPAIRABLE' : 'UNREPAIRABLE';
-      final nextStatus = repairable ? 'ESPERANDO_AUTORIZACION' : 'LISTO';
+      final nextStatus = repairable ? 'ESPERANDO_AUTORIZACION' : 'NO_REPARABLE';
       final reportId = await tx.insert('diagnostic_reports', {
         'order_id': orderId,
         'outcome': outcome,
@@ -1497,6 +1497,60 @@ extension LocalStoreWorkshopOperations on LocalStore {
         }),
         'created_at': now,
       });
+    });
+    notifyDataChanged();
+  }
+
+
+  Future<void> deliverUnrepairableOrder(int orderId, {
+    required double diagnosticCharge,
+    required String paymentMethod,
+  }) async {
+    requirePermission('orders.manage');
+    if (!diagnosticCharge.isFinite || diagnosticCharge < 0) {
+      throw ArgumentError('El cobro de diagnóstico no es válido.');
+    }
+    final method = paymentMethod.trim().toUpperCase();
+    if (!FinancialRules.paymentMethods.contains(method)) {
+      throw ArgumentError('Selecciona un medio de pago válido.');
+    }
+    if (diagnosticCharge > 0) requirePermission('orders.pay');
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query('service_orders',
+        columns: ['folio', 'status'], where: 'id=?', whereArgs: [orderId], limit: 1);
+      if (rows.isEmpty) throw StateError('Orden no encontrada.');
+      if (OrderWorkflow.normalizeStatus(rows.first['status']?.toString() ?? '') != 'NO_REPARABLE') {
+        throw StateError('Solo se pueden entregar equipos con diagnóstico no reparable.');
+      }
+      final evidence = await tx.query('evidences', columns: ['id'],
+        where: 'order_id=? AND category=?', whereArgs: [orderId, 'ENTREGA'], limit: 1);
+      if (evidence.isEmpty) throw StateError('Registra la evidencia de entrega antes de devolver el equipo.');
+      final amount = FinancialRules.money(diagnosticCharge);
+      if (amount > 0) {
+        await tx.insert('payments', {'order_id': orderId, 'amount': amount,
+          'method': method, 'reference': 'DIAGNOSTICO_NO_REPARABLE',
+          'notes': 'Cobro de diagnóstico de equipo no reparable.', 'created_at': now});
+        await tx.insert('cash_movements', {'movement_type': 'IN', 'amount': amount,
+          'concept': 'Diagnóstico no reparable ${rows.first['folio']}',
+          'reference': 'DIAGNOSTICO_NO_REPARABLE', 'payment_method': method,
+          'related_order_id': orderId, 'created_at': now});
+      }
+      await tx.update('service_orders', {'status': 'ENTREGADO', 'delivered_at': now,
+        'total': amount, 'paid': amount, 'deposit': amount, 'warranty_days': 0},
+        where: 'id=?', whereArgs: [orderId]);
+      await tx.insert('order_events', {'order_id': orderId, 'from_status': 'NO_REPARABLE',
+        'to_status': 'ENTREGADO', 'description': amount > 0
+          ? 'Equipo no reparable devuelto al cliente · diagnóstico cobrado ${amount.toStringAsFixed(2)}.'
+          : 'Equipo no reparable devuelto al cliente · diagnóstico sin costo.',
+        'created_at': now});
+      await tx.insert('audit_log', {'entity': 'service_order', 'entity_id': orderId,
+        'action': 'UNREPAIRABLE_DELIVERED', 'detail': 'Diagnóstico ${amount.toStringAsFixed(2)} · $method',
+        'created_at': now});
+      await tx.insert('sync_outbox', {'entity': 'service_order', 'entity_id': orderId,
+        'operation': 'UPDATE', 'payload': jsonEncode({'status': 'ENTREGADO',
+          'workflow_status': 'ENTREGADO', 'total': amount, 'paid': amount,
+          'unrepairable_delivered': true, 'diagnostic_charge': amount}), 'created_at': now});
     });
     notifyDataChanged();
   }

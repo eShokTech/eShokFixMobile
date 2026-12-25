@@ -2180,6 +2180,55 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       partsController.dispose(); discountController.dispose(); depositController.dispose();
     }
   }
+
+  Future<void> _deliverUnrepairable() async {
+    final enabled = await widget.store.setting('orders.unrepairable_diagnostic_charge_enabled', fallback: '0') == '1';
+    final configuredPrice = double.tryParse((await widget.store.setting('orders.unrepairable_diagnostic_charge', fallback: '0')).replaceAll(',', '.')) ?? 0;
+    var method = 'EFECTIVO';
+    if (enabled && configuredPrice > 0) {
+      if (!mounted) return;
+      final selected = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Cobrar diagnóstico'),
+          content: Text('Se cobrará ${_money(configuredPrice)} por la revisión del equipo. Selecciona el medio de pago.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            TextButton(onPressed: () => Navigator.pop(ctx, 'EFECTIVO'), child: const Text('Efectivo')),
+            TextButton(onPressed: () => Navigator.pop(ctx, 'TRANSFERENCIA'), child: const Text('Transferencia')),
+            TextButton(onPressed: () => Navigator.pop(ctx, 'TARJETA'), child: const Text('Tarjeta')),
+          ],
+        ),
+      );
+      if (selected == null) return;
+      method = selected;
+    } else {
+      if (!mounted) return;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Entregar equipo'),
+          content: Text(enabled ? 'El diagnóstico está configurado en $0. Se devolverá el equipo sin cobro.' : 'El cobro de diagnóstico está desactivado. Se devolverá el equipo sin generar ningún cobro.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar entrega')),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
+    try {
+      await widget.store.deliverUnrepairableOrder(widget.orderId,
+        diagnosticCharge: enabled ? configuredPrice : 0, paymentMethod: method);
+      if (mounted) {
+        setState(_refresh);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Equipo entregado. No se asignó garantía.')));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   Future<void> _payment(double balance) async {
     final order = await widget.store.order(widget.orderId);
     if (order == null || !mounted) return;
@@ -2512,7 +2561,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       return ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(
           gradient: LinearGradient(
-            colors: status == 'ENTREGADO'
+            colors: status == 'NO_REPARABLE'
+                ? const [Color(0xFFF4E7EB), Colors.white]
+                : status == 'ENTREGADO'
                 ? const [Color(0xFFE7F8F1), Colors.white]
                 : status == 'DIAGNOSTICO'
                     ? const [Color(0xFFEAF6FF), Colors.white]
@@ -2522,7 +2573,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text(_str(o['folio']), style: const TextStyle(color: eShokPurple, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))),
+              Expanded(child: Text(_str(o['folio']), style: TextStyle(color: status == 'NO_REPARABLE' ? const Color(0xFF7A243E) : eShokPurple, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))),
               if (status == 'ENTREGADO')
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
@@ -2535,6 +2586,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                     color: Color(0xFF278C70), fontSize: 11, fontWeight: FontWeight.w900,
                   )),
                 )
+              else if (status == 'NO_REPARABLE')
+                Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7), decoration: BoxDecoration(color: const Color(0xFFF4E7EB), borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFFB77B8C))), child: const Text('No reparable', style: TextStyle(color: Color(0xFF7A243E), fontSize: 11, fontWeight: FontWeight.w900)))
               else
                 StatusChip(status: status),
             ]),
@@ -2864,6 +2917,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   ]);
                 },
               ),
+            ],
+            if (status == 'NO_REPARABLE' && _can('orders.manage')) ...[
+              SizedBox(width: double.infinity, child: FilledButton.icon(
+                onPressed: _deliverUnrepairable,
+                icon: const Icon(Icons.assignment_return_outlined),
+                label: const Text('Entregar equipo'),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7A243E), foregroundColor: Colors.white),
+              )),
             ],
             if (status == 'LISTO' && _can('orders.pay')) ...[
               FutureBuilder<int>(
