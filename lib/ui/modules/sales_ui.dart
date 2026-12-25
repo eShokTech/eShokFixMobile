@@ -2068,7 +2068,7 @@ class _SaleSuccessPage extends StatelessWidget {
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
               const SizedBox(height: 5),
               Text('Folio ${receipt.folio}',
-                style: const TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
               const SizedBox(height: 26),
               GlassCard(
                 padding: const EdgeInsets.all(19),
