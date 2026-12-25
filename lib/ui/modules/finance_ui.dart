@@ -111,11 +111,15 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
     final start = DateTime.tryParse(_str(warranty['starts_at']));
     final days = int.tryParse(_str(warranty['days'])) ?? 0;
     final valid = days > 0 && end != null && end.isAfter(DateTime.now());
-    final accent = valid ? const Color(0xFF278C70) : const Color(0xFF8060B5);
-    final firefly = valid ? const Color(0xFF31A77D) : const Color(0xFF9568D8);
-    final gradient = valid
-        ? const LinearGradient(colors: [Color(0xFFDDF5E9), Color(0xFFF0FBF5)])
-        : const LinearGradient(colors: [Color(0xFFEDE5F8), Color(0xFFF8F4FD)]);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
+    final accent = valid ? const Color(0xFF278C70) : scheme.primary;
+    final firefly = valid ? const Color(0xFF31A77D) : scheme.primary;
+    final gradient = dark
+        ? LinearGradient(colors: [scheme.surfaceContainerHigh, scheme.surfaceContainer])
+        : valid
+            ? const LinearGradient(colors: [Color(0xFFDDF5E9), Color(0xFFF0FBF5)])
+            : LinearGradient(colors: [scheme.primary.withValues(alpha: .13), scheme.surface]);
     final storedStatus = _str(warranty['status']);
     final statusLabel = valid
         ? 'GARANTÍA VIGENTE'
@@ -153,7 +157,7 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
                       const Text(
                         'Detalle de garantía',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: eShokInk),
+                        style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: Theme.of(sheetContext).colorScheme.onSurface),
                       ),
                       const SizedBox(height: 20),
                       Icon(
@@ -224,7 +228,7 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(child: Text(label, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700))),
         const SizedBox(width: 12),
-        Flexible(child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w700))),
+        Flexible(child: Text(value, textAlign: TextAlign.end, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700))),
       ]),
     );
   }
@@ -253,10 +257,13 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
               final end = DateTime.tryParse(_str(warranty['ends_at']));
               final days = int.tryParse(_str(warranty['days'])) ?? 0;
               final valid = days > 0 && end != null && end.isAfter(DateTime.now());
-              final accent = valid ? const Color(0xFF278C70) : const Color(0xFF8060B5);
-              final gradient = valid
-                  ? const LinearGradient(colors: [Color(0xFFE5F8EF), Color(0xFFF4FCF7)])
-                  : const LinearGradient(colors: [Color(0xFFF0EAF8), Color(0xFFFAF7FD)]);
+              final scheme = Theme.of(context).colorScheme;
+              final accent = valid ? const Color(0xFF278C70) : scheme.primary;
+              final gradient = Theme.of(context).brightness == Brightness.dark
+                  ? LinearGradient(colors: [scheme.surfaceContainerHigh, scheme.surfaceContainer])
+                  : valid
+                      ? const LinearGradient(colors: [Color(0xFFE5F8EF), Color(0xFFF4FCF7)])
+                      : LinearGradient(colors: [scheme.primary.withValues(alpha: .13), scheme.surface]);
               return Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: GestureDetector(
@@ -269,7 +276,7 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(_str(warranty['folio']), style: const TextStyle(fontWeight: FontWeight.w800)),
                         Text('${_str(warranty['client_name'])} · ${_str(warranty['brand'])} ${_str(warranty['model'])}',
-                          style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                          style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                         Text('Vence: ${end == null ? 'Sin fecha' : _day(warranty['ends_at'])}', style: const TextStyle(fontSize: 10)),
                       ])),
                       Text(valid ? 'VIGENTE' : 'VENCIDA', style: TextStyle(fontSize: 9,
