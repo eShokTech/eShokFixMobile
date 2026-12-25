@@ -5314,6 +5314,13 @@ class _UnrepairableDeliveryPageState extends State<UnrepairableDeliveryPage> {
   bool _loading = true, _saving = false, _chargeEnabled = false;
   double _charge = 0;
   String _method = 'EFECTIVO';
+  final TextEditingController _paymentReference = TextEditingController();
+
+  @override
+  void dispose() {
+    _paymentReference.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() { super.initState(); _load(); }
@@ -5332,6 +5339,7 @@ class _UnrepairableDeliveryPageState extends State<UnrepairableDeliveryPage> {
         (widget.order['id'] as num).toInt(),
         diagnosticCharge: _chargeEnabled ? _charge : 0,
         paymentMethod: _method,
+        paymentReference: _method == 'EFECTIVO' ? '' : _paymentReference.text.trim(),
       );
       widget.onDelivered();
       if (mounted) Navigator.pop(context);
@@ -5376,8 +5384,25 @@ class _UnrepairableDeliveryPageState extends State<UnrepairableDeliveryPage> {
                   DropdownMenuItem(value: 'TRANSFERENCIA', child: Text('Transferencia')),
                   DropdownMenuItem(value: 'TARJETA', child: Text('Tarjeta')),
                 ],
-                onChanged: (value) { if (value != null) setState(() => _method = value); },
+                onChanged: (value) {
+                  if (value != null) setState(() {
+                    _method = value;
+                    if (_method == 'EFECTIVO') _paymentReference.clear();
+                  });
+                },
               ),
+              if (_method == 'TRANSFERENCIA' || _method == 'TARJETA') ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _paymentReference,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: InputDecoration(
+                    labelText: _method == 'TRANSFERENCIA' ? 'Referencia de transferencia' : 'Referencia de tarjeta',
+                    hintText: 'Escribe la referencia (opcional)',
+                    prefixIcon: const Icon(Icons.tag_outlined),
+                  ),
+                ),
+              ],
             ] else
               const Text('Este diagnóstico no genera ningún cobro. El equipo se entregará sin registrar un movimiento de caja.', style: TextStyle(fontSize: 12, color: Color(0xFF81778D), height: 1.4)),
           ])),
