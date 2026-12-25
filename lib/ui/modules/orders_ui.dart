@@ -2182,51 +2182,16 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
   }
 
   Future<void> _deliverUnrepairable() async {
-    final enabled = await widget.store.setting('orders.unrepairable_diagnostic_charge_enabled', fallback: '0') == '1';
-    final configuredPrice = double.tryParse((await widget.store.setting('orders.unrepairable_diagnostic_charge', fallback: '0')).replaceAll(',', '.')) ?? 0;
-    var method = 'EFECTIVO';
-    if (enabled && configuredPrice > 0) {
-      if (!mounted) return;
-      final selected = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Cobrar diagnóstico'),
-          content: Text('Se cobrará ${_money(configuredPrice)} por la revisión del equipo. Selecciona el medio de pago.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            TextButton(onPressed: () => Navigator.pop(ctx, 'EFECTIVO'), child: const Text('Efectivo')),
-            TextButton(onPressed: () => Navigator.pop(ctx, 'TRANSFERENCIA'), child: const Text('Transferencia')),
-            TextButton(onPressed: () => Navigator.pop(ctx, 'TARJETA'), child: const Text('Tarjeta')),
-          ],
-        ),
-      );
-      if (selected == null) return;
-      method = selected;
-    } else {
-      if (!mounted) return;
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Entregar equipo'),
-          content: Text(enabled ? 'El diagnóstico está configurado en $0. Se devolverá el equipo sin cobro.' : 'El cobro de diagnóstico está desactivado. Se devolverá el equipo sin generar ningún cobro.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar entrega')),
-          ],
-        ),
-      );
-      if (confirm != true) return;
-    }
-    try {
-      await widget.store.deliverUnrepairableOrder(widget.orderId,
-        diagnosticCharge: enabled ? configuredPrice : 0, paymentMethod: method);
-      if (mounted) {
-        setState(_refresh);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Equipo entregado. No se asignó garantía.')));
-      }
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
-    }
+    final order = await widget.store.order(widget.orderId);
+    if (order == null || !mounted) return;
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => UnrepairableDeliveryPage(
+        store: widget.store,
+        order: order,
+        onDelivered: () { if (mounted) setState(_refresh); },
+      ),
+    ));
+    if (mounted) setState(_refresh);
   }
 
   Future<void> _payment(double balance) async {
@@ -2571,7 +2536,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                         ? const [Color(0xFFF0EFF3), Colors.white]
                         : const [Color(0xFFF3ECFB), Colors.white],
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: Stack(children: [
+            if (status == 'NO_REPARABLE')
+              const Positioned.fill(child: IgnorePointer(child: _WarrantyFireflies(color: Color(0xFFE6B7C4)))),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(_str(o['folio']), style: TextStyle(color: status == 'NO_REPARABLE' ? const Color(0xFF7A243E) : eShokPurple, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))),
               if (status == 'ENTREGADO')
@@ -2647,6 +2615,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               const SizedBox(height: 11),
               Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), decoration: BoxDecoration(color: const Color(0xFFF8F5FC), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE9E1F2))), child: Row(children: [Expanded(child: _orderMoneyMini('Total', _num(o['total']))), Expanded(child: _orderMoneyMini('Anticipo', _num(o['paid']))), Expanded(child: _orderMoneyMini('Restante', balance, emphasize: true))])),
             ],
+            ]),
           ]),
         ),
         const SizedBox(height: 12),
@@ -5258,6 +5227,104 @@ class _DiagnosticReportPageState extends State<_DiagnosticReportPage> {
               ),
             ),
           ],
+        ),
+      ),
+    ),
+  );
+}
+
+
+class UnrepairableDeliveryPage extends StatefulWidget {
+  const UnrepairableDeliveryPage({super.key, required this.store, required this.order, required this.onDelivered});
+  final LocalStore store;
+  final Map<String, Object?> order;
+  final VoidCallback onDelivered;
+  @override
+  State<UnrepairableDeliveryPage> createState() => _UnrepairableDeliveryPageState();
+}
+
+class _UnrepairableDeliveryPageState extends State<UnrepairableDeliveryPage> {
+  bool _loading = true, _saving = false, _chargeEnabled = false;
+  double _charge = 0;
+  String _method = 'EFECTIVO';
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    _chargeEnabled = await widget.store.setting('orders.unrepairable_diagnostic_charge_enabled', fallback: '0') == '1';
+    _charge = double.tryParse((await widget.store.setting('orders.unrepairable_diagnostic_charge', fallback: '0')).replaceAll(',', '.')) ?? 0;
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _complete() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await widget.store.deliverUnrepairableOrder(
+        (widget.order['id'] as num).toInt(),
+        diagnosticCharge: _chargeEnabled ? _charge : 0,
+        paymentMethod: _method,
+      );
+      widget.onDelivered();
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(centerTitle: true, title: const Text('Entregar equipo')),
+    body: SafeArea(
+      child: _loading ? const Center(child: CircularProgressIndicator()) : ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          GlassCard(child: Column(children: [
+            const Icon(Icons.assignment_return_outlined, size: 42, color: Color(0xFF7A243E)),
+            const SizedBox(height: 10),
+            const Text('Devolución de equipo', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Text('Folio ${_str(widget.order['folio'])}', style: const TextStyle(color: Color(0xFF7A243E), fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text('${_str(widget.order['brand'])} ${_str(widget.order['model'])}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          ])),
+          const SizedBox(height: 14),
+          GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Cobro de diagnóstico', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            if (_chargeEnabled && _charge > 0) ...[
+              Center(child: Text(_money(_charge), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: Color(0xFF7A243E)))),
+              const SizedBox(height: 12),
+              const Text('Selecciona el medio de pago.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                selected: {_method},
+                segments: const [
+                  ButtonSegment(value: 'EFECTIVO', label: Text('Efectivo'), icon: Icon(Icons.payments_outlined)),
+                  ButtonSegment(value: 'TRANSFERENCIA', label: Text('Transferencia'), icon: Icon(Icons.account_balance_outlined)),
+                  ButtonSegment(value: 'TARJETA', label: Text('Tarjeta'), icon: Icon(Icons.credit_card_outlined)),
+                ],
+                onSelectionChanged: (values) => setState(() => _method = values.first),
+              ),
+            ] else
+              const Text('Este diagnóstico no genera ningún cobro. El equipo se entregará sin registrar un movimiento de caja.', style: TextStyle(fontSize: 12, color: Color(0xFF81778D), height: 1.4)),
+          ])),
+        ],
+      ),
+    ),
+    bottomNavigationBar: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        child: FilledButton.icon(
+          onPressed: _loading || _saving ? null : _complete,
+          icon: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.check_circle_outline),
+          label: Text(_saving ? 'Registrando entrega…' : 'Confirmar entrega'),
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7A243E), minimumSize: const Size.fromHeight(54)),
         ),
       ),
     ),
