@@ -560,7 +560,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                               width: 22, height: 22,
                               child: Stack(alignment: Alignment.center, children: [
                                 Icon(Icons.change_history, color: Theme.of(context).colorScheme.secondary, size: 25),
-                                Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.lightbulb, color: Colors.white, size: 11)),
+                                const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.lightbulb, color: Colors.white, size: 11)),
                               ]),
                             ),
                           )),
