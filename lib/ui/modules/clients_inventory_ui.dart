@@ -217,8 +217,8 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
         return ListView(children: [
           GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              CircleAvatar(radius: 25, backgroundColor: eShokPurpleLight.withValues(alpha: .35),
-                foregroundColor: eShokPurple,
+              CircleAvatar(radius: 25, backgroundColor: eShokSelectedPalette.light.withValues(alpha: .35),
+                foregroundColor: eShokSelectedPalette.primary,
                 child: Text(_str(widget.client['name'], '?').substring(0, 1).toUpperCase())),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -268,7 +268,7 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
                     children: [
                       ...deviceOrders.map((order) => ListTile(
                         dense: true, contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.receipt_long_outlined, color: eShokPurple, size: 19),
+                        leading: Icon(Icons.receipt_long_outlined, color: eShokSelectedPalette.primary, size: 19),
                         title: Text('${_str(order['folio'])} · ${_str(order['status'])}',
                           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                         subtitle: Text(_str(order['service_name']), style: const TextStyle(fontSize: 10)),
@@ -526,7 +526,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                     padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(17),
-                      border: Border.all(color: selected ? const Color(0xFFBDA8E8) : const Color(0xFFE8E5ED), width: selected ? 1.5 : 1),
+                      border: Border.all(color: selected ? eShokSelectedPalette.light : Theme.of(context).dividerColor, width: selected ? 1.5 : 1),
                     ),
                     child: Row(children: [
                       Expanded(child: Text(_str(item['name']), maxLines: 1, overflow: TextOverflow.ellipsis,
