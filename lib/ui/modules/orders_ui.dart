@@ -1281,12 +1281,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           child: const _WarrantyFireflies(),
         ))),
         Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(active ? Icons.verified_user_rounded : Icons.shield_outlined, color: accent, size: 23),
-          const SizedBox(width: 9),
-          Text('Garantía del equipo',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: accent)),
-          const SizedBox(width: 9),
+        Column(children: [
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(active ? Icons.verified_user_rounded : Icons.shield_outlined, color: accent, size: 23),
+            const SizedBox(width: 8),
+            Text('Garantía del equipo',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: accent)),
+          ]),
+          const SizedBox(height: 7),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(color: accent.withValues(alpha: .10), borderRadius: BorderRadius.circular(18)),
@@ -1335,67 +1337,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       ]),
     );
   }
-
-class _WarrantyFireflies extends StatefulWidget {
-  const _WarrantyFireflies();
-
-  @override
-  State<_WarrantyFireflies> createState() => _WarrantyFirefliesState();
-}
-
-class _WarrantyFirefliesState extends State<_WarrantyFireflies>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 7),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    builder: (context, _) => CustomPaint(
-      painter: _WarrantyFireflyPainter(_controller.value),
-      size: Size.infinite,
-    ),
-  );
-}
-
-class _WarrantyFireflyPainter extends CustomPainter {
-  const _WarrantyFireflyPainter(this.progress);
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    const seeds = <List<double>>[
-      [0.12, 0.24, 0.00], [0.31, 0.72, 0.19], [0.56, 0.18, 0.37],
-      [0.78, 0.63, 0.54], [0.91, 0.28, 0.71], [0.43, 0.88, 0.83],
-      [0.68, 0.43, 0.11], [0.20, 0.52, 0.63],
-    ];
-    for (final seed in seeds) {
-      final phase = (progress + seed[2]) % 1.0;
-      final pulse = (0.5 + 0.5 * math.sin(phase * math.pi * 2)).clamp(0.0, 1.0);
-      final drift = math.sin((phase + seed[2]) * math.pi * 2) * 5;
-      final point = Offset(size.width * seed[0] + drift, size.height * seed[1]);
-      final opacity = 0.08 + pulse * 0.34;
-      canvas.drawCircle(point, 2.0 + pulse * 1.2, Paint()
-        ..color = const Color(0xFF9B72E8).withValues(alpha: opacity)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-      canvas.drawCircle(point, 0.8, Paint()
-        ..color = const Color(0xFFD9C7FF).withValues(alpha: opacity + 0.12));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _WarrantyFireflyPainter oldDelegate) =>
-      oldDelegate.progress != progress;
-}
 
   Widget _warrantyBadge(Map<String, Object?> order) {
     final days = _num(order['warranty_days']).round();
@@ -5077,4 +5018,65 @@ Widget _settlementLine(String label, String value, {bool strong = false}) => Pad
     Text(value, style: TextStyle(fontSize: strong ? 17 : 12, fontWeight: FontWeight.w900, color: strong ? eShokPurple : eShokInk)),
   ]),
 );
+
+class _WarrantyFireflies extends StatefulWidget {
+  const _WarrantyFireflies();
+
+  @override
+  State<_WarrantyFireflies> createState() => _WarrantyFirefliesState();
+}
+
+class _WarrantyFirefliesState extends State<_WarrantyFireflies>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 7),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, _) => CustomPaint(
+      painter: _WarrantyFireflyPainter(_controller.value),
+      size: Size.infinite,
+    ),
+  );
+}
+
+class _WarrantyFireflyPainter extends CustomPainter {
+  const _WarrantyFireflyPainter(this.progress);
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    const seeds = <List<double>>[
+      [0.12, 0.24, 0.00], [0.31, 0.72, 0.19], [0.56, 0.18, 0.37],
+      [0.78, 0.63, 0.54], [0.91, 0.28, 0.71], [0.43, 0.88, 0.83],
+      [0.68, 0.43, 0.11], [0.20, 0.52, 0.63],
+    ];
+    for (final seed in seeds) {
+      final phase = (progress + seed[2]) % 1.0;
+      final pulse = (0.5 + 0.5 * math.sin(phase * math.pi * 2)).clamp(0.0, 1.0).toDouble();
+      final drift = math.sin((phase + seed[2]) * math.pi * 2) * 5;
+      final point = Offset(size.width * seed[0] + drift, size.height * seed[1]);
+      final opacity = 0.08 + pulse * 0.34;
+      canvas.drawCircle(point, 2.0 + pulse * 1.2, Paint()
+        ..color = const Color(0xFF9B72E8).withValues(alpha: opacity)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+      canvas.drawCircle(point, 0.8, Paint()
+        ..color = const Color(0xFFD9C7FF).withValues(alpha: opacity + 0.12));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WarrantyFireflyPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
 
