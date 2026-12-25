@@ -2494,7 +2494,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       child: InkWell(borderRadius: BorderRadius.circular(12), onTap: () {
         Navigator.push(context, MaterialPageRoute(builder: (_) => OrderDetailSectionPage(title: title, child: content)));
       }, child: Row(children: [
-        Container(width: 40, height: 40, decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .28), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: eShokPurple)),
+        Container(width: 40, height: 40, decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .28), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: Theme.of(context).colorScheme.secondary)),
         const SizedBox(width: 11), Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
         const Icon(Icons.chevron_right, color: Color(0xFF9A90A5)),
       ]))),
@@ -2537,7 +2537,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               const Positioned.fill(child: IgnorePointer(child: _WarrantyFireflies(color: Color(0xFFE6B7C4)))),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text(_str(o['folio']), style: TextStyle(color: status == 'NO_REPARABLE' ? const Color(0xFF7A243E) : eShokPurple, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))),
+              Expanded(child: Text(_str(o['folio']), style: TextStyle(color: status == 'NO_REPARABLE' ? const Color(0xFF7A243E) : Theme.of(context).colorScheme.secondary, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))),
               if (status == 'ENTREGADO')
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
@@ -3437,7 +3437,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(icon, color: eShokPurple, size: 21),
+            Icon(icon, color: Theme.of(context).colorScheme.secondary, size: 21),
             const SizedBox(width: 9),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
