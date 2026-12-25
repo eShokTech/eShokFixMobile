@@ -222,7 +222,7 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF81778D), fontWeight: FontWeight.w700))),
+        Expanded(child: Text(label, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700))),
         const SizedBox(width: 12),
         Flexible(child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w700))),
       ]),
@@ -269,7 +269,7 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(_str(warranty['folio']), style: const TextStyle(fontWeight: FontWeight.w800)),
                         Text('${_str(warranty['client_name'])} · ${_str(warranty['brand'])} ${_str(warranty['model'])}',
-                          style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                          style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                         Text('Vence: ${end == null ? 'Sin fecha' : _day(warranty['ends_at'])}', style: const TextStyle(fontSize: 10)),
                       ])),
                       Text(valid ? 'VIGENTE' : 'VENCIDA', style: TextStyle(fontSize: 9,
@@ -398,9 +398,9 @@ class _ReportsPageState extends State<ReportsPage> {
         ])),
         const SizedBox(width: 16),
         Expanded(child: Column(children: [
-          _reportLine('Pendiente por cobrar', _money((r['orders_total'] ?? 0) - (r['orders_paid'] ?? 0))),
-          _reportLine('Ventas registradas', _money(r['sales_total'])),
-          _reportLine('Saldo efectivo', _money(r['cash_balance'])),
+          _reportLine(context, 'Pendiente por cobrar', _money((r['orders_total'] ?? 0) - (r['orders_paid'] ?? 0))),
+          _reportLine(context, 'Ventas registradas', _money(r['sales_total'])),
+          _reportLine(context, 'Saldo efectivo', _money(r['cash_balance'])),
         ])),
       ]),
     ])),
@@ -409,14 +409,14 @@ class _ReportsPageState extends State<ReportsPage> {
   Widget _ordersReport(Map<String, double> r, double pending) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     const Text('Órdenes y servicios', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
     const SizedBox(height: 5),
-    const Text('Volumen de órdenes y recuperación de servicios', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+    Text('Volumen de órdenes y recuperación de servicios', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
     const SizedBox(height: 18),
     _horizontalBar('Valor registrado', r['orders_total'] ?? 0, (r['orders_total'] ?? 0) + pending, eShokPurple),
     _horizontalBar('Importe cobrado', r['orders_paid'] ?? 0, r['orders_total'] ?? 0, const Color(0xFF29966F)),
     _horizontalBar('Saldo pendiente', pending, r['orders_total'] ?? 0, const Color(0xFFE0A34B)),
     const Divider(height: 24),
-    _reportLine('Órdenes registradas', (r['orders_count'] ?? 0).toStringAsFixed(0)),
-    _reportLine('Ticket promedio', _money((r['orders_count'] ?? 0) == 0 ? 0 : (r['orders_total'] ?? 0) / (r['orders_count'] ?? 1))),
+    _reportLine(context, 'Órdenes registradas', (r['orders_count'] ?? 0).toStringAsFixed(0)),
+    _reportLine(context, 'Ticket promedio', _money((r['orders_count'] ?? 0) == 0 ? 0 : (r['orders_total'] ?? 0) / (r['orders_count'] ?? 1))),
     const Divider(height: 24),
     const Text('Actividad por responsable', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
     const SizedBox(height: 8),
@@ -433,7 +433,7 @@ class _ReportsPageState extends State<ReportsPage> {
             const SizedBox(width: 8),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_str(row['technician']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-              Text('${(row['orders_count'] as num).toInt()} órdenes · Cobrado ${_money(row['collected_total'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+              Text('${(row['orders_count'] as num).toInt()} órdenes · Cobrado ${_money(row['collected_total'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ])),
             Text(_money(row['orders_total']), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
           ]),
@@ -447,7 +447,7 @@ class _ReportsPageState extends State<ReportsPage> {
     const SizedBox(height: 16),
     Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
       Expanded(child: Text(_money(r['sales_total']), style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface))),
-      Text('${(r['sales_count'] ?? 0).toStringAsFixed(0)} tickets', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+      Text('${(r['sales_count'] ?? 0).toStringAsFixed(0)} tickets', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
     ]),
     const SizedBox(height: 16),
     _verticalBars([
@@ -457,10 +457,10 @@ class _ReportsPageState extends State<ReportsPage> {
       r['digital_balance'] ?? 0,
     ], const [Color(0xFF6C4AB6), Color(0xFF4D8CBE), Color(0xFF29966F), Color(0xFFB28AD8)]),
     const SizedBox(height: 8),
-    const Text('Ventas · cobros de órdenes · efectivo · electrónico', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+    Text('Ventas · cobros de órdenes · efectivo · electrónico', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
     const SizedBox(height: 12),
-    _reportLine('Operaciones POS', (r['sales_count'] ?? 0).toStringAsFixed(0)),
-    _reportLine('Venta promedio', _money((r['sales_count'] ?? 0) == 0 ? 0 : (r['sales_total'] ?? 0) / (r['sales_count'] ?? 1))),
+    _reportLine(context, 'Operaciones POS', (r['sales_count'] ?? 0).toStringAsFixed(0)),
+    _reportLine(context, 'Venta promedio', _money((r['sales_count'] ?? 0) == 0 ? 0 : (r['sales_total'] ?? 0) / (r['sales_count'] ?? 1))),
   ]));
 
   Widget _financeReport(Map<String, double> r, double pending) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -471,23 +471,23 @@ class _ReportsPageState extends State<ReportsPage> {
       const SizedBox(width: 132, height: 132, child: CircularProgressIndicator(value: 0.64, strokeWidth: 15, backgroundColor: Colors.transparent, valueColor: AlwaysStoppedAnimation(Color(0xFF6C4AB6)))),
       Column(mainAxisSize: MainAxisSize.min, children: [
         Text(_money(r['cash_balance']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
-        const Text('Efectivo', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+        Text('Efectivo', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ]),
     ]))),
     const SizedBox(height: 16),
-    _reportLine('Saldo efectivo', _money(r['cash_balance'])),
-    _reportLine('Saldo electrónico', _money(r['digital_balance'])),
-    _reportLine('Pendiente de servicios', _money(pending)),
-    _reportLine('Ventas POS', _money(r['sales_total'])),
+    _reportLine(context, 'Saldo efectivo', _money(r['cash_balance'])),
+    _reportLine(context, 'Saldo electrónico', _money(r['digital_balance'])),
+    _reportLine(context, 'Pendiente de servicios', _money(pending)),
+    _reportLine(context, 'Ventas POS', _money(r['sales_total'])),
   ]));
 
   Widget _inventoryReport(Map<String, double> r) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     const Text('Inventario', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
     const SizedBox(height: 6),
-    const Text('Existencias y alertas de reposición', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+    Text('Existencias y alertas de reposición', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
     const SizedBox(height: 16),
-    _reportLine('Productos registrados', (r['inventory_items'] ?? 0).toStringAsFixed(0)),
-    _reportLine('Productos en mínimo o agotados', (r['inventory_low_stock'] ?? 0).toStringAsFixed(0)),
+    _reportLine(context, 'Productos registrados', (r['inventory_items'] ?? 0).toStringAsFixed(0)),
+    _reportLine(context, 'Productos en mínimo o agotados', (r['inventory_low_stock'] ?? 0).toStringAsFixed(0)),
     const SizedBox(height: 10),
     _horizontalBar('Alertas de reposición', r['inventory_low_stock'] ?? 0, r['inventory_items'] ?? 0, const Color(0xFFE0A34B)),
   ]));
@@ -501,7 +501,7 @@ class _ReportsPageState extends State<ReportsPage> {
       Expanded(child: _customerStat('Garantías', 'Consulta pendiente', Icons.verified_user_outlined)),
     ]),
     const SizedBox(height: 14),
-    _reportLine('Garantías registradas', (r['warranties_count'] ?? 0).toStringAsFixed(0)),
+    _reportLine(context, 'Garantías registradas', (r['warranties_count'] ?? 0).toStringAsFixed(0)),
     _horizontalBar('Servicios cobrados', r['orders_paid'] ?? 0, r['orders_total'] ?? 0, const Color(0xFF29966F)),
     _horizontalBar('Servicios por cobrar', (r['orders_total'] ?? 0) - (r['orders_paid'] ?? 0), r['orders_total'] ?? 0, const Color(0xFFE0A34B)),
   ]));
@@ -513,14 +513,14 @@ class _ReportsPageState extends State<ReportsPage> {
       Icon(icon, color: eShokPurple, size: 20),
       const SizedBox(height: 8),
       Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-      Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      Text(label, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
     ]),
   );
 
   Widget _horizontalBar(String label, double value, double max, Color color) => Padding(
     padding: const EdgeInsets.only(bottom: 13),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [Expanded(child: Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)))), Text(_money(value), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800))]),
+      Row(children: [Expanded(child: Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant))), Text(_money(value), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800))]),
       const SizedBox(height: 6),
       ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: max <= 0 ? 0 : (value / max).clamp(0, 1).toDouble(), minHeight: 9, backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest, valueColor: AlwaysStoppedAnimation(color))),
     ]),
@@ -541,4 +541,4 @@ class _ReportsPageState extends State<ReportsPage> {
     ));
   }
 }
-Widget _reportLine(String label, String value) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [Expanded(child: Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF80768C)))), Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface))]));
+Widget _reportLine(BuildContext context, String label, String value) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [Expanded(child: Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant))), Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface))]));
