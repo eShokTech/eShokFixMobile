@@ -48,8 +48,12 @@ const Map<String, EShokThemePalette> eShokThemePalettes = {
   ),
 };
 
-EShokThemePalette get eShokSelectedPalette =>
-    eShokThemePalettes[eShokColorThemePreference.value] ?? eShokThemePalettes['purple']!;
+EShokThemePalette get eShokSelectedPalette {
+  // The dark appearance deliberately keeps violet as its accent regardless
+  // of which light color theme is selected.
+  if (eShokThemePreference.value == 'dark') return eShokThemePalettes['purple']!;
+  return eShokThemePalettes[eShokColorThemePreference.value] ?? eShokThemePalettes['purple']!;
+}
 
 final ValueNotifier<String> eShokThemePreference = ValueNotifier<String>('light');
 final ValueNotifier<String> eShokColorThemePreference = ValueNotifier<String>('purple');
