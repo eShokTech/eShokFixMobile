@@ -1002,23 +1002,28 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         throw StateError('No se pudo generar la imagen del comprobante.');
       }
 
-      final directory = await getTemporaryDirectory();
+      // Save the exact PNG to the phone's Downloads folder first. WhatsApp's
+      // click-to-chat URL reliably opens the customer's conversation with the
+      // message prefilled; the user then attaches this downloaded image manually.
+      final pngBytes = await raster.toPng();
       final safeFolio = folio.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
-      final imageFile = File('${directory.path}/recepcion-$safeFolio-${DateTime.now().microsecondsSinceEpoch}.png');
-      await imageFile.writeAsBytes(await raster.toPng(), flush: true);
-
-      final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(() async {
-        final opened = await const MethodChannel('com.eshokfix.mobile/share')
-            .invokeMethod<bool>('shareQuotationImage', {
-          'path': imageFile.path,
-          'text': message,
-          'recipient': phone,
-        });
-        return opened == true;
+      final fileName = 'Comprobante-recepcion-$safeFolio.png';
+      await const MethodChannel('com.eshokfix.mobile/inventory_export')
+          .invokeMethod<String>('saveToDownloads', {
+        'fileName': fileName,
+        'mimeType': 'image/png',
+        'bytes': pngBytes,
       });
-      if (!launched && mounted) {
+
+      final uri = Uri.https('wa.me', '/$phone', {'text': message});
+      final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(
+        () => launchUrl(uri, mode: LaunchMode.externalApplication),
+      );
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo abrir WhatsApp para compartir el comprobante.')),
+          SnackBar(content: Text(launched
+              ? 'Comprobante guardado en Descargas. WhatsApp abrió la conversación; adjunta la imagen para enviarla.'
+              : 'Comprobante guardado en Descargas, pero no se pudo abrir WhatsApp.')),
         );
       }
     } catch (error) {
