@@ -128,7 +128,7 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
       titleTextStyle: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w800),
       iconTheme: IconThemeData(color: textPrimary),
     ),
-    cardTheme: CardThemeData(
+    cardTheme: const CardThemeData(
       color: surface,
       elevation: 0,
       margin: EdgeInsets.zero,
@@ -332,7 +332,7 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
       surfaceTintColor: Colors.transparent,
       titleTextStyle: const TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w800),
       contentTextStyle: const TextStyle(color: textSecondary, fontSize: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: border)),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20)), side: BorderSide(color: border)),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: elevatedSurface,
@@ -345,7 +345,7 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
       color: elevatedSurface,
       surfaceTintColor: Colors.transparent,
       textStyle: const TextStyle(color: textPrimary, fontSize: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: border)),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14)), side: BorderSide(color: border)),
     ),
     listTileTheme: const ListTileThemeData(
       iconColor: textSecondary,
