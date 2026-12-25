@@ -556,7 +556,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                           onTap: () => _rotationInsight(item),
                           child: AnimatedBuilder(animation: _pulse, builder: (_, _) => Opacity(
                             opacity: 0.4 + (_pulse.value * 0.6),
-                            child: const SizedBox(
+                            child: SizedBox(
                               width: 22, height: 22,
                               child: Stack(alignment: Alignment.center, children: [
                                 Icon(Icons.change_history, color: Theme.of(context).colorScheme.secondary, size: 25),
