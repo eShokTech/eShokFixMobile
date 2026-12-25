@@ -278,7 +278,7 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
     fontFamily: 'Roboto',
     textTheme: textTheme,
     brightness: Brightness.dark,
-    iconTheme: const IconThemeData(color: eShokPurpleLight),
+    iconTheme: IconThemeData(color: palette.light),
     appBarTheme: AppBarTheme(
       backgroundColor: appBarSurface,
       foregroundColor: textPrimary,
