@@ -516,7 +516,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
             return Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Material(
-                color: Colors.white,
+                color: Theme.of(context).cardColor,
                 borderRadius: BorderRadius.circular(17),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(17),
@@ -530,12 +530,12 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                     ),
                     child: Row(children: [
                       Expanded(child: Text(_str(item['name']), maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: eShokInk))),
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Theme.of(context).colorScheme.onSurface))),
                       const SizedBox(width: 7),
                       Text(stock.toStringAsFixed(0), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900,
-                        color: out ? const Color(0xFFB42318) : low ? const Color(0xFF9A6700) : eShokInk)),
+                        color: out ? const Color(0xFFB42318) : low ? const Color(0xFF9A6700) : Theme.of(context).colorScheme.onSurface)),
                       const SizedBox(width: 3),
-                      const Text('un.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                      Text('un.', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                       if (low || out) ...[
                         const SizedBox(width: 5),
                         AnimatedBuilder(animation: _pulse, builder: (_, _) => Opacity(
@@ -590,7 +590,7 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
             child: Center(child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: Theme.of(context).cardColor,
                 borderRadius: BorderRadius.circular(22),
                 border: Border.all(color: const Color(0xFFCBB9E8), width: 1.5),
                 boxShadow: [BoxShadow(color: eShokPurple.withValues(alpha: 0.14), blurRadius: 20, offset: const Offset(0, 7))],
