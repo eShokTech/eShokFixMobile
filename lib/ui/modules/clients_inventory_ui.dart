@@ -39,19 +39,24 @@ class _ClientsPageState extends State<ClientsPage> {
   }
   @override
   Widget build(BuildContext context) => PageFrame(child: Column(children: [
-    Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Clientes', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: eShokInk)),
-        SizedBox(height: 3),
-        Text('Contactos, equipos y órdenes', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-      ])),
-      if (_can('clients.manage'))
-        FilledButton.icon(onPressed: () => _edit(), icon: const Icon(Icons.person_add_alt_1, size: 17), label: const Text('Nuevo')),
+    Row(children: [
+      Expanded(child: TextField(
+        controller: _query,
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.search),
+          hintText: 'Buscar nombre o teléfono',
+        ),
+        onChanged: (_) => setState(_refresh),
+      )),
+      if (_can('clients.manage')) ...[
+        const SizedBox(width: 8),
+        FilledButton.icon(
+          onPressed: () => _edit(),
+          icon: const Icon(Icons.person_add_alt_1, size: 17),
+          label: const Text('Nuevo'),
+        ),
+      ],
     ]),
-    const SizedBox(height: 12),
-    TextField(controller: _query,
-      decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar nombre o teléfono'),
-      onChanged: (_) => setState(_refresh)),
     const SizedBox(height: 10),
     Expanded(child: FutureBuilder<List<Map<String, Object?>>>(
       future: _future,

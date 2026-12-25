@@ -61,37 +61,26 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   @override
-  Widget build(BuildContext context) => PageFrame(child: Column(children: [
-    SectionHeading('Órdenes de servicio',
-      subtitle: 'Recepción, diagnóstico, reparación y entrega',
-      trailing: _can('orders.manage')
-        ? FilledButton.tonalIcon(onPressed: _newOrder, icon: const Icon(Icons.add, size: 18), label: const Text('Nueva'))
-        : null),
-    const SizedBox(height: 14),
-    Row(children: [
-      Expanded(child: TextField(
-        controller: _search,
-        decoration: const InputDecoration(
-          prefixIcon: Icon(Icons.search),
-          hintText: 'Buscar folio, cliente, teléfono o modelo',
-        ),
-        onChanged: (_) => setState(_refresh),
-      )),
-      const SizedBox(width: 8),
-      SizedBox(
-        width: 54,
-        height: 54,
-        child: OutlinedButton(
-          onPressed: _scanOrderLabel,
-          style: OutlinedButton.styleFrom(
-            padding: EdgeInsets.zero,
-            side: const BorderSide(color: eShokBorder),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+  Widget build(BuildContext context) => PageFrame(child: Stack(children: [
+    Column(children: [
+      Row(children: [
+        Expanded(child: TextField(
+          controller: _search,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            hintText: 'Buscar folio, cliente, teléfono o modelo',
           ),
-          child: const Icon(Icons.qr_code_scanner, size: 25, color: eShokPurple),
-        ),
-      ),
-    ]),
+          onChanged: (_) => setState(_refresh),
+        )),
+        if (_can('orders.manage')) ...[
+          const SizedBox(width: 8),
+          FilledButton.icon(
+            onPressed: _newOrder,
+            icon: const Icon(Icons.add, size: 17),
+            label: const Text('Nueva'),
+          ),
+        ],
+      ]),
     const SizedBox(height: 12),
     Row(children: [
       const Expanded(child: Text('Filtrar órdenes', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
@@ -124,6 +113,19 @@ class _OrdersPageState extends State<OrdersPage> {
         },
       ));
     })),
+    ]),
+    Positioned(
+      right: 12,
+      bottom: 12,
+      child: FloatingActionButton(
+        heroTag: 'orders_qr_scanner',
+        tooltip: 'Escanear etiqueta QR',
+        onPressed: _scanOrderLabel,
+        backgroundColor: eShokPurple,
+        foregroundColor: Colors.white,
+        child: const Icon(Icons.qr_code_scanner, size: 27),
+      ),
+    ),
   ]));
   Widget _filterChip(String label, String value) => Padding(
     padding: const EdgeInsets.only(right: 6),

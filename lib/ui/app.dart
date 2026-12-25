@@ -466,6 +466,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
       },
       child: Scaffold(
       appBar: AppBar(
+        centerTitle: true,
         leadingWidth: 52,
         leading: _canGoBack
             ? IconButton(
@@ -761,11 +762,6 @@ class _DashboardPageState extends State<DashboardPage> {
           },
         ),
         const SizedBox(height: 16),
-        const SectionHeading(
-          'Accesos especiales',
-          subtitle: 'Herramientas rápidas para atender a tus clientes',
-        ),
-        const SizedBox(height: 10),
         GridView.count(
           crossAxisCount: 2,
           crossAxisSpacing: 10,
