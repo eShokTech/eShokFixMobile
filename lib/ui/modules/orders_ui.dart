@@ -1315,11 +1315,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         : expired ? 'Garantía vencida' : 'Garantía vigente';
     final type = _str(order['warranty_record_type_name'],
         _str(order['warranty_type_name'], 'Garantía del servicio'));
-    final panelGradient = active
-        ? const LinearGradient(colors: [Color(0xFFDDF5E9), Color(0xFFF0FBF5)])
-        : (days <= 0 || expired)
-            ? const LinearGradient(colors: [Color(0xFFEDE5F8), Color(0xFFF8F4FD)])
-            : const LinearGradient(colors: [Color(0xFFECEBF0), Color(0xFFF7F6F8)]);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 420),
       curve: Curves.easeOutCubic,
