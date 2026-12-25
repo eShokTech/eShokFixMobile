@@ -2032,7 +2032,16 @@ class OrderListTile extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final status = _str(order['status']);
+    final status = OrderWorkflow.normalizeStatus(_str(order['status']));
+    final deliveredWithoutWarranty = status == 'ENTREGADO' &&
+        ((_num(order['warranty_days')) <= 0) ||
+         _str(order['warranty_status']).toUpperCase() == 'EXPIRED' ||
+         _str(order['warranty_status']).toUpperCase() == 'NOT_APPLICABLE');
+    final statusAccent = status == 'NO_REPARABLE'
+        ? const Color(0xFF7A243E)
+        : deliveredWithoutWarranty
+            ? const Color(0xFF7655B3)
+            : _statusColor(status);
     return Padding(padding: const EdgeInsets.only(top: 8), child: Material(
       color: Colors.white, borderRadius: BorderRadius.circular(16),
       child: InkWell(borderRadius: BorderRadius.circular(16), onTap: onTap, child: Container(
@@ -2045,7 +2054,11 @@ class OrderListTile extends StatelessWidget {
             const SizedBox(height: 3), Text('${_str(order['folio'])}  ·  ${_str(order['client_name'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF8A8095)), maxLines: 1, overflow: TextOverflow.ellipsis),
           ])),
           const SizedBox(width: 8),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [StatusChip(status: status), const SizedBox(height: 5), Text(_money(order['total']), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800))]),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            _OrderStatusBadge(status: status, color: statusAccent),
+            const SizedBox(height: 5),
+            Text(_money(order['total']), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+          ]),
         ]),
       )),
     ));
@@ -2053,6 +2066,7 @@ class OrderListTile extends StatelessWidget {
 }
 
 Color _statusColor(String status) => switch (status) {
+  'NO_REPARABLE' => const Color(0xFF7A243E),
   'ENTREGADO' => const Color(0xFF279B78),
   'REPARACION' || 'PRUEBAS' => const Color(0xFF7655B3),
   'DIAGNOSTICO' => const Color(0xFF477FC1),
@@ -2066,10 +2080,27 @@ class StatusChip extends StatelessWidget {
   const StatusChip({super.key, required this.status});
   final String status;
   @override
-  Widget build(BuildContext context) {
-    final c = _statusColor(status);
-    return Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: c.withValues(alpha: .10), borderRadius: BorderRadius.circular(20), border: Border.all(color: c.withValues(alpha: .18))), child: Text(OrderWorkflow.label(status), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: c)));
-  }
+  Widget build(BuildContext context) => _OrderStatusBadge(status: status, color: _statusColor(status));
+}
+
+class _OrderStatusBadge extends StatelessWidget {
+  const _OrderStatusBadge({required this.status, required this.color});
+  final String status;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .10),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: color.withValues(alpha: .22)),
+    ),
+    child: Text(
+      OrderWorkflow.label(status),
+      style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: color),
+    ),
+  );
 }
 
 class EmptyState extends StatelessWidget {
