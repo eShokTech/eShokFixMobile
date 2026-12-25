@@ -381,7 +381,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         'device_catalog',
         columns: ['device_type', 'model'],
         where: "brand=? AND active=1",
-        whereArgs: [_brandChoice],
+        whereArgs: [_brandChoice == 'Honor' ? 'HONOR' : _brandChoice == 'Realme' ? 'realme' : _brandChoice == 'Tecno' ? 'TECNO' : _brandChoice],
         orderBy: 'device_type, sort_order',
       );
       final loaded = <String, List<String>>{};
@@ -391,7 +391,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         if (type.isEmpty || model.isEmpty) continue;
         (loaded[type] ??= <String>[]).add(model);
       }
-      if (mounted && loaded.isNotEmpty) setState(() => _appleModels[_equipmentType] = loaded[_equipmentType] ?? <String>[]);
+      if (mounted) setState(() => _appleModels[_equipmentType] = loaded[_equipmentType] ?? <String>[]);
     } catch (_) {
       // Keep the bundled fallback catalog if the local catalog cannot be read.
     }
