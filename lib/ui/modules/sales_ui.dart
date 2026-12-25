@@ -284,7 +284,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
                     icon: const Icon(Icons.close),
                   ),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: const BorderSide(color: eShokBorder),
@@ -310,7 +310,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
                       dense: true,
                       leading: CircleAvatar(
                         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-                        child: const Icon(Icons.inventory_2_outlined, color: eShokPurple),
+                        child: Icon(Icons.inventory_2_outlined, color: Theme.of(context).colorScheme.primary),
                       ),
                       title: Text(_str(_matches[i]['name']),
                         maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -492,7 +492,7 @@ class _SalesPageState extends State<SalesPage> {
                 child: GlassCard(
                   child: ListTile(
                     onTap: () => _openSale(sale),
-                    leading: const Icon(Icons.receipt_long_outlined, color: eShokPurple),
+                    leading: Icon(Icons.receipt_long_outlined, color: Theme.of(context).colorScheme.primary),
                     title: Text(_str(sale['folio']),
                       style: const TextStyle(fontWeight: FontWeight.w800)),
                     subtitle: Text(
@@ -1325,7 +1325,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                       IconButton(
                         tooltip: 'Crear otro ticket',
                         onPressed: _createDraftTicket,
-                        icon: const Icon(Icons.add_circle, color: eShokPurple),
+                        icon: Icon(Icons.add_circle, color: Theme.of(context).colorScheme.primary),
                       ),
                     ],
                   ),
@@ -1437,7 +1437,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                                 Text(_money(product['price']),
                                   style: const TextStyle(fontWeight: FontWeight.w800)),
                                 const SizedBox(width: 5),
-                                const Icon(Icons.add_circle, color: eShokPurple),
+                                Icon(Icons.add_circle, color: Theme.of(context).colorScheme.primary),
                               ],
                             ),
                           );
@@ -1542,7 +1542,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                                         setState(() => line.quantity += 1);
                                         _scheduleDraftSave();
                                       },
-                                      icon: const Icon(Icons.add_circle_outline, color: eShokPurple),
+                                      icon: Icon(Icons.add_circle_outline, color: Theme.of(context).colorScheme.primary),
                                     ),
                                   ],
                                 ),
@@ -1568,9 +1568,9 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
             ),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 11, 16, 12),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: eShokBorder)),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
               ),
               child: Column(
                 children: [
@@ -2748,7 +2748,7 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
                 tooltip: 'Devolver partida',
                 onPressed: widget.sale['status'] == 'VOID' || _num(item['returned_quantity']) >= _num(item['quantity'])
                   ? null : () => _returnLine(item),
-                icon: const Icon(Icons.assignment_return_outlined, color: eShokPurple),
+                icon: const Icon(Icons.assignment_return_outlined, color: Theme.of(context).colorScheme.primary),
               ),
             ]),
           )),
