@@ -2708,21 +2708,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   );
                 },
               ),
-              if (!const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION'}.contains(status)) ...[
+              if (!const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION', 'NO_REPARABLE'}.contains(status)) ...[
                 const SizedBox(width: 11),
                 Expanded(child: Column(
-                  crossAxisAlignment: status == 'NO_REPARABLE' ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      OrderWorkflow.label(status),
-                      textAlign: status == 'NO_REPARABLE' ? TextAlign.center : TextAlign.start,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: eShokInk),
-                    ),
+                    Text(OrderWorkflow.label(status),
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: eShokInk)),
                     Text(
                       status == 'EN_REPARACION' && _str(o['authorization_method']) == 'SERVICIO_PREAUTORIZADO'
                           ? 'Servicio preautorizado desde la recepción. El técnico ya puede trabajar.'
                           : OrderWorkflow.description(status),
-                      textAlign: status == 'NO_REPARABLE' ? TextAlign.center : TextAlign.start,
                       style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
                     ),
                   ],
@@ -2751,6 +2747,22 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               ),
             ),
             const SizedBox(height: 13),
+            if (status == 'NO_REPARABLE')
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'NO REPARABLE',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFF7A243E),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                ),
+              ),
 
             ],
             if (status == 'ENTREGADO') _deliveredWarrantyPanel(o),
@@ -2813,16 +2825,44 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: repairable ? const Color(0xFFD6D2DC) : const Color(0xFFD8AAB8)),
                     ),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(repairable ? 'Diagnóstico enviado para autorización' : 'Diagnóstico: reparación no viable',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900,
-                          color: repairable ? const Color(0xFF777180) : const Color(0xFF7A243E))),
-                      const SizedBox(height: 5),
-                      Text(_str(report['findings']), style: const TextStyle(fontSize: 11)),
-                      if (_str(report['recommendation']).isNotEmpty) Text(_str(report['recommendation']), style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-                      if (repairable) Padding(padding: const EdgeInsets.only(top: 7), child: Text('COTIZACIÓN  ${_money(report['quote_total'])}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF777180)))),
-                      if (!repairable) const Text('El equipo no tiene reparación viable y está pendiente de devolución.', style: TextStyle(fontSize: 10, color: Color(0xFF7A243E))),
-                    ]),
+                    child: Column(
+                      crossAxisAlignment: repairable ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          repairable ? 'Diagnóstico enviado para autorización' : 'Diagnóstico: reparación no viable',
+                          textAlign: repairable ? TextAlign.start : TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                            color: repairable ? const Color(0xFF777180) : const Color(0xFF7A243E),
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          _str(report['findings']),
+                          textAlign: repairable ? TextAlign.start : TextAlign.center,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        if (_str(report['recommendation']).isNotEmpty)
+                          Text(
+                            _str(report['recommendation']),
+                            textAlign: repairable ? TextAlign.start : TextAlign.center,
+                            style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+                          ),
+                        if (repairable)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 7),
+                            child: Text('COTIZACIÓN  ${_money(report['quote_total'])}',
+                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF777180))),
+                          ),
+                        if (!repairable)
+                          const Text(
+                            'El equipo no tiene reparación viable y está pendiente de devolución.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 10, color: Color(0xFF7A243E)),
+                          ),
+                      ],
+                    ),
                   );
                 },
               ),
