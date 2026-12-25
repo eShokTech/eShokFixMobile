@@ -1078,7 +1078,7 @@ class _SettingsPageState extends State<SettingsPage> {
               return SizedBox(
                 width: 142,
                 child: Material(
-                  color: selected ? palette.light.withValues(alpha: .20) : Colors.white,
+                  color: selected ? palette.light.withValues(alpha: .20) : Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(14),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(14),
