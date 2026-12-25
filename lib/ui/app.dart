@@ -699,10 +699,10 @@ class MetricCard extends StatelessWidget {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [Container(width: 34, height: 34, decoration: BoxDecoration(color: tint.withValues(alpha: .10), borderRadius: BorderRadius.circular(11)), child: Icon(icon, color: tint, size: 19)), const Spacer(), Icon(Icons.more_horiz, color: Colors.grey.shade400, size: 18)]),
       const SizedBox(height: 10),
-      Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: eShokInk)),
+      Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
       const SizedBox(height: 2),
-      Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Color(0xFF766D81), fontWeight: FontWeight.w700)),
-      if (caption != null) ...[const SizedBox(height: 5), Text(caption!, style: const TextStyle(fontSize: 9, color: Color(0xFF9A91A4)))],
+      Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700)),
+      if (caption != null) ...[const SizedBox(height: 5), Text(caption!, style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant))],
     ]),
   );
 }
