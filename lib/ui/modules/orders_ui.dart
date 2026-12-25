@@ -722,7 +722,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
               options: _appleModelOptions.map((value) => AnimatedSelectOption(value, value)).toList(),
               onChanged: (value) => setState(() {
                 _modelChoice = value;
-                _model.text = value == 'Otro modelo' ? '' : (value ?? '');
+                _model.text = value == 'Otro modelo' ? '' : value;
               }),
             )
           else if (_equipmentType == 'Consola' && _consoleModelOptions.isNotEmpty)
