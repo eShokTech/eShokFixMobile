@@ -227,7 +227,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     return [...models, 'Otro modelo'];
   }
   bool get _supportsControllerSelection => _equipmentType == 'Consola' && (_brand.text == 'Microsoft' || _brand.text == 'Sony');
-  Map<String, List<String>> _appleModels = {
+  final Map<String, List<String>> _appleModels = {
     'Teléfono': [
       'iPhone 17 Pro Max','iPhone 17 Pro','iPhone 17','iPhone Air',
       'iPhone 16 Pro Max','iPhone 16 Pro','iPhone 16 Plus','iPhone 16',
@@ -266,7 +266,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     'Otro modelo',
   ];
   bool get _usesDeviceCatalog =>
-      _brandChoice == 'Apple' && _appleModels.containsKey(_equipmentType);
+      _brandChoice.isNotEmpty && _brandChoice != 'Otra marca' && _equipmentType != 'Consola';
 
   static const Map<String, List<String>> _brandsByType = {
     'Teléfono': ['Apple','Samsung','Xiaomi','Redmi','POCO','Motorola','Huawei','Honor','OPPO','vivo','iQOO','Realme','OnePlus','Google','Nothing','Nokia','ZTE','TCL','Tecno','Infinix','Sony','ASUS','Otra marca'],
@@ -716,7 +716,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             ),
           ],
           _gap(),
-          if (_usesAppleCatalog)
+          if (_usesDeviceCatalog)
             AnimatedSelectField<String>(
               value: _appleModelOptions.contains(_modelChoice) ? _modelChoice : null,
               label: _brandChoice == 'Apple' ? (_equipmentType == 'Teléfono' ? 'Modelo de iPhone' : _equipmentType == 'Tablet' ? 'Modelo de iPad' : 'Modelo de Mac') : 'Modelo de $_brandChoice',
@@ -738,7 +738,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           else
             _field(_model, 'Modelo', required: true),
           if ((_equipmentType == 'Consola' && _consoleModelOptions.isNotEmpty) ||
-              (_usesAppleCatalog && _modelChoice == 'Otro modelo')) ...[
+              (_usesDeviceCatalog && _modelChoice == 'Otro modelo')) ...[
             _gap(4),
             _field(_model, 'Modelo personalizado (opcional)', onChanged: (_) => setState(() => _modelChoice = '')),
           ],
@@ -3115,8 +3115,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               )),
             ],
           ]),
-            ]),
-          ]),
+          ),
+        ]),
         ),
         const SizedBox(height: 12),
         _sectionLaunchButton('Información de equipo', Icons.smartphone_outlined, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
