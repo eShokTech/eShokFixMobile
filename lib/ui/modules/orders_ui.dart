@@ -2607,8 +2607,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         GlassCard(
           gradient: null,
           child: Stack(children: [
-            if (status == 'NO_REPARABLE')
-              const Positioned.fill(child: IgnorePointer(child: _WarrantyFireflies(color: Color(0xFFE6B7C4)))),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(_str(o['folio']), style: TextStyle(color: status == 'NO_REPARABLE' ? const Color(0xFF7A243E) : Theme.of(context).colorScheme.secondary, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .8))),
@@ -2692,7 +2690,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
 
         GlassCard(
           gradient: null,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: Stack(children: [
+            if (status == 'NO_REPARABLE')
+              const Positioned.fill(child: IgnorePointer(child: ClipRRect(
+                borderRadius: BorderRadius.all(Radius.circular(18)),
+                child: _WarrantyFireflies(color: Color(0xFFE6B7C4)),
+              ))),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (status != 'ENTREGADO') ...[
             Row(
               mainAxisAlignment: const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION', 'NO_REPARABLE'}.contains(status)
@@ -3110,6 +3114,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 label: const Text('Editar notas y diagnóstico'),
               )),
             ],
+          ]),
+            ]),
           ]),
         ),
         const SizedBox(height: 12),
