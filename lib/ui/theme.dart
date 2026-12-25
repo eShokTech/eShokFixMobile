@@ -69,6 +69,16 @@ Color eShokBrandColor(BuildContext context) =>
         ? eShokPurpleLight
         : eShokSelectedPalette.primary;
 
+Color eShokGuidanceColor(BuildContext context) {
+  if (Theme.of(context).brightness == Brightness.dark) return const Color(0xFF9B70E8);
+  return switch (eShokColorThemePreference.value) {
+    'guinda' => const Color(0xFF4B1428),
+    'menta' => const Color(0xFF16835F),
+    'cielo' => const Color(0xFF173F63),
+    _ => eShokPurpleLight,
+  };
+}
+
 ThemeData buildEShokFixTheme({String? colorTheme}) {
   final palette = eShokThemePalettes[colorTheme ?? eShokColorThemePreference.value] ??
       eShokThemePalettes['purple']!;
