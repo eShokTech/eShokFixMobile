@@ -1198,14 +1198,25 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
             const SizedBox(height: 14),
-            OutlinedButton.icon(
-              onPressed: selectedMode == 'system' ? null : () async {
-                eShokThemePreference.value = 'system';
-                await widget.store.saveSetting('appearance.theme', 'system');
-              },
-              icon: const Icon(Icons.brightness_auto_outlined),
-              label: const Text('Usar apariencia del teléfono'),
-            ),
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(
+                onPressed: selectedMode == 'light' ? null : () async {
+                  eShokThemePreference.value = 'light';
+                  await widget.store.saveSetting('appearance.theme', 'light');
+                },
+                icon: const Icon(Icons.light_mode_outlined),
+                label: const Text('Tema claro'),
+              )),
+              const SizedBox(width: 9),
+              Expanded(child: OutlinedButton.icon(
+                onPressed: selectedMode == 'system' ? null : () async {
+                  eShokThemePreference.value = 'system';
+                  await widget.store.saveSetting('appearance.theme', 'system');
+                },
+                icon: const Icon(Icons.brightness_auto_outlined),
+                label: const Text('Sistema'),
+              )),
+            ]),
           ],
         );
       },
