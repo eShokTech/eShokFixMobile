@@ -126,11 +126,22 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'EN_REPARACION' => ['EN_REPARACION', 'REPARACION', 'ESPERA_REFACCION', 'PRUEBAS'],
         _ => [canonical],
       };
-      filters.add('o.status IN (${List.filled(compatibleStatuses.length, '?').join(',')})');
-      args.addAll(compatibleStatuses);
+      if (canonical == 'NO_REPARABLE') {
+        // Legacy records were saved as LISTO before NO_REPARABLE became a
+        // first-class state. Include them in the correct filter as well.
+        filters.add("(o.status IN (?) OR (o.status='LISTO' AND EXISTS (SELECT 1 FROM diagnostic_reports dr WHERE dr.order_id=o.id AND dr.outcome='UNREPAIRABLE')))");
+        args.add(canonical);
+      } else {
+        filters.add('o.status IN (${List.filled(compatibleStatuses.length, '?').join(',')})');
+        args.addAll(compatibleStatuses);
+      }
     }
     final where = filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}';
-    final rows = await db.rawQuery('''SELECT o.*, c.name client_name, c.phone client_phone, d.brand, d.model, d.device_type, d.imei,
+    final rows = await db.rawQuery('''SELECT o.*,
+      CASE WHEN o.status='LISTO' AND EXISTS (
+        SELECT 1 FROM diagnostic_reports dr WHERE dr.order_id=o.id AND dr.outcome='UNREPAIRABLE'
+      ) THEN 'NO_REPARABLE' ELSE o.status END resolved_status,
+      c.name client_name, c.phone client_phone, d.brand, d.model, d.device_type, d.imei,
       CASE WHEN EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id)
         THEN COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id=o.id),0)
           - COALESCE((SELECT SUM(r.amount) FROM order_refunds r WHERE r.order_id=o.id),0)
@@ -139,6 +150,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       $where ORDER BY o.id DESC''', args);
     final result = rows.map((row) {
       final item = Map<String, Object?>.from(row);
+      item['status'] = row['resolved_status'] ?? row['status'];
       item['paid'] = ((row['payment_ledger_paid'] as num?)?.toDouble() ?? (row['paid'] as num? ?? 0).toDouble())
           .clamp(0.0, double.infinity).toDouble();
       return item;
@@ -154,6 +166,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'DIAGNOSTICO' => 2,
         'REGISTRADO' => 3,
         'LISTO' => 4,
+        'NO_REPARABLE' => 4,
         'ENTREGADO' when paid + 0.01 >= total => 7,
         'ENTREGADO' => 6,
         'CANCELADO' => 5,
