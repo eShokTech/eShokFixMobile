@@ -66,42 +66,38 @@ Future<void> _createDeviceCatalogTable(DatabaseExecutor db) async {
   )''');
   await db.execute('CREATE INDEX IF NOT EXISTS idx_device_catalog_lookup ON device_catalog(device_type, brand, active, sort_order)');
   const catalog = <String, List<String>>{
-    'Teléfono': [
-      'iPhone 17 Pro Max','iPhone 17 Pro','iPhone 17','iPhone Air',
-      'iPhone 16 Pro Max','iPhone 16 Pro','iPhone 16 Plus','iPhone 16','iPhone 16e',
-      'iPhone 15 Pro Max','iPhone 15 Pro','iPhone 15 Plus','iPhone 15',
-      'iPhone 14 Pro Max','iPhone 14 Pro','iPhone 14 Plus','iPhone 14',
-      'iPhone 13 Pro Max','iPhone 13 Pro','iPhone 13','iPhone 13 mini',
-      'iPhone 12 Pro Max','iPhone 12 Pro','iPhone 12','iPhone 12 mini',
-      'iPhone 11 Pro Max','iPhone 11 Pro','iPhone 11','iPhone XS Max','iPhone XS',
-      'iPhone XR','iPhone X','iPhone 8 Plus','iPhone 8','iPhone 7 Plus','iPhone 7',
-      'iPhone 6s Plus','iPhone 6s','iPhone SE (3.ª generación)',
-      'iPhone SE (2.ª generación)','iPhone SE (1.ª generación)',
-    ],
-    'Tablet': [
-      'iPad Pro 13 pulgadas (M4)','iPad Pro 11 pulgadas (M4)',
-      'iPad Pro 12.9 pulgadas (6.ª generación)','iPad Pro 11 pulgadas (4.ª generación)',
-      'iPad Pro 12.9 pulgadas (5.ª generación)','iPad Pro 11 pulgadas (3.ª generación)',
-      'iPad Air 13 pulgadas (M3)','iPad Air 11 pulgadas (M3)',
-      'iPad Air (5.ª generación)','iPad Air (4.ª generación)',
-      'iPad (A16)','iPad (10.ª generación)','iPad (9.ª generación)',
-      'iPad mini (A17 Pro)','iPad mini (6.ª generación)','iPad mini (5.ª generación)',
-    ],
-    'Computadora': [
-      'MacBook Air 13 pulgadas (M4)','MacBook Air 15 pulgadas (M4)',
-      'MacBook Air 13 pulgadas (M3)','MacBook Air 15 pulgadas (M3)',
-      'MacBook Pro 14 pulgadas (M4)','MacBook Pro 16 pulgadas (M4 Pro/Max)',
-      'MacBook Pro 14 pulgadas (M3)','MacBook Pro 16 pulgadas (M3 Pro/Max)',
-      'iMac 24 pulgadas (M4)','iMac 24 pulgadas (M3)',
-      'Mac mini (M4)','Mac mini (M4 Pro)','Mac Studio (M4 Max)',
-      'Mac Studio (M3 Ultra)','Mac Pro (M2 Ultra)',
-    ],
+    'Teléfono|Apple': ['iPhone 17 Pro Max','iPhone 17 Pro','iPhone 17','iPhone Air','iPhone 16 Pro Max','iPhone 16 Pro','iPhone 16 Plus','iPhone 16','iPhone 16e','iPhone 15 Pro Max','iPhone 15 Pro','iPhone 15 Plus','iPhone 15','iPhone 14 Pro Max','iPhone 14 Pro','iPhone 14 Plus','iPhone 14','iPhone 13 Pro Max','iPhone 13 Pro','iPhone 13','iPhone 13 mini','iPhone 12 Pro Max','iPhone 12 Pro','iPhone 12','iPhone 12 mini','iPhone 11 Pro Max','iPhone 11 Pro','iPhone 11','iPhone XS Max','iPhone XS','iPhone XR','iPhone X','iPhone 8 Plus','iPhone 8','iPhone 7 Plus','iPhone 7','iPhone 6s Plus','iPhone 6s','iPhone SE (3.ª generación)','iPhone SE (2.ª generación)','iPhone SE (1.ª generación)'],
+    'Tablet|Apple': ['iPad Pro 13 pulgadas (M4)','iPad Pro 11 pulgadas (M4)','iPad Pro 12.9 pulgadas (6.ª generación)','iPad Pro 11 pulgadas (4.ª generación)','iPad Pro 12.9 pulgadas (5.ª generación)','iPad Pro 11 pulgadas (3.ª generación)','iPad Air 13 pulgadas (M3)','iPad Air 11 pulgadas (M3)','iPad Air (5.ª generación)','iPad Air (4.ª generación)','iPad (A16)','iPad (10.ª generación)','iPad (9.ª generación)','iPad mini (A17 Pro)','iPad mini (6.ª generación)','iPad mini (5.ª generación)'],
+    'Computadora|Apple': ['MacBook Air 13 pulgadas (M4)','MacBook Air 15 pulgadas (M4)','MacBook Air 13 pulgadas (M3)','MacBook Air 15 pulgadas (M3)','MacBook Pro 14 pulgadas (M4)','MacBook Pro 16 pulgadas (M4 Pro/Max)','MacBook Pro 14 pulgadas (M3)','MacBook Pro 16 pulgadas (M3 Pro/Max)','iMac 24 pulgadas (M4)','iMac 24 pulgadas (M3)','Mac mini (M4)','Mac mini (M4 Pro)','Mac Studio (M4 Max)','Mac Studio (M3 Ultra)','Mac Pro (M2 Ultra)'],
+    'Teléfono|Samsung': ['Galaxy S24','Galaxy S24+','Galaxy S24 Ultra','Galaxy S24 FE','Galaxy S25','Galaxy S25+','Galaxy S25 Ultra','Galaxy S25 Edge','Galaxy S25 FE','Galaxy S26','Galaxy S26+','Galaxy S26 Ultra','Galaxy S26 FE','Galaxy Z Flip6','Galaxy Z Fold6','Galaxy Z Flip7','Galaxy Z Flip7 FE','Galaxy Z Fold7','Galaxy Z Flip8','Galaxy Z Fold8','Galaxy A06','Galaxy A16 4G','Galaxy A16 5G','Galaxy A17 4G','Galaxy A17 5G','Galaxy A26 5G','Galaxy A36 5G','Galaxy A56 5G','Galaxy A27 5G','Galaxy A37 5G','Galaxy A57 5G','Galaxy M15','Galaxy M16','Galaxy M35','Galaxy M36','Galaxy M55','Galaxy M56'],
+    'Teléfono|Xiaomi': ['Xiaomi 14','Xiaomi 14 Ultra','Xiaomi 14T','Xiaomi 14T Pro','Xiaomi 15','Xiaomi 15 Pro','Xiaomi 15 Ultra','Xiaomi 15S Pro','Xiaomi 15T','Xiaomi 15T Pro','Xiaomi 17','Xiaomi 17 Pro','Xiaomi 17 Pro Max','Xiaomi 17 Ultra','Redmi Note 13','Redmi Note 13 Pro','Redmi Note 13 Pro+','Redmi Note 14','Redmi Note 14 5G','Redmi Note 14 Pro','Redmi Note 14 Pro 5G','Redmi Note 14 Pro+ 5G','Redmi Note 15','Redmi Note 15 Pro','Redmi Note 15 Pro+','Redmi 13','Redmi 14C','Redmi A3','Redmi A4','Redmi A5','Redmi 15C','Redmi K70','Redmi K80','Redmi K80 Pro','Redmi K90','Redmi K90 Pro'],
+    'Teléfono|POCO': ['POCO C65','POCO C75','POCO C71','POCO C85','POCO F6','POCO F6 Pro','POCO F7','POCO F7 Pro','POCO F7 Ultra','POCO F8 Pro','POCO F8 Ultra','POCO M6','POCO M6 Pro','POCO M7','POCO M7 Pro 5G','POCO M7 Plus','POCO X6','POCO X6 Pro','POCO X7','POCO X7 Pro','POCO X8 Pro','POCO X8 Pro Max'],
+    'Teléfono|Motorola': ['Moto G04','Moto G04s','Moto G05','Moto G15','Moto G15 Power','Moto G35 5G','Moto G55 5G','Moto G75 5G','Moto G85 5G','Moto G Power 2025','Moto G 2025','Moto G56 5G','Moto G86 5G','Moto G96 5G','Moto G57','Moto G57 Power','Moto Edge 50 Fusion','Motorola Edge 50 Pro','Motorola Edge 50 Ultra','Motorola Edge 60','Motorola Edge 60 Fusion','Motorola Edge 60 Pro','Motorola Edge 60 Neo','Motorola Edge 70','Motorola Signature','Razr 50','Razr 50 Ultra','Razr 60','Razr 60 Ultra','Razr 70'],
+    'Teléfono|HONOR': ['HONOR Magic6 Lite','HONOR Magic6 Pro','HONOR Magic7','HONOR Magic7 Pro','HONOR Magic7 RSR Porsche Design','HONOR Magic8','HONOR Magic8 Pro','HONOR Magic8 Lite','HONOR Magic9','HONOR 200','HONOR 200 Pro','HONOR 300','HONOR 300 Pro','HONOR 300 Ultra','HONOR 400','HONOR 400 Pro','HONOR 500','HONOR X5b','HONOR X6b','HONOR X7c','HONOR X8c','HONOR X9c','HONOR X9c Smart','HONOR X8d','HONOR X7d','HONOR X6d','HONOR 600','HONOR 600 Pro'],
+    'Teléfono|Huawei': ['Huawei Pura 70','Huawei Pura 70 Pro','Huawei Pura 70 Ultra','Huawei Pura 80','Huawei Pura 80 Pro','Huawei Pura 80 Ultra','Huawei Pura 90','Huawei Pura 90 Pro','Huawei Mate 70','Huawei Mate 70 Pro','Huawei Mate 70 Pro+','Huawei Mate 70 RS Ultimate','Huawei Mate 80','Huawei Mate 80 Pro','Huawei Mate X6','Huawei Mate X7','Huawei nova 13','Huawei nova 13 Pro','Huawei nova 14','Huawei nova 14 Pro','Huawei nova 14i'],
+    'Teléfono|OPPO': ['OPPO Find X8','OPPO Find X8 Pro','OPPO Find X8 Ultra','OPPO Find X9','OPPO Find X9 Pro','OPPO Find X9 Ultra','OPPO Find X10','OPPO Find X10 Pro Max','OPPO Reno12','OPPO Reno12 Pro','OPPO Reno13','OPPO Reno13 Pro','OPPO Reno14','OPPO Reno14 Pro','OPPO Reno15','OPPO Reno15 Pro','OPPO A3','OPPO A5 Pro','OPPO A5x','OPPO A6 Pro','OPPO A6x','OPPO K12 Plus'],
+    'Teléfono|vivo': ['vivo X100','vivo X100 Pro','vivo X200','vivo X200 Pro','vivo X200 Pro mini','vivo X200 Ultra','vivo X300','vivo X300 Pro','vivo X300 Ultra','vivo V40','vivo V40 Lite','vivo V40e','vivo V50','vivo V50 Lite','vivo V60','vivo V60 Lite','vivo V70','vivo Y19s','vivo Y29','vivo Y300','vivo Y300 Plus','vivo Y400','vivo Y500'],
+    'Teléfono|iQOO': ['iQOO 13','iQOO 15','iQOO Neo10','iQOO Neo10 Pro','iQOO Neo10R','iQOO Neo11','iQOO Z9 Turbo+','iQOO Z10','iQOO Z10 Turbo','iQOO Z10 Turbo Pro','iQOO Z11'],
+    'Teléfono|realme': ['realme 12','realme 12 Pro','realme 12 Pro+','realme 13','realme 13 Pro','realme 13 Pro+','realme 14','realme 14 Pro','realme 14 Pro+','realme 14x','realme 15','realme 15 Pro','realme 15T','realme 16','realme 16 Pro','realme 16 Pro+','realme GT 6','realme GT 7','realme GT 7T','realme GT 8 Pro','realme C65','realme C75','realme C85','realme Note 60','realme Neo7'],
+    'Teléfono|OnePlus': ['OnePlus 12','OnePlus 12R','OnePlus 13','OnePlus 13R','OnePlus 13s','OnePlus 13T','OnePlus 15','OnePlus 15R','OnePlus Nord 4','OnePlus Nord 5','OnePlus Nord CE4','OnePlus Nord CE5','OnePlus Ace 5','OnePlus Ace 5 Pro','OnePlus Ace 6'],
+    'Teléfono|Google': ['Pixel 8','Pixel 8 Pro','Pixel 8a','Pixel 9','Pixel 9 Pro','Pixel 9 Pro XL','Pixel 9 Pro Fold','Pixel 9a','Pixel 10','Pixel 10 Pro','Pixel 10 Pro XL','Pixel 10 Pro Fold','Pixel 10a','Pixel 11','Pixel 11 Pro','Pixel 11 Pro XL'],
+    'Teléfono|Nothing': ['Nothing Phone (2a)','Nothing Phone (2a) Plus','Nothing Phone (3a)','Nothing Phone (3a) Pro','Nothing Phone (3)','Nothing Phone (4a)','Nothing Phone (4a) Pro'],
+    'Teléfono|TECNO': ['TECNO Camon 30','TECNO Camon 30 Pro','TECNO Camon 30S','TECNO Camon 40','TECNO Camon 40 Pro','TECNO Camon 40 Premier','TECNO Pova 6','TECNO Pova 7','TECNO Pova 7 Pro','TECNO Pova 7 Ultra','TECNO Spark 30','TECNO Spark 30 Pro','TECNO Spark 40','TECNO Spark 40 Pro','TECNO Spark 40 Pro+','TECNO Pop 9','TECNO Pop 10'],
+    'Teléfono|Infinix': ['Infinix Hot 40','Infinix Hot 50','Infinix Hot 50 Pro','Infinix Hot 50 Pro+','Infinix Hot 60','Infinix Hot 60 Pro','Infinix Hot 60 Pro+','Infinix Note 40','Infinix Note 40 Pro','Infinix Note 50','Infinix Note 50 Pro','Infinix Note 50 Pro+','Infinix GT 20 Pro','Infinix GT 30','Infinix GT 30 Pro','Infinix Smart 9','Infinix Smart 10','Infinix Zero Flip'],
+    'Teléfono|ZTE': ['ZTE Blade A35','ZTE Blade A36','ZTE Blade A56','ZTE Blade V70','ZTE Blade V70 Max','ZTE Blade V80 Pro','nubia Z60 Ultra','nubia Z70 Ultra','nubia Z70S Ultra','nubia Z80 Ultra','nubia Neo 3','nubia Neo 3 GT','nubia Focus 2','nubia Focus 2 Ultra','nubia Air','nubia Flip 2','nubia RedMagic 10 Pro','nubia RedMagic 10 Pro+','nubia RedMagic 10S Pro','nubia RedMagic 11 Pro','nubia RedMagic 11 Pro+'],
+    'Teléfono|ASUS': ['ASUS ROG Phone 8','ASUS ROG Phone 8 Pro','ASUS ROG Phone 9','ASUS ROG Phone 9 Pro','ASUS Zenfone 11 Ultra','ASUS Zenfone 12 Ultra'],
+    'Teléfono|Sony': ['Sony Xperia 1 VI','Sony Xperia 1 VII','Sony Xperia 1 VIII','Sony Xperia 10 VI','Sony Xperia 10 VII','Sony Xperia 5 V'],
+    'Teléfono|TCL': ['TCL 50 5G','TCL 50 Pro Nxtpaper','TCL 60 SE','TCL 60 NXTPAPER','TCL 60 XE NXTPAPER'],
+    'Teléfono|itel': ['itel S24','itel S25','itel S25 Ultra','itel A80','itel A90','itel City 100','itel P65'],
   };
   final batch = db.batch();
   for (final entry in catalog.entries) {
+    final parts = entry.key.split('|');
+    final type = parts[0];
+    final brand = parts[1];
     for (var index = 0; index < entry.value.length; index++) {
       batch.insert('device_catalog', {
-        'device_type': entry.key, 'brand': 'Apple',
+        'device_type': type, 'brand': brand,
         'model': entry.value[index], 'sort_order': index,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
     }
@@ -420,7 +416,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 29,
+      version: 30,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -598,7 +594,7 @@ class LocalStore {
         await _createDeviceCatalogTable(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 29) await _createDeviceCatalogTable(db);
+        if (oldVersion < 30) await _createDeviceCatalogTable(db);
         if (oldVersion < 2) {
           await _createPurchaseTables(db);
         }
@@ -951,7 +947,7 @@ class LocalStore {
       if (check != 'ok') throw StateError('La copia no pasó la verificación de integridad de SQLite.');
       final versionRows = await verification.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
-      if (version < 1 || version > 29) {
+      if (version < 1 || version > 30) {
         throw StateError('La versión de la copia ($version) no es compatible con esta app.');
       }
       final requiredTables = await verification.rawQuery('''
