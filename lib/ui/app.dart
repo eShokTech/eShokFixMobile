@@ -2034,7 +2034,7 @@ class OrderListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = OrderWorkflow.normalizeStatus(_str(order['status']));
     final deliveredWithoutWarranty = status == 'ENTREGADO' &&
-        ((_num(order['warranty_days')) <= 0) ||
+        ((_num(order['warranty_days']) <= 0) ||
          _str(order['warranty_status']).toUpperCase() == 'EXPIRED' ||
          _str(order['warranty_status']).toUpperCase() == 'NOT_APPLICABLE');
     final statusAccent = status == 'NO_REPARABLE'
