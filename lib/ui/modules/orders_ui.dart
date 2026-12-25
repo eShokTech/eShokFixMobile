@@ -5385,10 +5385,14 @@ class _UnrepairableDeliveryPageState extends State<UnrepairableDeliveryPage> {
                   DropdownMenuItem(value: 'TARJETA', child: Text('Tarjeta')),
                 ],
                 onChanged: (value) {
-                  if (value != null) setState(() {
-                    _method = value;
-                    if (_method == 'EFECTIVO') _paymentReference.clear();
-                  });
+                  if (value != null) {
+                    setState(() {
+                      _method = value;
+                      if (_method == 'EFECTIVO') {
+                        _paymentReference.clear();
+                      }
+                    });
+                  }
                 },
               ),
               if (_method == 'TRANSFERENCIA' || _method == 'TARJETA') ...[
