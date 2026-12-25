@@ -503,7 +503,7 @@ void main() {
     expect(report['report_status'], 'READY');
   });
 
-  test('non-repairable diagnostic report moves order to ready for pickup without charging', () async {
+  test('non-repairable diagnostic report moves order to NO_REPARABLE for pickup without charging', () async {
     final clientId = await store.saveClient(name: 'Cliente sin reparación');
     final orderId = await store.createOrder(
       clientId: clientId,
@@ -527,7 +527,7 @@ void main() {
     );
     final order = await store.order(orderId);
     final report = await store.latestDiagnosticReport(orderId);
-    expect(order!['status'], 'LISTO');
+    expect(order!['status'], 'NO_REPARABLE');
     expect((order['total'] as num).toDouble(), 0);
     expect((order['paid'] as num).toDouble(), 0);
     expect(report!['outcome'], 'UNREPAIRABLE');
