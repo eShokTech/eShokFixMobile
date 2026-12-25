@@ -526,8 +526,11 @@ void main() {
       recommendation: 'Daño en circuito principal, reparación no viable.',
     );
     final order = await store.order(orderId);
+    final listedOrders = await store.orders();
+    final listedOrder = listedOrders.firstWhere((item) => item['id'] == orderId);
     final report = await store.latestDiagnosticReport(orderId);
     expect(order!['status'], 'NO_REPARABLE');
+    expect(listedOrder['status'], 'NO_REPARABLE');
     expect((order['total'] as num).toDouble(), 0);
     expect((order['paid'] as num).toDouble(), 0);
     expect(report!['outcome'], 'UNREPAIRABLE');
