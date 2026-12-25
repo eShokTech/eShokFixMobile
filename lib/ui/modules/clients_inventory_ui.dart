@@ -223,7 +223,7 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(_str(widget.client['name']), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-                Text('ID de cliente #' + _str(widget.client['id']), style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                Text('ID de cliente #${_str(widget.client['id'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                 Text(_str(widget.client['phone'], 'Sin teléfono'), style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
               ])),
             ]),

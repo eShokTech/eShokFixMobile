@@ -599,7 +599,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             if (_registeredClientPhone.isEmpty)
               Container(width: double.infinity, padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFFFFF5DF), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE8CD91))), child: const Text('Falta número de contacto para este cliente. Puedes registrarlo aquí o elegir otra forma de comunicación.', style: TextStyle(fontSize: 11, color: Color(0xFF805A20), fontWeight: FontWeight.w700)))
             else
-              Text('Contacto registrado: ' + _registeredClientPhone, style: const TextStyle(fontSize: 11, color: Color(0xFF70677E), fontWeight: FontWeight.w700)),
+              Text('Contacto registrado: $_registeredClientPhone', style: const TextStyle(fontSize: 11, color: Color(0xFF70677E), fontWeight: FontWeight.w700)),
             _gap(8),
             AnimatedSelectField<String>(value: _contactType, label: 'Comunicación con el cliente', options: const [AnimatedSelectOption('DIRECT', 'Número del cliente'), AnimatedSelectOption('FAMILY', 'Número de familiar / conocido'), AnimatedSelectOption('PICKUP', 'No tiene teléfono · pasa por él')], onChanged: (value) => setState(() { _contactType = value; _orderContactPhone.clear(); if (value != 'PICKUP') _pickupTime = null; })),
             if (_contactType == 'DIRECT' && _registeredClientPhone.isEmpty) ...[
@@ -611,7 +611,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
               const Text('Este número se utilizará únicamente para esta orden.', style: TextStyle(fontSize: 10, color: Color(0xFF70677E))),
             ],
             if (_contactType == 'PICKUP') ...[
-              _gap(8), OutlinedButton.icon(onPressed: _choosePickupTime, icon: const Icon(Icons.schedule), label: Text(_pickupTime == null ? 'Elegir hora exacta de recogida' : 'Pasará a las ' + _pickupTime!.format(context))),
+              _gap(8), OutlinedButton.icon(onPressed: _choosePickupTime, icon: const Icon(Icons.schedule), label: Text(_pickupTime == null ? 'Elegir hora exacta de recogida' : 'Pasará a las ${_pickupTime!.format(context)}')),
               const Text('Este aviso pertenece solo a esta orden y no modifica la ficha del cliente.', style: TextStyle(fontSize: 10, color: Color(0xFF70677E))),
             ],
           ],
@@ -1379,30 +1379,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         ),
         ]),
       ]),
-    );
-  }
-
-  Widget _warrantyBadge(Map<String, Object?> order) {
-    final days = _num(order['warranty_days']).round();
-    final start = _warrantyStart(order);
-    final expires = start?.add(Duration(days: days));
-    final expired = expires != null && DateTime.now().isAfter(expires);
-    final pending = start == null;
-    final color = pending
-        ? const Color(0xFFB17A2B)
-        : expired
-            ? const Color(0xFFB65E69)
-            : const Color(0xFF299B68);
-    final label = pending ? 'Garantía por iniciar' : expired ? 'Garantía vencida' : 'Garantía vigente';
-    return TextButton(
-      onPressed: () => _showWarrantyRecord(order),
-      style: TextButton.styleFrom(
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-        foregroundColor: color,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      child: Text(label, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w800)),
     );
   }
 
@@ -2702,13 +2678,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             if (_str(o['contact_type']) == 'PICKUP' && _str(o['pickup_time']).isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 7),
-                child: Text('Recogida acordada: ' + _str(o['pickup_time']),
+                child: Text('Recogida acordada: ${_str(o['pickup_time'])}',
                   style: const TextStyle(fontSize: 11, color: Color(0xFF9A6A1C), fontWeight: FontWeight.w800)),
               ),
             if (_str(o['contact_type']) == 'FAMILY' && _str(o['contact_phone']).isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 7),
-                child: Text('Contacto de esta orden: ' + _str(o['contact_phone']),
+                child: Text('Contacto de esta orden: ${_str(o['contact_phone'])}',
                   style: const TextStyle(fontSize: 11, color: Color(0xFF70677E), fontWeight: FontWeight.w700)),
               ),
             if (_num(o['total']) > 0 && status == 'ENTREGADO') ...[
