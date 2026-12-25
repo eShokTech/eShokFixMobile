@@ -355,7 +355,7 @@ class _AuthScaffold extends StatelessWidget {
               const SizedBox(height: 26),
               Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(22), border: Border.all(color: Theme.of(context).colorScheme.outlineVariant), boxShadow: [BoxShadow(color: Theme.of(context).colorScheme.primary.withValues(alpha: .10), blurRadius: 24, offset: const Offset(0, 8))]), child: child),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'eShokFix v$_appVersion',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
