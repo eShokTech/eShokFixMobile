@@ -554,7 +554,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
               ),
             ),
           ),
-        ),
+        )
             : Text(
                 switch (_view) {
                   'nueva_orden' => 'Recibir equipo',
