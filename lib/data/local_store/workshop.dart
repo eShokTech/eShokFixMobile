@@ -1523,6 +1523,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
   Future<void> deliverUnrepairableOrder(int orderId, {
     required double diagnosticCharge,
     required String paymentMethod,
+    String paymentReference = '',
   }) async {
     requirePermission('orders.manage');
     if (!diagnosticCharge.isFinite || diagnosticCharge < 0) {
@@ -1545,18 +1546,19 @@ extension LocalStoreWorkshopOperations on LocalStore {
         where: 'order_id=? AND category=?', whereArgs: [orderId, 'ENTREGA'], limit: 1);
       if (evidence.isEmpty) throw StateError('Registra la evidencia de entrega antes de devolver el equipo.');
       final amount = FinancialRules.money(diagnosticCharge);
+      final enteredReference = method == 'EFECTIVO' ? '' : paymentReference.trim();
       if (amount > 0) {
         await tx.insert('payments', {'order_id': orderId, 'amount': amount,
-          'method': method, 'reference': 'DIAGNOSTICO_NO_REPARABLE',
+          'method': method, 'reference': enteredReference,
           'notes': 'Cobro de diagnóstico de equipo no reparable.', 'created_at': now});
         await tx.insert('cash_movements', {'movement_type': 'IN', 'amount': amount,
           'concept': 'Diagnóstico no reparable ${rows.first['folio']}',
-          'reference': 'DIAGNOSTICO_NO_REPARABLE', 'payment_method': method,
+          'reference': enteredReference, 'payment_method': method,
           'related_order_id': orderId, 'created_at': now});
         await tx.insert('sync_outbox', {
           'entity': 'payment', 'entity_id': orderId, 'operation': 'CREATE',
           'payload': jsonEncode({'amount': amount, 'method': method,
-            'reference': 'DIAGNOSTICO_NO_REPARABLE', 'folio': rows.first['folio']}),
+            'reference': enteredReference, 'folio': rows.first['folio']}),
           'created_at': now,
         });
       }
@@ -1569,7 +1571,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
           : 'Equipo no reparable devuelto al cliente · diagnóstico sin costo.',
         'created_at': now});
       await tx.insert('audit_log', {'entity': 'service_order', 'entity_id': orderId,
-        'action': 'UNREPAIRABLE_DELIVERED', 'detail': 'Diagnóstico ${amount.toStringAsFixed(2)} · $method',
+        'action': 'UNREPAIRABLE_DELIVERED', 'detail': 'Diagnóstico ${amount.toStringAsFixed(2)} · $method${enteredReference.isEmpty ? '' : ' · Ref. $enteredReference'}',
         'created_at': now});
       await tx.insert('sync_outbox', {'entity': 'service_order', 'entity_id': orderId,
         'operation': 'UPDATE', 'payload': jsonEncode({'status': 'ENTREGADO',
