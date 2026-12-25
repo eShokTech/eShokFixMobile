@@ -2054,7 +2054,7 @@ class OrderListTile extends StatelessWidget {
               color: Theme.of(context).colorScheme.secondary.withValues(alpha: .27),
               borderRadius: BorderRadius.circular(13),
             ),
-            child: Icon(Icons.phone_android, color: Theme.of(context).colorScheme.primary),
+            child: const Icon(Icons.phone_android, color: eShokPurple),
           ),
           const SizedBox(width: 11),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
