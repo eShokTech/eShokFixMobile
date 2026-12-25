@@ -227,6 +227,47 @@ class _NewOrderPageState extends State<NewOrderPage> {
     return [...models, 'Otro modelo'];
   }
   bool get _supportsControllerSelection => _equipmentType == 'Consola' && (_brand.text == 'Microsoft' || _brand.text == 'Sony');
+  static const Map<String, List<String>> _appleModels = {
+    'Teléfono': [
+      'iPhone 17 Pro Max','iPhone 17 Pro','iPhone 17','iPhone Air',
+      'iPhone 16 Pro Max','iPhone 16 Pro','iPhone 16 Plus','iPhone 16',
+      'iPhone 16e','iPhone 15 Pro Max','iPhone 15 Pro','iPhone 15 Plus','iPhone 15',
+      'iPhone 14 Pro Max','iPhone 14 Pro','iPhone 14 Plus','iPhone 14',
+      'iPhone 13 Pro Max','iPhone 13 Pro','iPhone 13','iPhone 13 mini',
+      'iPhone 12 Pro Max','iPhone 12 Pro','iPhone 12','iPhone 12 mini',
+      'iPhone 11 Pro Max','iPhone 11 Pro','iPhone 11',
+      'iPhone XS Max','iPhone XS','iPhone XR','iPhone X',
+      'iPhone 8 Plus','iPhone 8','iPhone 7 Plus','iPhone 7',
+      'iPhone 6s Plus','iPhone 6s','iPhone SE (3.ª generación)',
+      'iPhone SE (2.ª generación)','iPhone SE (1.ª generación)',
+    ],
+    'Tablet': [
+      'iPad Pro 13 pulgadas (M4)','iPad Pro 11 pulgadas (M4)',
+      'iPad Pro 12.9 pulgadas (6.ª generación)','iPad Pro 11 pulgadas (4.ª generación)',
+      'iPad Pro 12.9 pulgadas (5.ª generación)','iPad Pro 11 pulgadas (3.ª generación)',
+      'iPad Air 13 pulgadas (M3)','iPad Air 11 pulgadas (M3)',
+      'iPad Air (5.ª generación)','iPad Air (4.ª generación)',
+      'iPad (A16)','iPad (10.ª generación)','iPad (9.ª generación)',
+      'iPad mini (A17 Pro)','iPad mini (6.ª generación)','iPad mini (5.ª generación)',
+    ],
+    'Computadora': [
+      'MacBook Air 13 pulgadas (M4)','MacBook Air 15 pulgadas (M4)',
+      'MacBook Air 13 pulgadas (M3)','MacBook Air 15 pulgadas (M3)',
+      'MacBook Pro 14 pulgadas (M4)','MacBook Pro 16 pulgadas (M4 Pro/Max)',
+      'MacBook Pro 14 pulgadas (M3)','MacBook Pro 16 pulgadas (M3 Pro/Max)',
+      'iMac 24 pulgadas (M4)','iMac 24 pulgadas (M3)',
+      'Mac mini (M4)','Mac mini (M4 Pro)',
+      'Mac Studio (M4 Max)','Mac Studio (M3 Ultra)',
+      'Mac Pro (M2 Ultra)',
+    ],
+  };
+  List<String> get _appleModelOptions => [
+    ...(_appleModels[_equipmentType] ?? const <String>[]),
+    'Otro modelo',
+  ];
+  bool get _usesAppleCatalog =>
+      _brandChoice == 'Apple' && _appleModels.containsKey(_equipmentType);
+
   static const Map<String, List<String>> _brandsByType = {
     'Teléfono': ['Apple','Samsung','Xiaomi','Redmi','POCO','Motorola','Huawei','Honor','OPPO','vivo','Realme','OnePlus','Google','Nokia','ZTE','TCL','Tecno','Infinix','Sony','LG','Otra marca'],
     'Tablet': ['Apple','Samsung','Xiaomi','Huawei','Lenovo','Microsoft','Amazon','Honor','Otra marca'],
@@ -650,7 +691,18 @@ class _NewOrderPageState extends State<NewOrderPage> {
             ),
           ],
           _gap(),
-          if (_equipmentType == 'Consola' && _consoleModelOptions.isNotEmpty)
+          if (_usesAppleCatalog)
+            AnimatedSelectField<String>(
+              value: _appleModelOptions.contains(_modelChoice) ? _modelChoice : null,
+              label: _equipmentType == 'Teléfono' ? 'Modelo de iPhone' : _equipmentType == 'Tablet' ? 'Modelo de iPad' : 'Modelo de Mac',
+              hint: 'Buscar y seleccionar modelo',
+              options: _appleModelOptions.map((value) => AnimatedSelectOption(value, value)).toList(),
+              onChanged: (value) => setState(() {
+                _modelChoice = value;
+                _model.text = value == 'Otro modelo' ? '' : (value ?? '');
+              }),
+            )
+          else if (_equipmentType == 'Consola' && _consoleModelOptions.isNotEmpty)
             AnimatedSelectField<String>(
               value: _consoleModelOptions.contains(_modelChoice) ? _modelChoice : null,
               label: _consolePart == 'Mando' ? 'Modelo del mando' : 'Modelo de consola',
@@ -660,7 +712,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
             )
           else
             _field(_model, 'Modelo', required: true),
-          if (_equipmentType == 'Consola' && _consoleModelOptions.isNotEmpty) ...[
+          if ((_equipmentType == 'Consola' && _consoleModelOptions.isNotEmpty) ||
+              (_usesAppleCatalog && _modelChoice == 'Otro modelo')) ...[
             _gap(4),
             _field(_model, 'Modelo personalizado (opcional)', onChanged: (_) => setState(() => _modelChoice = '')),
           ],
