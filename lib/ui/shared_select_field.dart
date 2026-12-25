@@ -50,7 +50,7 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
         backgroundColor: WidgetStatePropertyAll(Theme.of(context).colorScheme.surface),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         elevation: const WidgetStatePropertyAll(13),
-        shadowColor: WidgetStatePropertyAll(eShokInk.withValues(alpha: .13)),
+        shadowColor: WidgetStatePropertyAll(Theme.of(context).colorScheme.shadow.withValues(alpha: .28)),
         padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(17),
@@ -121,10 +121,10 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
             widget.value == null ? '' : _selectedLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: eShokInk,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
         ),
