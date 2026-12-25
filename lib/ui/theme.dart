@@ -158,7 +158,7 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
     listTileTheme: ListTileThemeData(
       iconColor: textSecondary,
       textColor: textPrimary,
-      contentPadding: EdgeInsets.symmetric(horizontal: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -166,7 +166,7 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
       hintStyle: TextStyle(color: textSecondary),
       labelStyle: TextStyle(color: textSecondary),
       floatingLabelStyle: TextStyle(color: palette.primary, fontWeight: FontWeight.w700),
-      contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: palette.border)),
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: palette.border)),
       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: palette.primary, width: 1.7)),
@@ -221,9 +221,9 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
         foregroundColor: Colors.white,
         disabledBackgroundColor: Color.lerp(palette.canvas, palette.ink, .12),
         disabledForegroundColor: textSecondary,
-        minimumSize: Size(44, 48),
+        minimumSize: const Size(44, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-        textStyle: TextStyle(fontWeight: FontWeight.w800),
+        textStyle: const TextStyle(fontWeight: FontWeight.w800),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -231,9 +231,9 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
         foregroundColor: palette.primary,
         disabledForegroundColor: textSecondary,
         side: BorderSide(color: palette.light),
-        minimumSize: Size(44, 46),
+        minimumSize: const Size(44, 46),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-        textStyle: TextStyle(fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -242,7 +242,7 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
     progressIndicatorTheme: ProgressIndicatorThemeData(color: palette.primary),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: palette.ink,
-      contentTextStyle: TextStyle(color: Colors.white),
+      contentTextStyle: const TextStyle(color: Colors.white),
       actionTextColor: palette.light,
       behavior: SnackBarBehavior.floating,
     ),
@@ -280,8 +280,8 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
     secondary: accent,
     tertiary: accentStrong,
     onSurface: textPrimary,
-    onPrimary: Color(0xFF21172E),
-    onSecondary: Color(0xFF21172E),
+    onPrimary: const Color(0xFF21172E),
+    onSecondary: const Color(0xFF21172E),
   ).copyWith(
     surfaceContainerLowest: background,
     surfaceContainerLow: surface,
@@ -414,8 +414,8 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
       style: FilledButton.styleFrom(
         backgroundColor: accentStrong,
         foregroundColor: Colors.white,
-        disabledBackgroundColor: Color(0xFF403B49),
-        disabledForegroundColor: Color(0xFFB8B1C2),
+        disabledBackgroundColor: const Color(0xFF403B49),
+        disabledForegroundColor: const Color(0xFFB8B1C2),
         minimumSize: const Size(44, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
         textStyle: const TextStyle(fontWeight: FontWeight.w800),
