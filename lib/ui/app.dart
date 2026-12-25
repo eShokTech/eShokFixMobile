@@ -2172,7 +2172,7 @@ Widget _moduleTile(BuildContext context, String title, String sub, IconData icon
   onTap: () => open(view),
   borderRadius: BorderRadius.circular(18),
   child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Container(width: 38, height: 38, decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: eShokPurple, size: 21)),
+    Container(width: 38, height: 38, decoration: BoxDecoration(color: Theme.of(context).colorScheme.secondaryContainer, borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: Theme.of(context).colorScheme.secondary, size: 21))
     const SizedBox(height: 14),
     Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
     const SizedBox(height: 3),
