@@ -473,7 +473,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     );
     if (id == null || !mounted) return;
     await _loadClients();
-    if (mounted) setState(() => _clientId = id);
+    if (mounted) setState(() { _clientId = id; _contactType = 'DIRECT'; _orderContactPhone.clear(); _pickupTime = null; });
   }
 
   Future<void> _choosePickupTime() async {
@@ -588,7 +588,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
                   options: _clients.map((client) => AnimatedSelectOption(
                     client['id'] as int, _str(client['name']),
                   )).toList(),
-                  onChanged: (value) => setState(() => _clientId = value),
+                  onChanged: (value) => setState(() { _clientId = value; _contactType = 'DIRECT'; _orderContactPhone.clear(); _pickupTime = null; }),
                 )),
             const SizedBox(width: 8),
             IconButton.filledTonal(tooltip: 'Nuevo cliente', onPressed: _createClient,
