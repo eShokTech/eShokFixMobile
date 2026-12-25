@@ -2711,18 +2711,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               if (!const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION'}.contains(status)) ...[
                 const SizedBox(width: 11),
                 Expanded(child: Column(
-                  crossAxisAlignment: unrepairable ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+                  crossAxisAlignment: status == 'NO_REPARABLE' ? CrossAxisAlignment.center : CrossAxisAlignment.start,
                   children: [
                     Text(
                       OrderWorkflow.label(status),
-                      textAlign: unrepairable ? TextAlign.center : TextAlign.start,
+                      textAlign: status == 'NO_REPARABLE' ? TextAlign.center : TextAlign.start,
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: eShokInk),
                     ),
                     Text(
                       status == 'EN_REPARACION' && _str(o['authorization_method']) == 'SERVICIO_PREAUTORIZADO'
                           ? 'Servicio preautorizado desde la recepción. El técnico ya puede trabajar.'
                           : OrderWorkflow.description(status),
-                      textAlign: unrepairable ? TextAlign.center : TextAlign.start,
+                      textAlign: status == 'NO_REPARABLE' ? TextAlign.center : TextAlign.start,
                       style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
                     ),
                   ],
