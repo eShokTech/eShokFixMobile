@@ -2622,7 +2622,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           gradient: LinearGradient(
             colors: status == 'ENTREGADO'
                 ? const [Color(0xFFE7F8F1), Colors.white]
-                : const [Color(0xFFF3ECFB), Colors.white],
+                : status == 'DIAGNOSTICO'
+                    ? const [Color(0xFFEAF6FF), Colors.white]
+                    : status == 'ESPERANDO_AUTORIZACION'
+                        ? const [Color(0xFFF0EFF3), Colors.white]
+                        : const [Color(0xFFF3ECFB), Colors.white],
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
