@@ -677,11 +677,11 @@ class GlassCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: padding,
     decoration: BoxDecoration(
-      color: Theme.of(context).cardColor,
+      color: Theme.of(context).colorScheme.surface,
       gradient: gradient,
       borderRadius: BorderRadius.circular(18),
       border: Border.all(color: Theme.of(context).dividerColor),
-      boxShadow: [BoxShadow(color: const Color(0xFF46345F).withValues(alpha: .035), blurRadius: 14, offset: const Offset(0, 5))],
+      boxShadow: [BoxShadow(color: Theme.of(context).colorScheme.shadow.withValues(alpha: .08), blurRadius: 14, offset: const Offset(0, 5))],
     ),
     child: child,
   );
