@@ -599,7 +599,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             if (_registeredClientPhone.isEmpty)
               Container(width: double.infinity, padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFFFFF5DF), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE8CD91))), child: const Text('Falta número de contacto para este cliente. Puedes registrarlo aquí o elegir otra forma de comunicación.', style: TextStyle(fontSize: 11, color: Color(0xFF805A20), fontWeight: FontWeight.w700)))
             else
-              Text('Contacto registrado: $_registeredClientPhone', style: const TextStyle(fontSize: 11, color: Color(0xFF70677E), fontWeight: FontWeight.w700)),
+              Text('Contacto registrado: $_registeredClientPhone', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700)),
             _gap(8),
             AnimatedSelectField<String>(value: _contactType, label: 'Comunicación con el cliente', options: const [AnimatedSelectOption('DIRECT', 'Número del cliente'), AnimatedSelectOption('FAMILY', 'Número de familiar / conocido'), AnimatedSelectOption('PICKUP', 'No tiene teléfono · pasa por él')], onChanged: (value) => setState(() { _contactType = value; _orderContactPhone.clear(); if (value != 'PICKUP') _pickupTime = null; })),
             if (_contactType == 'DIRECT' && _registeredClientPhone.isEmpty) ...[
@@ -700,7 +700,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
                   'Tarifa configurada: ${_money(_selectedService?['fixed'])}. Puedes ajustar el total.',
-                  style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+                  style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
           ],
@@ -775,7 +775,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             const SizedBox(height: 5),
             Text(
               _receptionEvidenceFiles.isEmpty ? 'Sin fotografías' : '${_receptionEvidenceFiles.length} fotografía(s)',
-              style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
+              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             if (_receptionEvidenceFiles.isNotEmpty) ...[
               _gap(8),
@@ -2556,17 +2556,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 StatusChip(status: status),
             ]),
             const SizedBox(height: 10),
-            Text('${_str(o['brand'])} ${_str(o['model'])}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: eShokInk)),
+            Text('${_str(o['brand'])} ${_str(o['model'])}', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
             const SizedBox(height: 3),
-            Text(_str(o['client_name']), style: const TextStyle(color: Color(0xFF70677E), fontWeight: FontWeight.w800)),
+            Text(_str(o['client_name']), style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
-            Text('Registrado: ${_date(o['received_at'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF877D93), fontWeight: FontWeight.w700)),
+            Text('Registrado: ${_date(o['received_at'])}', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
-            Text('Servicio: ${_str(o['service_name'], 'Diagnóstico')}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w700)),
+            Text('Servicio: ${_str(o['service_name'], 'Diagnóstico')}', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700)),
             if (_str(o['estimated_delivery_at']).trim().isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text('Entrega estimada: ${_date(o['estimated_delivery_at'])}', style: const TextStyle(fontSize: 12, color: Color(0xFF665C75), fontWeight: FontWeight.w600)),
+                child: Text('Entrega estimada: ${_date(o['estimated_delivery_at'])}', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
               ),
             const SizedBox(height: 4),
             Align(
@@ -2590,7 +2590,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               const SizedBox(height: 3),
               const Text('Falla reportada', style: TextStyle(fontSize: 10, color: Color(0xFF877D93), fontWeight: FontWeight.w800)),
               const SizedBox(height: 3),
-              Text(_str(o['failure_description']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w600)),
+              Text(_str(o['failure_description']), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600)),
             ],
             if (_str(o['contact_type']) == 'PICKUP' && _str(o['pickup_time']).isNotEmpty)
               Padding(
@@ -2602,7 +2602,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               Padding(
                 padding: const EdgeInsets.only(top: 7),
                 child: Text('Contacto de esta orden: ${_str(o['contact_phone'])}',
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF70677E), fontWeight: FontWeight.w700)),
+                  style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700)),
               ),
             if (_num(o['total']) > 0 && status == 'ENTREGADO') ...[
               const SizedBox(height: 9),
@@ -2696,12 +2696,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(OrderWorkflow.label(status),
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: eShokInk)),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
                     Text(
                       status == 'EN_REPARACION' && _str(o['authorization_method']) == 'SERVICIO_PREAUTORIZADO'
                           ? 'Servicio preautorizado desde la recepción. El técnico ya puede trabajar.'
                           : OrderWorkflow.description(status),
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
+                      style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
                 )),
@@ -2724,7 +2724,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   'ENTREGADO' => 1,
                   _ => 0,
                 },
-                backgroundColor: eShokBorder,
+                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                 color: status == 'NO_REPARABLE' ? const Color(0xFF7A243E) : status == 'DIAGNOSTICO' ? const Color(0xFF48A8E8) : status == 'ESPERANDO_AUTORIZACION' ? const Color(0xFF8D8798) : status == 'ENTREGADO' ? const Color(0xFF278C70) : status == 'CANCELADO' ? const Color(0xFFB65E69) : eShokPurple,
               ),
             ),
@@ -2829,13 +2829,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                           Text(
                             _str(report['recommendation']),
                             textAlign: repairable ? TextAlign.start : TextAlign.center,
-                            style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+                            style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                           ),
                         if (repairable)
                           Padding(
                             padding: const EdgeInsets.only(top: 7),
                             child: Text('COTIZACIÓN  ${_money(report['quote_total'])}',
-                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF777180))),
+                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
                           ),
                         if (!repairable)
                           const Text(
@@ -3088,7 +3088,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                                   ? 'Toca para ver la imagen en grande'
                                   : 'Toca para reintentar la sincronización',
                               child: Material(
-                                color: const Color(0xFFF0ECF6),
+                                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                                 borderRadius: BorderRadius.circular(10),
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(10),
@@ -3108,7 +3108,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                                               File(filePath),
                                               fit: BoxFit.cover,
                                               errorBuilder: (_, _, _) => const ColoredBox(
-                                                color: Color(0xFFF0ECF6),
+                                                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                                                 child: Icon(
                                                   Icons.broken_image_outlined,
                                                   color: eShokPurple,
@@ -3117,7 +3117,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                                             )
                                           else
                                             const ColoredBox(
-                                              color: Color(0xFFF0ECF6),
+                                              color: Theme.of(context).colorScheme.surfaceContainerHighest,
                                               child: Center(
                                                 child: Icon(
                                                   Icons.cloud_sync_outlined,
@@ -3440,7 +3440,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
             Icon(icon, color: eShokPurple, size: 21),
             const SizedBox(width: 9),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: eShokInk)),
+              Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
               if (subtitle.isNotEmpty)
                 Text(subtitle, style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
             ])),
@@ -3453,7 +3453,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
   Widget _financeSummary() => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: const Color(0xFFF4EFFA),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: eShokPurpleLight),
     ),
@@ -3560,7 +3560,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
           const Text('Editor interno'),
           Text(
             _folio.isEmpty ? 'Herramienta privada de administración' : '$_folio · Herramienta privada',
-            style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
+            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ]),
         bottom: const TabBar(
@@ -4701,7 +4701,7 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
           Text('Folio ${_str(widget.order['folio'])}', style: const TextStyle(color: eShokPurple, fontWeight: FontWeight.w900)),
           const SizedBox(height: 5),
           Text(_str(widget.order['client_name']), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-          Text('${_str(widget.order['brand'])} ${_str(widget.order['model'])} · ${_str(widget.order['service_name'])}', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+          Text('${_str(widget.order['brand'])} ${_str(widget.order['model'])} · ${_str(widget.order['service_name'])}', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const Divider(height: 20),
           _settlementLine('Total del servicio', _money(_total)),
           _settlementLine('Anticipos registrados', _money(_paid)),
@@ -4967,18 +4967,18 @@ class _OrderSettlementPageState extends State<OrderSettlementPage> {
               Expanded(child: Text('${_presetWarrantyName.isEmpty ? 'Garantía registrada' : _presetWarrantyName} · $_presetWarrantyDays días', style: const TextStyle(fontWeight: FontWeight.w900))),
             ]),
             const SizedBox(height: 8),
-            if (_presetWarrantyCoverage.isNotEmpty) Text('Cubre: $_presetWarrantyCoverage', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+            if (_presetWarrantyCoverage.isNotEmpty) Text('Cubre: $_presetWarrantyCoverage', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             if (_presetWarrantyClaimProcess.isNotEmpty) ...[
               const SizedBox(height: 5),
-              Text('Para hacerla válida: $_presetWarrantyClaimProcess', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+              Text('Para hacerla válida: $_presetWarrantyClaimProcess', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ],
             if (_presetWarrantyResolution.isNotEmpty) ...[
               const SizedBox(height: 5),
-              Text('Solución: $_presetWarrantyResolution', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+              Text('Solución: $_presetWarrantyResolution', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ],
             if (_presetWarrantyConditions.isNotEmpty) ...[
               const SizedBox(height: 5),
-              Text('Condiciones: $_presetWarrantyConditions', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
+              Text('Condiciones: $_presetWarrantyConditions', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ],
           ] else
             const Text('Este servicio fue configurado sin garantía. No se asignará cobertura al liquidarlo.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
