@@ -136,8 +136,8 @@ class _OrdersPageState extends State<OrdersPage> {
       labelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w700,
         color: _status == value ? eShokPurple : Theme.of(context).colorScheme.onSurfaceVariant),
       selectedColor: Theme.of(context).colorScheme.secondary.withValues(alpha: .35),
-      backgroundColor: Colors.white,
-      side: const BorderSide(color: eShokBorder),
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      side: BorderSide(color: Theme.of(context).dividerColor),
     ),
   );
 }
@@ -2502,7 +2502,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: eShokCanvas,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
     appBar: AppBar(
       title: const Text('Orden de servicio'),
       actions: [
@@ -2531,17 +2531,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           const {'ENTREGADO', 'CANCELADO'}.contains(status);
       return ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(
-          gradient: LinearGradient(
-            colors: status == 'NO_REPARABLE'
-                ? const [Color(0xFFF4E7EB), Colors.white]
-                : status == 'ENTREGADO'
-                ? const [Color(0xFFE7F8F1), Colors.white]
-                : status == 'DIAGNOSTICO'
-                    ? const [Color(0xFFEAF6FF), Colors.white]
-                    : status == 'ESPERANDO_AUTORIZACION'
-                        ? const [Color(0xFFF0EFF3), Colors.white]
-                        : const [Color(0xFFF3ECFB), Colors.white],
-          ),
+          gradient: null,
           child: Stack(children: [
             if (status == 'NO_REPARABLE')
               const Positioned.fill(child: IgnorePointer(child: _WarrantyFireflies(color: Color(0xFFE6B7C4)))),
@@ -2627,15 +2617,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         const SizedBox(height: 12),
 
         GlassCard(
-          gradient: status == 'NO_REPARABLE'
-              ? const LinearGradient(colors: [Color(0xFFF4E7EB), Color(0xFFFFF8FA)])
-              : status == 'ENTREGADO'
-                  ? const LinearGradient(colors: [Color(0xFFDDF5E9), Color(0xFFF0FBF5)])
-                  : status == 'DIAGNOSTICO'
-                      ? const LinearGradient(colors: [Color(0xFFE4F3FE), Color(0xFFF3FAFF)])
-                      : status == 'ESPERANDO_AUTORIZACION'
-                          ? const LinearGradient(colors: [Color(0xFFECEBF0), Color(0xFFF5F4F7)])
-                          : null,
+          gradient: null,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (status != 'ENTREGADO') ...[
             Row(
@@ -2821,9 +2803,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                     width: double.infinity,
                     padding: const EdgeInsets.all(11),
                     decoration: BoxDecoration(
-                      color: repairable ? const Color(0xFFF1F0F3) : const Color(0xFFF8EDF1),
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: repairable ? const Color(0xFFD6D2DC) : const Color(0xFFD8AAB8)),
+                      border: Border.all(color: repairable ? Theme.of(context).dividerColor : const Color(0xFFD8AAB8)),
                     ),
                     child: Column(
                       crossAxisAlignment: repairable ? CrossAxisAlignment.start : CrossAxisAlignment.center,
@@ -2834,7 +2816,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w900,
-                            color: repairable ? const Color(0xFF777180) : const Color(0xFF7A243E),
+                            color: repairable ? Theme.of(context).colorScheme.onSurface : const Color(0xFF7A243E),
                           ),
                         ),
                         const SizedBox(height: 7),
@@ -3572,7 +3554,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
   Widget build(BuildContext context) => DefaultTabController(
     length: 4,
     child: Scaffold(
-      backgroundColor: eShokCanvas,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Editor interno'),
@@ -3736,7 +3718,7 @@ class OrderDetailSectionPage extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: eShokCanvas,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
     appBar: AppBar(title: Text(title), leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Regresar a la orden', onPressed: () => Navigator.pop(context))),
     body: SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: child)),
   );
@@ -4249,7 +4231,7 @@ class _EvidenceExportPageState extends State<EvidenceExportPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: eShokCanvas,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
     appBar: AppBar(title: const Text('Exportar evidencia')),
     body: ListView(
       padding: const EdgeInsets.all(18),
