@@ -546,8 +546,8 @@ class _EShokFixShellState extends State<EShokFixShell> {
                   ],
                   child: CircleAvatar(
                     radius: 18,
-                    backgroundColor: eShokPurpleLight.withValues(alpha: .35),
-                    child: const Icon(Icons.person_outline, color: eShokPurple, size: 22),
+                    backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: .20),
+                    child: Icon(Icons.person_outline, color: Theme.of(context).colorScheme.primary, size: 22),
                   ),
                 ),
               ),
