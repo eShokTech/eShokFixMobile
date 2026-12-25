@@ -209,6 +209,24 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final result = Map<String, Object?>.from(rows.first);
     result['paid'] = ((rows.first['payment_ledger_paid'] as num?)?.toDouble() ?? (rows.first['paid'] as num? ?? 0).toDouble())
         .clamp(0.0, double.infinity).toDouble();
+
+    // Repair records created by older builds: before NO_REPARABLE existed,
+    // an unrepairable diagnostic was persisted as LISTO. Recover the actual
+    // workflow state from its diagnostic report so the detail screen never
+    // offers repair settlement or warranty for an unrepairable device.
+    if (OrderWorkflow.normalizeStatus('${result['status']}') == 'LISTO') {
+      final reports = await db.query(
+        'diagnostic_reports',
+        columns: ['outcome'],
+        where: 'order_id=?',
+        whereArgs: [id],
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      if (reports.isNotEmpty && reports.first['outcome'] == 'UNREPAIRABLE') {
+        result['status'] = 'NO_REPARABLE';
+      }
+    }
     return result;
   }
 
