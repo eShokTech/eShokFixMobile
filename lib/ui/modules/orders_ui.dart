@@ -85,7 +85,7 @@ class _OrdersPageState extends State<OrdersPage> {
     Row(children: [
       const Expanded(child: Text('Filtrar órdenes', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
       Text(_status.isEmpty ? 'Todos los estados' : OrderWorkflow.label(_status),
-        style: const TextStyle(fontSize: 10, color: eShokPurple, fontWeight: FontWeight.w700)),
+        style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700)),
     ]),
     const SizedBox(height: 6),
     SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: [
@@ -134,7 +134,7 @@ class _OrdersPageState extends State<OrdersPage> {
       selected: _status == value,
       onSelected: (_) => setState(() { _status = value; _refresh(); }),
       labelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w700,
-        color: _status == value ? eShokPurple : Theme.of(context).colorScheme.onSurfaceVariant),
+        color: _status == value ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurfaceVariant),
       selectedColor: Theme.of(context).colorScheme.secondary.withValues(alpha: .35),
       backgroundColor: Theme.of(context).colorScheme.surface,
       side: BorderSide(color: Theme.of(context).dividerColor),
@@ -713,7 +713,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
               onChanged: (value) => setState(() => _technician.text = value),
             ),
           _gap(),
-          const Text('ACCESO DEL EQUIPO (OPCIONAL)', style: TextStyle(fontSize:10,letterSpacing:.7,fontWeight:FontWeight.w900,color:eShokPurple)),
+          Text('ACCESO DEL EQUIPO (OPCIONAL)', style: TextStyle(fontSize:10,letterSpacing:.7,fontWeight:FontWeight.w900,color:Theme.of(context).colorScheme.primary)),
           _gap(7),
           AnimatedSelectField<String>(
             value: _accessType,
@@ -754,8 +754,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
         GlassCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              const Expanded(child: Text('Evidencia Inicial',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: eShokInk))),
+              Expanded(child: Text('Evidencia Inicial',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface))),
               SizedBox(
                 width: 42,
                 height: 42,
@@ -763,8 +763,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
                   tooltip: 'Agregar fotografía',
                   padding: EdgeInsets.zero,
                   style: IconButton.styleFrom(
-                    backgroundColor: eShokPurpleLight.withValues(alpha: .35),
-                    foregroundColor: eShokPurple,
+                    backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: .18),
+                    foregroundColor: Theme.of(context).colorScheme.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
                   ),
                   onPressed: _saving ? null : _captureReceptionEvidence,
@@ -1241,12 +1241,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             : expired
                 ? const Color(0xFF7650B5)
                 : const Color(0xFF278C70);
-    final fireflyColor = active ? const Color(0xFF31A77D) : color;
-    final sheetBackground = active
-        ? const Color(0xFFE5F7EE)
-        : (days <= 0 || expired)
-            ? const Color(0xFFF0EAF9)
-            : const Color(0xFFF0EFF3);
+    final fireflyColor = active ? const Color(0xFF31A77D) : Theme.of(context).colorScheme.primary;
+    final sheetBackground = Theme.of(context).colorScheme.surfaceContainerHigh;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1309,7 +1305,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     final accent = days <= 0 ? const Color(0xFF7650B5)
         : pending ? const Color(0xFF8D8798)
         : expired ? const Color(0xFF7650B5) : const Color(0xFF278C70);
-    final fireflyColor = active ? const Color(0xFF31A77D) : const Color(0xFF9568D8);
+    final fireflyColor = active ? const Color(0xFF31A77D) : Theme.of(context).colorScheme.primary;
     final title = days <= 0 ? 'Sin garantía'
         : pending ? 'Garantía pendiente de inicio'
         : expired ? 'Garantía vencida' : 'Garantía vigente';
@@ -1338,13 +1334,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         ]),
         const SizedBox(height: 10),
         if (days > 0) ...[
-          Text(type, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w800)),
+          Text(type, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(
             pending ? '$days días asignados. La vigencia inicia al liquidar el servicio.'
                 : '$days días de cobertura${start != null ? ' · Desde ${_date(start.toIso8601String())}' : ''}',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF70677E)),
+            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           if (expires != null)
             Padding(
@@ -1362,7 +1358,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           Text('Cobertura: ${_str(order['warranty_record_coverage'], _str(order['warranty_coverage']))}',
             textAlign: TextAlign.center,
             maxLines: 3, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: eShokInk)),
+            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface)),
         ],
         const SizedBox(height: 6),
         Align(
