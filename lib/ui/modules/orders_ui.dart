@@ -1391,9 +1391,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
   Widget _orderMoneyMini(String label, double amount, {bool emphasize = false}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF877D93), fontWeight: FontWeight.w700)),
+      Text(label, style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700)),
       const SizedBox(height: 2),
-      Text(_money(amount), style: TextStyle(fontSize: 12, color: emphasize ? eShokPurple : eShokInk, fontWeight: FontWeight.w900)),
+      Text(_money(amount), style: TextStyle(fontSize: 12, color: emphasize ? Theme.of(context).colorScheme.secondary : Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w900)),
     ],
   );
 
@@ -2588,7 +2588,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             ),
             if (_str(o['failure_description']).trim().isNotEmpty) ...[
               const SizedBox(height: 3),
-              const Text('Falla reportada', style: TextStyle(fontSize: 10, color: Color(0xFF877D93), fontWeight: FontWeight.w800)),
+              Text('Falla reportada', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w800)),
               const SizedBox(height: 3),
               Text(_str(o['failure_description']), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600)),
             ],
@@ -2609,7 +2609,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), decoration: BoxDecoration(color: const Color(0xFFE8F8F2), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFA8DCCB))), child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.verified_rounded, color: Color(0xFF278C70), size: 19), SizedBox(width: 8), Text('PAGADO COMPLETO', style: TextStyle(color: Color(0xFF278C70), fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: .4))])),
             ] else if (_num(o['total']) > 0) ...[
               const SizedBox(height: 11),
-              Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), decoration: BoxDecoration(color: const Color(0xFFF8F5FC), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE9E1F2))), child: Row(children: [Expanded(child: _orderMoneyMini('Total', _num(o['total']))), Expanded(child: _orderMoneyMini('Anticipo', _num(o['paid']))), Expanded(child: _orderMoneyMini('Restante', balance, emphasize: true))])),
+              Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12), border: Border.all(color: Theme.of(context).dividerColor)), child: Row(children: [Expanded(child: _orderMoneyMini('Total', _num(o['total']))), Expanded(child: _orderMoneyMini('Anticipo', _num(o['paid']))), Expanded(child: _orderMoneyMini('Restante', balance, emphasize: true))])),
             ],
             ]),
           ]),
@@ -2776,7 +2776,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF7A243E)),
                       ),
                       Text(_str(report['report_status']) == 'OPENED' ? 'WhatsApp abierto para enviar el informe.' : 'Informe guardado, pendiente de enviar.',
-                        style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                        style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                       const SizedBox(height: 8),
                     ],
                     SizedBox(
@@ -2916,7 +2916,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                       decoration: BoxDecoration(color: eShokCanvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: eShokBorder)),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(_str(finding['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                        Text('${_str(finding['status']) == 'APPROVED' ? 'Autorizada' : _str(finding['status']) == 'REJECTED' ? 'Rechazada' : 'Pendiente de autorización'} · ${_money(finding['quote_total'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                        Text('${_str(finding['status']) == 'APPROVED' ? 'Autorizada' : _str(finding['status']) == 'REJECTED' ? 'Rechazada' : 'Pendiente de autorización'} · ${_money(finding['quote_total'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                         if (_str(finding['status']) == 'PENDING' && _can('orders.authorize'))
                           Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
                             TextButton.icon(
@@ -3263,7 +3263,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       ]);
     }),
   );
-  Widget _detail(String label, String value) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 112, child: Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF8B8296)))), Expanded(child: Text(value.isEmpty ? 'No registrado' : value, style: const TextStyle(fontSize: 11, color: eShokInk, fontWeight: FontWeight.w700)))]));
+  Widget _detail(String label, String value) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 112, child: Text(label, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant))), Expanded(child: Text(value.isEmpty ? 'No registrado' : value, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700)))]));
 }
 
  
