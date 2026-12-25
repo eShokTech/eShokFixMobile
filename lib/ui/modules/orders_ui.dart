@@ -269,7 +269,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
       _brandChoice == 'Apple' && _appleModels.containsKey(_equipmentType);
 
   static const Map<String, List<String>> _brandsByType = {
-    'Teléfono': ['Apple','Samsung','Xiaomi','Redmi','POCO','Motorola','Huawei','Honor','OPPO','vivo','Realme','OnePlus','Google','Nokia','ZTE','TCL','Tecno','Infinix','Sony','LG','Otra marca'],
+    'Teléfono': ['Apple','Samsung','Xiaomi','Redmi','POCO','Motorola','Huawei','Honor','OPPO','vivo','iQOO','Realme','OnePlus','Google','Nothing','Nokia','ZTE','TCL','Tecno','Infinix','Sony','ASUS','Otra marca'],
     'Tablet': ['Apple','Samsung','Xiaomi','Huawei','Lenovo','Microsoft','Amazon','Honor','Otra marca'],
     'Computadora': ['HP','Dell','Lenovo','ASUS','Acer','Apple','MSI','Microsoft','Huawei','Gigabyte','Otra marca'],
     'Consola': ['Sony','Microsoft','Nintendo','Valve','Otra marca'],
