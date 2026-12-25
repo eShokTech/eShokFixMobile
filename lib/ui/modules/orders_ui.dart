@@ -1233,6 +1233,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             : expired
                 ? 'Garantía vencida'
                 : 'Garantía vigente';
+    final active = days > 0 && start != null && !expired;
     final color = days <= 0
         ? const Color(0xFF7650B5)
         : start == null
@@ -1240,39 +1241,34 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             : expired
                 ? const Color(0xFF7650B5)
                 : const Color(0xFF278C70);
+    final fireflyColor = active ? const Color(0xFF31A77D) : color;
+    final sheetBackground = active
+        ? const Color(0xFFE5F7EE)
+        : (days <= 0 || expired)
+            ? const Color(0xFFF0EAF9)
+            : const Color(0xFFF0EFF3);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: Color.lerp(Colors.white, color, .075)!,
+      backgroundColor: sheetBackground,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Registro de garantía', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: eShokInk)),
-              const SizedBox(height: 4),
-              Text('Consulta del respaldo asociado a esta orden. Este registro no se edita desde aquí.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(13),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: .08),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: color.withValues(alpha: .35)),
-                ),
-                child: Stack(children: [
-                  Positioned.fill(child: IgnorePointer(child: ClipRRect(borderRadius: BorderRadius.circular(14), child: _WarrantyFireflies(color: color)))),
-                  Row(children: [
-                    Icon(Icons.verified_user_outlined, color: color, size: 25),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(status, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 15))),
-                  ]),
-                ]),
-              ),
+        child: Stack(children: [
+          Positioned.fill(child: IgnorePointer(child: _WarrantyFireflies(color: fireflyColor))),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 8),
+                Center(child: Column(children: [
+                  Icon(Icons.verified_user_rounded, color: color, size: 42),
+                  const SizedBox(height: 8),
+                  Text(status, textAlign: TextAlign.center,
+                    style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 18)),
+                ])),
+                const SizedBox(height: 22),
               const SizedBox(height: 14),
               _warrantyDetailRow('Folio', _str(order['folio'])),
               _warrantyDetailRow('Equipo', '${_str(order['brand'])} ${_str(order['model'])}'.trim()),
@@ -1295,9 +1291,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   label: const Text('Cerrar consulta'),
                 ),
               ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ]),
       ),
     );
   }
@@ -1318,15 +1315,20 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         : expired ? 'Garantía vencida' : 'Garantía vigente';
     final type = _str(order['warranty_record_type_name'],
         _str(order['warranty_type_name'], 'Garantía del servicio'));
+    final panelGradient = active
+        ? const LinearGradient(colors: [Color(0xFFDDF5E9), Color(0xFFF0FBF5)])
+        : (days <= 0 || expired)
+            ? const LinearGradient(colors: [Color(0xFFEDE5F8), Color(0xFFF8F4FD)])
+            : const LinearGradient(colors: [Color(0xFFECEBF0), Color(0xFFF7F6F8)]);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 420),
       curve: Curves.easeOutCubic,
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: .07),
+        gradient: panelGradient,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: accent.withValues(alpha: .24)),
+        border: Border.all(color: accent.withValues(alpha: .32)),
       ),
       child: Stack(children: [
         Positioned.fill(child: IgnorePointer(child: ClipRRect(
@@ -1337,11 +1339,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         Column(children: [
           Icon(active ? Icons.verified_user_rounded : Icons.shield_outlined, color: accent, size: 35),
           const SizedBox(height: 7),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-            decoration: BoxDecoration(color: accent.withValues(alpha: .10), borderRadius: BorderRadius.circular(18)),
-            child: Text(title, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: accent)),
-          ),
+          Text(title, textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: accent)),
         ]),
         const SizedBox(height: 10),
         if (days > 0) ...[
@@ -2707,9 +2706,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         const SizedBox(height: 12),
 
         GlassCard(
+          gradient: status == 'DIAGNOSTICO'
+              ? const LinearGradient(colors: [Color(0xFFE4F3FE), Color(0xFFF3FAFF)])
+              : status == 'ESPERANDO_AUTORIZACION'
+                  ? const LinearGradient(colors: [Color(0xFFECEBF0), Color(0xFFF5F4F7)])
+                  : null,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (status != 'ENTREGADO') ...[
-            Row(children: [
+            Row(
+              mainAxisAlignment: const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION'}.contains(status)
+                  ? MainAxisAlignment.center : MainAxisAlignment.start,
+              children: [
               AnimatedBuilder(
                 animation: _statusGlowController,
                 builder: (context, child) {
@@ -2771,20 +2778,20 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   );
                 },
               ),
-              const SizedBox(width: 11),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (!const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION'}.contains(status))
+              if (!const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION'}.contains(status)) ...[
+                const SizedBox(width: 11),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(OrderWorkflow.label(status), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: eShokInk)),
-                if (!const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION'}.contains(status))
                   Text(
                     status == 'EN_REPARACION' && _str(o['authorization_method']) == 'SERVICIO_PREAUTORIZADO'
                         ? 'Servicio preautorizado desde la recepción. El técnico ya puede trabajar.'
                         : OrderWorkflow.description(status),
                     style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
                   ),
-              ])),
-              StatusChip(status: status),
-            ]),
+                ])),
+                StatusChip(status: status),
+              ],
+            ),
             const SizedBox(height: 13),
             ClipRRect(
               borderRadius: BorderRadius.circular(20),
