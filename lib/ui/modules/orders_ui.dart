@@ -224,7 +224,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     if (brand == 'Microsoft' && _consolePart == 'Mando') return ['Xbox 360 Controller','Xbox One Controller','Xbox Series Controller'];
     if (brand == 'Sony' && _consolePart == 'Mando') return ['DualShock 3','DualShock 4','DualSense','DualSense Edge'];
     final models = brand == 'Microsoft' || brand == 'Sony' || brand == 'Nintendo' || brand == 'Valve' ? (_consolePart == 'Mando' ? (brand == 'Microsoft' ? ['Xbox 360 Controller','Xbox One Controller','Xbox Series Controller'] : ['DualShock 3','DualShock 4','DualSense','DualSense Edge']) : (_consoleModels[brand] ?? const <String>[])) : const <String>[];
-    return [...models, 'Otro modelo'];
+    return ['Otro modelo', ...models.where((model) => model != 'Otro modelo')];
   }
   bool get _supportsControllerSelection => _equipmentType == 'Consola' && (_brand.text == 'Microsoft' || _brand.text == 'Sony');
   final Map<String, List<String>> _appleModels = {
