@@ -1933,7 +1933,7 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text('Total a cobrar', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                          Text('Total a cobrar', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           const SizedBox(height: 5),
                           Text(_money(widget.total), style: const TextStyle(fontSize: 29, fontWeight: FontWeight.w900, color: eShokPurple)),
                         ],
