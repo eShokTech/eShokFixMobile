@@ -2043,11 +2043,19 @@ class OrderListTile extends StatelessWidget {
             ? const Color(0xFF7655B3)
             : _statusColor(status);
     return Padding(padding: const EdgeInsets.only(top: 8), child: Material(
-      color: Colors.white, borderRadius: BorderRadius.circular(16),
+      color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16),
       child: InkWell(borderRadius: BorderRadius.circular(16), onTap: onTap, child: Container(
         padding: const EdgeInsets.all(13), decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: eShokBorder)),
         child: Row(children: [
-          Container(width: 44, height: 44, decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .27), borderRadius: BorderRadius.circular(13)), child: const Icon(Icons.phone_android, color: eShokPurple)),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.secondary.withValues(alpha: .27),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(Icons.phone_android, color: Theme.of(context).colorScheme.primary),
+          ),
           const SizedBox(width: 11),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${_str(order['brand'], 'Equipo')} ${_str(order['model'])}'.trim(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: eShokInk), maxLines: 1, overflow: TextOverflow.ellipsis),
