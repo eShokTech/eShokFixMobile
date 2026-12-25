@@ -119,13 +119,13 @@ class _SuppliersPageState extends State<SuppliersPage> {
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(
-                        backgroundColor: eShokPurpleLight.withValues(alpha: .35),
+                        backgroundColor: eShokSelectedPalette.light.withValues(alpha: .35),
                         child: Text(
                           name.trim().isEmpty
                               ? 'P'
                               : name.trim().substring(0, 1).toUpperCase(),
                           style: const TextStyle(
-                            color: eShokPurple,
+                            color: eShokSelectedPalette.primary,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
@@ -226,7 +226,7 @@ class _SupplierCatalogPageState extends State<SupplierCatalogPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: eShokCanvas,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
     appBar: AppBar(title: Text('Catálogo · ${_str(widget.supplier['name'])}')),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: _addItem, icon: const Icon(Icons.add), label: const Text('Artículo'),
@@ -259,7 +259,7 @@ class _SupplierCatalogPageState extends State<SupplierCatalogPage> {
               title: Text(_str(item['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text('CB: ${_str(item['barcode'], 'Sin código')} · Stock: ${_num(item['stock']).toStringAsFixed(0)}\nCosto: ${_money(cost)} · Incremento: ${_str(item['markup_type']) == 'FIXED' ? _money(markup) : '${markup.toStringAsFixed(1)}%'}'),
               isThreeLine: true,
-              trailing: Text(_money(price), style: const TextStyle(fontWeight: FontWeight.w900, color: eShokPurple)),
+              trailing: Text(_money(price), style: const TextStyle(fontWeight: FontWeight.w900, color: eShokSelectedPalette.primary)),
             ));
           },
         );
@@ -344,7 +344,7 @@ class _SupplierFormPageState extends State<SupplierFormPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: eShokCanvas,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
     appBar: AppBar(
       title: Text(
         widget.supplier == null ? 'Nuevo proveedor' : 'Editar proveedor',
