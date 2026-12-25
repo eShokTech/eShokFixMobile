@@ -265,7 +265,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     ...(_appleModels[_equipmentType] ?? const <String>[]),
     'Otro modelo',
   ];
-  bool get _usesAppleCatalog =>
+  bool get _usesDeviceCatalog =>
       _brandChoice == 'Apple' && _appleModels.containsKey(_equipmentType);
 
   static const Map<String, List<String>> _brandsByType = {
@@ -286,6 +286,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
       _model.clear();
       _consolePart = 'Consola';
     });
+    _loadDeviceCatalog();
   }
   void _changeBrand(String? value) {
     if (value == null) return;
@@ -300,6 +301,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
       _model.clear();
       _consolePart = 'Consola';
     });
+    _loadDeviceCatalog();
   }
   final _model = TextEditingController();
   final _failure = TextEditingController();
@@ -370,16 +372,16 @@ class _NewOrderPageState extends State<NewOrderPage> {
     super.initState();
     _technician.text = widget.store.authenticatedUser?.displayName ?? 'Administrador';
     _loadClients();
-    _loadAppleCatalog();
+    _loadDeviceCatalog();
   }
 
-  Future<void> _loadAppleCatalog() async {
+  Future<void> _loadDeviceCatalog() async {
     try {
       final rows = await widget.store.db.query(
         'device_catalog',
         columns: ['device_type', 'model'],
         where: "brand=? AND active=1",
-        whereArgs: ['Apple'],
+        whereArgs: [_brandChoice],
         orderBy: 'device_type, sort_order',
       );
       final loaded = <String, List<String>>{};
@@ -389,7 +391,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         if (type.isEmpty || model.isEmpty) continue;
         (loaded[type] ??= <String>[]).add(model);
       }
-      if (mounted && loaded.isNotEmpty) setState(() => _appleModels = loaded);
+      if (mounted && loaded.isNotEmpty) setState(() => _appleModels[_equipmentType] = loaded[_equipmentType] ?? <String>[]);
     } catch (_) {
       // Keep the bundled fallback catalog if the local catalog cannot be read.
     }
@@ -717,7 +719,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           if (_usesAppleCatalog)
             AnimatedSelectField<String>(
               value: _appleModelOptions.contains(_modelChoice) ? _modelChoice : null,
-              label: _equipmentType == 'Teléfono' ? 'Modelo de iPhone' : _equipmentType == 'Tablet' ? 'Modelo de iPad' : 'Modelo de Mac',
+              label: _brandChoice == 'Apple' ? (_equipmentType == 'Teléfono' ? 'Modelo de iPhone' : _equipmentType == 'Tablet' ? 'Modelo de iPad' : 'Modelo de Mac') : 'Modelo de $_brandChoice',
               hint: 'Buscar y seleccionar modelo',
               options: _appleModelOptions.map((value) => AnimatedSelectOption(value, value)).toList(),
               onChanged: (value) => setState(() {
