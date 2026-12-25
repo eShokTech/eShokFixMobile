@@ -275,6 +275,7 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
     primaryColor: eShokPurpleLight,
     scaffoldBackgroundColor: background,
     canvasColor: surface,
+    cardColor: surface,
     fontFamily: 'Roboto',
     textTheme: textTheme,
     brightness: Brightness.dark,
