@@ -16,7 +16,6 @@ class EShokThemePalette {
     required this.canvas,
     required this.border,
   });
-
   final String id;
   final String name;
   final Color primary;
@@ -52,8 +51,6 @@ const Map<String, EShokThemePalette> eShokThemePalettes = {
 EShokThemePalette get eShokSelectedPalette =>
     eShokThemePalettes[eShokColorThemePreference.value] ?? eShokThemePalettes['purple']!;
 
-/// Light themes use their own brand color throughout the interface.
-/// Dark mode intentionally retains the violet brand accent.
 final ValueNotifier<String> eShokThemePreference = ValueNotifier<String>('light');
 final ValueNotifier<String> eShokColorThemePreference = ValueNotifier<String>('purple');
 
@@ -63,98 +60,116 @@ ThemeMode get eShokThemeMode => switch (eShokThemePreference.value) {
   _ => ThemeMode.light,
 };
 
+Color eShokBrandColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? eShokPurpleLight
+        : eShokSelectedPalette.primary;
+
 ThemeData buildEShokFixTheme({String? colorTheme}) {
   final palette = eShokThemePalettes[colorTheme ?? eShokColorThemePreference.value] ??
       eShokThemePalettes['purple']!;
-  const textPrimary = Color(0xFF282434);
-  const textSecondary = Color(0xFF716B7A);
+  final textPrimary = palette.ink;
+  final textSecondary = Color.lerp(palette.ink, palette.canvas, .43)!;
+  final surface = Color.lerp(Colors.white, palette.canvas, .38)!;
+  final elevatedSurface = Color.lerp(Colors.white, palette.canvas, .62)!;
+  final inputSurface = Color.lerp(Colors.white, palette.canvas, .82)!;
   final scheme = ColorScheme.fromSeed(
     seedColor: palette.primary,
     brightness: Brightness.light,
-    surface: Colors.white,
+    surface: surface,
     primary: palette.primary,
     secondary: palette.primary,
     tertiary: palette.light,
     onSurface: textPrimary,
     onPrimary: Colors.white,
     onSecondary: Colors.white,
+  ).copyWith(
+    surfaceContainerLowest: Colors.white,
+    surfaceContainerLow: elevatedSurface,
+    surfaceContainer: surface,
+    surfaceContainerHigh: inputSurface,
+    surfaceContainerHighest: inputSurface,
+    onSurfaceVariant: textSecondary,
+    outline: palette.border,
+    outlineVariant: palette.border,
   );
-  final outline = palette.border;
-  final inputFill = Color.lerp(Colors.white, palette.canvas, .72)!;
   final textTheme = Typography.material2021().black.apply(
     bodyColor: textPrimary,
     displayColor: textPrimary,
     fontFamily: 'Roboto',
   ).copyWith(
-    bodySmall: const TextStyle(color: textSecondary),
-    labelSmall: const TextStyle(color: textSecondary),
+    bodySmall: TextStyle(color: textSecondary),
+    labelSmall: TextStyle(color: textSecondary),
+  );
+  final shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(18),
+    side: BorderSide(color: palette.border),
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     primaryColor: palette.primary,
     scaffoldBackgroundColor: palette.canvas,
-    canvasColor: palette.canvas,
+    canvasColor: surface,
+    cardColor: surface,
     fontFamily: 'Roboto',
     textTheme: textTheme,
-    iconTheme: const IconThemeData(color: textSecondary),
+    iconTheme: IconThemeData(color: textSecondary),
     appBarTheme: AppBarTheme(
       backgroundColor: palette.canvas,
       foregroundColor: textPrimary,
       elevation: 0,
       centerTitle: false,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: const TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w800),
-      iconTheme: const IconThemeData(color: textPrimary),
+      titleTextStyle: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w800),
+      iconTheme: IconThemeData(color: textPrimary),
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
+      color: surface,
       elevation: 0,
       margin: EdgeInsets.zero,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: outline),
-      ),
+      shape: shape,
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: elevatedSurface,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: const TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w800),
-      contentTextStyle: const TextStyle(color: textSecondary, fontSize: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w800),
+      contentTextStyle: TextStyle(color: textSecondary, fontSize: 14),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: palette.border)),
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Colors.white,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: elevatedSurface,
       surfaceTintColor: Colors.transparent,
-      modalBackgroundColor: Colors.white,
+      modalBackgroundColor: elevatedSurface,
       showDragHandle: true,
+      dragHandleColor: textSecondary,
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: Colors.white,
+      color: elevatedSurface,
       surfaceTintColor: Colors.transparent,
-      textStyle: const TextStyle(color: textPrimary, fontSize: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: outline)),
+      textStyle: TextStyle(color: textPrimary, fontSize: 14),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: palette.border)),
     ),
-    listTileTheme: const ListTileThemeData(
+    listTileTheme: ListTileThemeData(
       iconColor: textSecondary,
       textColor: textPrimary,
       contentPadding: EdgeInsets.symmetric(horizontal: 14),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: inputFill,
-      hintStyle: const TextStyle(color: textSecondary),
-      labelStyle: const TextStyle(color: textSecondary),
+      fillColor: inputSurface,
+      hintStyle: TextStyle(color: textSecondary),
+      labelStyle: TextStyle(color: textSecondary),
       floatingLabelStyle: TextStyle(color: palette.primary, fontWeight: FontWeight.w700),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: outline)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: outline)),
+      contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: palette.border)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: palette.border)),
       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: palette.primary, width: 1.7)),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: Colors.white,
-      indicatorColor: palette.light.withValues(alpha: .42),
+      backgroundColor: elevatedSurface,
+      indicatorColor: palette.light.withValues(alpha: .48),
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
         color: states.contains(WidgetState.selected) ? palette.primary : textSecondary,
       )),
@@ -166,11 +181,11 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
     ),
     navigationRailTheme: NavigationRailThemeData(
       selectedIconTheme: IconThemeData(color: palette.primary),
-      unselectedIconTheme: const IconThemeData(color: textSecondary),
+      unselectedIconTheme: IconThemeData(color: textSecondary),
       selectedLabelTextStyle: TextStyle(color: palette.primary, fontWeight: FontWeight.w800),
-      unselectedLabelTextStyle: const TextStyle(color: textSecondary),
-      indicatorColor: palette.light.withValues(alpha: .42),
-      backgroundColor: Colors.white,
+      unselectedLabelTextStyle: TextStyle(color: textSecondary),
+      indicatorColor: palette.light.withValues(alpha: .48),
+      backgroundColor: elevatedSurface,
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: palette.primary,
@@ -188,48 +203,48 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
     ),
     radioTheme: RadioThemeData(fillColor: WidgetStateProperty.all(palette.primary)),
     chipTheme: ChipThemeData(
-      backgroundColor: inputFill,
-      selectedColor: palette.light.withValues(alpha: .42),
-      secondarySelectedColor: palette.light.withValues(alpha: .42),
+      backgroundColor: inputSurface,
+      selectedColor: palette.light.withValues(alpha: .48),
+      secondarySelectedColor: palette.light.withValues(alpha: .48),
       checkmarkColor: palette.primary,
-      side: BorderSide(color: outline),
-      labelStyle: const TextStyle(color: textPrimary),
-      secondaryLabelStyle: const TextStyle(color: textPrimary),
+      side: BorderSide(color: palette.border),
+      labelStyle: TextStyle(color: textPrimary),
+      secondaryLabelStyle: TextStyle(color: textPrimary),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: palette.primary,
         foregroundColor: Colors.white,
-        disabledBackgroundColor: const Color(0xFFE5E1EA),
-        disabledForegroundColor: const Color(0xFF77717F),
-        minimumSize: const Size(44, 48),
+        disabledBackgroundColor: Color.lerp(palette.canvas, palette.ink, .12),
+        disabledForegroundColor: textSecondary,
+        minimumSize: Size(44, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+        textStyle: TextStyle(fontWeight: FontWeight.w800),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: palette.primary,
-        disabledForegroundColor: const Color(0xFF8B8492),
+        disabledForegroundColor: textSecondary,
         side: BorderSide(color: palette.light),
-        minimumSize: const Size(44, 46),
+        minimumSize: Size(44, 46),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        textStyle: TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: palette.primary, disabledForegroundColor: const Color(0xFF8B8492)),
+      style: TextButton.styleFrom(foregroundColor: palette.primary, disabledForegroundColor: textSecondary),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: palette.primary),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: const Color(0xFF302B38),
-      contentTextStyle: const TextStyle(color: Colors.white),
+      backgroundColor: palette.ink,
+      contentTextStyle: TextStyle(color: Colors.white),
       actionTextColor: palette.light,
       behavior: SnackBarBehavior.floating,
     ),
-    dividerColor: outline,
-    dividerTheme: DividerThemeData(color: outline, thickness: 1, space: 1),
-    textSelectionTheme: const TextSelectionThemeData(
+    dividerColor: palette.border,
+    dividerTheme: DividerThemeData(color: palette.border, thickness: 1, space: 1),
+    textSelectionTheme: TextSelectionThemeData(
       cursorColor: palette.primary,
       selectionColor: palette.light.withValues(alpha: .35),
       selectionHandleColor: palette.primary,
@@ -238,28 +253,40 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
 }
 
 ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
-  final palette = eShokThemePalettes[colorTheme ?? eShokColorThemePreference.value] ??
-      eShokThemePalettes['purple']!;
-  // Neutral charcoal surfaces are lightly tinted by the selected palette.
-  // This keeps each theme recognizable without flooding the interface.
-  final background = Color.lerp(const Color(0xFF111017), palette.primary, .055)!;
-  final appBarSurface = Color.lerp(const Color(0xFF1B1821), palette.primary, .075)!;
-  final surface = Color.lerp(const Color(0xFF211E29), palette.primary, .085)!;
-  final elevatedSurface = Color.lerp(const Color(0xFF292532), palette.primary, .10)!;
-  final inputSurface = Color.lerp(const Color(0xFF302C39), palette.primary, .10)!;
-  final border = Color.lerp(const Color(0xFF45404F), palette.primary, .12)!;
+  // Dark mode is intentionally the one appearance that keeps the violet brand accent.
+  const accent = eShokPurpleLight;
+  const accentStrong = eShokPurple;
+  const background = Color(0xFF111017);
+  const appBarSurface = Color(0xFF1B1821);
+  const surface = Color(0xFF211E29);
+  const elevatedSurface = Color(0xFF292532);
+  const inputSurface = Color(0xFF302C39);
+  const border = Color(0xFF45404F);
   const textPrimary = Color(0xFFF5F2F8);
   const textSecondary = Color(0xFFBDB6C8);
+  const shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(18)),
+    side: BorderSide(color: border),
+  );
   final scheme = ColorScheme.fromSeed(
-    seedColor: palette.primary,
+    seedColor: accentStrong,
     brightness: Brightness.dark,
     surface: surface,
-    primary: eShokPurpleLight,
-    secondary: palette.light,
-    tertiary: palette.primary,
+    primary: accent,
+    secondary: accent,
+    tertiary: accentStrong,
     onSurface: textPrimary,
-    onPrimary: const Color(0xFF21172E),
-    onSecondary: const Color(0xFF15121C),
+    onPrimary: Color(0xFF21172E),
+    onSecondary: Color(0xFF21172E),
+  ).copyWith(
+    surfaceContainerLowest: background,
+    surfaceContainerLow: surface,
+    surfaceContainer: surface,
+    surfaceContainerHigh: elevatedSurface,
+    surfaceContainerHighest: elevatedSurface,
+    onSurfaceVariant: textSecondary,
+    outline: border,
+    outlineVariant: border,
   );
   final textTheme = Typography.material2021().white.apply(
     bodyColor: textPrimary,
@@ -272,32 +299,29 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    primaryColor: eShokPurpleLight,
+    primaryColor: accent,
     scaffoldBackgroundColor: background,
     canvasColor: surface,
     cardColor: surface,
     fontFamily: 'Roboto',
     textTheme: textTheme,
     brightness: Brightness.dark,
-    iconTheme: IconThemeData(color: palette.light),
-    appBarTheme: AppBarTheme(
+    iconTheme: const IconThemeData(color: textSecondary),
+    appBarTheme: const AppBarTheme(
       backgroundColor: appBarSurface,
       foregroundColor: textPrimary,
       elevation: 0,
       centerTitle: false,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: const TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w800),
-      iconTheme: const IconThemeData(color: textPrimary),
+      titleTextStyle: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w800),
+      iconTheme: IconThemeData(color: textPrimary),
     ),
     cardTheme: CardThemeData(
       color: surface,
       elevation: 0,
       margin: EdgeInsets.zero,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: border),
-      ),
+      shape: shape,
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: elevatedSurface,
@@ -306,7 +330,7 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
       contentTextStyle: const TextStyle(color: textSecondary, fontSize: 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: border)),
     ),
-    bottomSheetTheme: BottomSheetThemeData(
+    bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: elevatedSurface,
       surfaceTintColor: Colors.transparent,
       modalBackgroundColor: elevatedSurface,
@@ -329,62 +353,65 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
       fillColor: inputSurface,
       hintStyle: const TextStyle(color: textSecondary),
       labelStyle: const TextStyle(color: textSecondary),
-      floatingLabelStyle: const TextStyle(color: eShokPurpleLight, fontWeight: FontWeight.w700),
+      floatingLabelStyle: const TextStyle(color: accent, fontWeight: FontWeight.w700),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: border)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: border)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: eShokPurpleLight, width: 1.7)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: border)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: border)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: accent, width: 1.7)),
     ),
-    navigationBarTheme: NavigationBarThemeData(
+    navigationBarTheme: const NavigationBarThemeData(
       backgroundColor: appBarSurface,
-      indicatorColor: palette.primary.withValues(alpha: .32),
+      indicatorColor: Color(0x556C4AB6),
+      iconTheme: WidgetStatePropertyAll(IconThemeData(color: textSecondary)),
+      labelTextStyle: WidgetStatePropertyAll(TextStyle(color: textSecondary, fontWeight: FontWeight.w600, fontSize: 11)),
+    ).copyWith(
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-        color: states.contains(WidgetState.selected) ? eShokPurpleLight : textSecondary,
+        color: states.contains(WidgetState.selected) ? accent : textSecondary,
       )),
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-        color: states.contains(WidgetState.selected) ? eShokPurpleLight : textSecondary,
+        color: states.contains(WidgetState.selected) ? accent : textSecondary,
         fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600,
         fontSize: 11,
       )),
     ),
-    navigationRailTheme: NavigationRailThemeData(
+    navigationRailTheme: const NavigationRailThemeData(
       backgroundColor: appBarSurface,
-      selectedIconTheme: const IconThemeData(color: eShokPurpleLight),
-      unselectedIconTheme: const IconThemeData(color: textSecondary),
-      selectedLabelTextStyle: const TextStyle(color: eShokPurpleLight, fontWeight: FontWeight.w800),
-      unselectedLabelTextStyle: const TextStyle(color: textSecondary),
-      indicatorColor: palette.primary.withValues(alpha: .32),
+      selectedIconTheme: IconThemeData(color: accent),
+      unselectedIconTheme: IconThemeData(color: textSecondary),
+      selectedLabelTextStyle: TextStyle(color: accent, fontWeight: FontWeight.w800),
+      unselectedLabelTextStyle: TextStyle(color: textSecondary),
+      indicatorColor: Color(0x556C4AB6),
     ),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: palette.primary,
+      backgroundColor: accentStrong,
       foregroundColor: Colors.white,
     ),
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? palette.primary : null),
+        states.contains(WidgetState.selected) ? accentStrong : null),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? eShokPurpleLight : null),
+        states.contains(WidgetState.selected) ? accent : null),
       trackColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? palette.primary : null),
+        states.contains(WidgetState.selected) ? accentStrong : null),
     ),
-    radioTheme: RadioThemeData(fillColor: WidgetStateProperty.all(eShokPurpleLight)),
-    chipTheme: ChipThemeData(
+    radioTheme: const RadioThemeData(fillColor: WidgetStatePropertyAll(accent)),
+    chipTheme: const ChipThemeData(
       backgroundColor: inputSurface,
-      selectedColor: palette.primary.withValues(alpha: .30),
-      secondarySelectedColor: palette.primary.withValues(alpha: .30),
+      selectedColor: Color(0x556C4AB6),
+      secondarySelectedColor: Color(0x556C4AB6),
       checkmarkColor: textPrimary,
       side: BorderSide(color: border),
-      labelStyle: const TextStyle(color: textPrimary),
-      secondaryLabelStyle: const TextStyle(color: textPrimary),
+      labelStyle: TextStyle(color: textPrimary),
+      secondaryLabelStyle: TextStyle(color: textPrimary),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: eShokPurple,
+        backgroundColor: accentStrong,
         foregroundColor: Colors.white,
-        disabledBackgroundColor: const Color(0xFF403B49),
-        disabledForegroundColor: const Color(0xFFB8B1C2),
+        disabledBackgroundColor: Color(0xFF403B49),
+        disabledForegroundColor: Color(0xFFB8B1C2),
         minimumSize: const Size(44, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
         textStyle: const TextStyle(fontWeight: FontWeight.w800),
@@ -392,30 +419,30 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: eShokPurpleLight,
+        foregroundColor: accent,
         disabledForegroundColor: const Color(0xFFAAA3B4),
-        side: BorderSide(color: border),
+        side: const BorderSide(color: border),
         minimumSize: const Size(44, 46),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
         textStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: eShokPurpleLight, disabledForegroundColor: const Color(0xFFAAA3B4)),
+      style: TextButton.styleFrom(foregroundColor: accent, disabledForegroundColor: const Color(0xFFAAA3B4)),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: eShokPurpleLight),
-    snackBarTheme: SnackBarThemeData(
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: accent),
+    snackBarTheme: const SnackBarThemeData(
       backgroundColor: elevatedSurface,
-      contentTextStyle: const TextStyle(color: textPrimary),
-      actionTextColor: palette.light,
+      contentTextStyle: TextStyle(color: textPrimary),
+      actionTextColor: accent,
       behavior: SnackBarBehavior.floating,
     ),
     dividerColor: border,
-    dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
+    dividerTheme: const DividerThemeData(color: border, thickness: 1, space: 1),
     textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: eShokPurpleLight,
+      cursorColor: accent,
       selectionColor: Color(0x806C4AB6),
-      selectionHandleColor: eShokPurpleLight,
+      selectionHandleColor: accent,
     ),
   );
 }
