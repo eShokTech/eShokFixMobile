@@ -1548,6 +1548,10 @@ extension LocalStoreWorkshopOperations on LocalStore {
   }) async {
     requirePermission('orders.manage');
     final canonicalNext = OrderWorkflow.normalizeStatus(next);
+    if (allowMissingDeliveryEvidence &&
+        !const {'LISTO', 'ENTREGADO'}.contains(canonicalNext)) {
+      throw StateError('La excepción de evidencia solo aplica al cierre o entrega de una orden.');
+    }
     if (canonicalNext == 'CANCELADO') {
       throw StateError('Usa la acción Cancelar orden para registrar motivo y reembolso.');
     }
@@ -1633,8 +1637,9 @@ extension LocalStoreWorkshopOperations on LocalStore {
         await tx.insert('whatsapp_events', {'order_id': id, 'event_type': 'READY', 'message': 'Tu equipo está listo para recoger. Folio ${current['folio']}.', 'created_at': now});
       }
       if (allowMissingDeliveryEvidence) {
-        final operator = _authenticatedUser?.displayName ?? 'Usuario no identificado';
-        final detail = 'Continuó sin evidencia fotográfica de entrega bajo responsabilidad de $operator. Nota: ${note.trim().isEmpty ? 'Sin nota adicional.' : note.trim()}';
+        final actor = _authenticatedUser;
+        final operator = actor?.displayName ?? 'Usuario no identificado';
+        final detail = 'Continuó sin evidencia fotográfica de entrega bajo responsabilidad de $operator (usuario: ${actor?.username ?? 'desconocido'}, ID: ${actor?.id ?? 'N/D'}, rol: ${actor?.role ?? 'N/D'}). Nota: ${note.trim().isEmpty ? 'Sin nota adicional.' : note.trim()}';
         await tx.insert('audit_log', {
           'entity': 'service_order',
           'entity_id': id,
@@ -1649,6 +1654,9 @@ extension LocalStoreWorkshopOperations on LocalStore {
           'payload': jsonEncode({
             'folio': current['folio'],
             'operator': operator,
+            'operator_user_id': actor?.id,
+            'operator_username': actor?.username,
+            'operator_role': actor?.role,
             'status': canonicalNext,
             'reason': note.trim(),
             'evidence_missing': true,
