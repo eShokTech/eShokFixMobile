@@ -356,8 +356,8 @@ class _ReportsPageState extends State<ReportsPage> {
                   label: Text(_sections[sectionIndex], style: const TextStyle(fontSize: 11)),
                   selected: _section == sectionIndex,
                   onSelected: (_) => setState(() => _section = sectionIndex),
-                  selectedColor: const Color(0xFFEAE2F6),
-                  labelStyle: TextStyle(color: _section == sectionIndex ? eShokPurple : eShokInk, fontWeight: FontWeight.w700),
+                  selectedColor: Theme.of(context).colorScheme.secondaryContainer,
+                  labelStyle: TextStyle(color: _section == sectionIndex ? eShokPurple : Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700),
                 );
               },
             ),
@@ -446,7 +446,7 @@ class _ReportsPageState extends State<ReportsPage> {
     const Text('Ventas POS', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
     const SizedBox(height: 16),
     Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-      Expanded(child: Text(_money(r['sales_total']), style: const TextStyle(fontSize: 29, fontWeight: FontWeight.w900, color: eShokInk))),
+      Expanded(child: Text(_money(r['sales_total']), style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface))),
       Text('${(r['sales_count'] ?? 0).toStringAsFixed(0)} tickets', style: const TextStyle(fontSize: 11, color: Color(0xFF81778D))),
     ]),
     const SizedBox(height: 16),
@@ -508,7 +508,7 @@ class _ReportsPageState extends State<ReportsPage> {
 
   Widget _customerStat(String label, String value, IconData icon) => Container(
     padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(color: const Color(0xFFF5F2F9), borderRadius: BorderRadius.circular(15)),
+    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(15)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Icon(icon, color: eShokPurple, size: 20),
       const SizedBox(height: 8),
@@ -522,7 +522,7 @@ class _ReportsPageState extends State<ReportsPage> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [Expanded(child: Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)))), Text(_money(value), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800))]),
       const SizedBox(height: 6),
-      ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: max <= 0 ? 0 : (value / max).clamp(0, 1).toDouble(), minHeight: 9, backgroundColor: const Color(0xFFECE7F3), valueColor: AlwaysStoppedAnimation(color))),
+      ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: max <= 0 ? 0 : (value / max).clamp(0, 1).toDouble(), minHeight: 9, backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest, valueColor: AlwaysStoppedAnimation(color))),
     ]),
   );
 
@@ -541,4 +541,4 @@ class _ReportsPageState extends State<ReportsPage> {
     ));
   }
 }
-Widget _reportLine(String label, String value) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [Expanded(child: Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF80768C)))), Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: eShokInk))]));
+Widget _reportLine(String label, String value) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [Expanded(child: Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF80768C)))), Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface))]));
