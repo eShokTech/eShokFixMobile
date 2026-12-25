@@ -33,18 +33,21 @@ class EShokFixMobileApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
       valueListenable: eShokThemePreference,
-      builder: (context, preference, _) => MaterialApp(
-        navigatorKey: _appNavigatorKey,
-        title: 'eShokFix',
-        debugShowCheckedModeBanner: false,
-        theme: buildEShokFixTheme(),
-        darkTheme: buildEShokFixDarkTheme(),
-        themeMode: switch (preference) {
-          'dark' => ThemeMode.dark,
-          'system' => ThemeMode.system,
-          _ => ThemeMode.light,
-        },
-        home: const StoreGate(),
+      builder: (context, preference, _) => ValueListenableBuilder<String>(
+        valueListenable: eShokColorThemePreference,
+        builder: (context, colorTheme, _) => MaterialApp(
+          navigatorKey: _appNavigatorKey,
+          title: 'eShokFix',
+          debugShowCheckedModeBanner: false,
+          theme: buildEShokFixTheme(colorTheme: colorTheme),
+          darkTheme: buildEShokFixDarkTheme(colorTheme: colorTheme),
+          themeMode: switch (preference) {
+            'dark' => ThemeMode.dark,
+            'system' => ThemeMode.system,
+            _ => ThemeMode.light,
+          },
+          home: const StoreGate(),
+        ),
       ),
     );
   }
@@ -85,6 +88,19 @@ class _StoreGateState extends State<StoreGate> {
     eShokThemePreference.value = const {'light', 'dark', 'system'}.contains(savedTheme)
         ? savedTheme
         : 'light';
+    final colorRows = await store.db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: ['appearance.color_theme'],
+      limit: 1,
+    );
+    final savedColorTheme = colorRows.isEmpty
+        ? 'purple'
+        : (colorRows.first['value'] as String? ?? 'purple');
+    eShokColorThemePreference.value = eShokThemePalettes.containsKey(savedColorTheme)
+        ? savedColorTheme
+        : 'purple';
     return store;
   }
 
