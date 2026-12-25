@@ -453,7 +453,20 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
   final AppUpdateService _service = AppUpdateService();
   AppUpdateRelease? _release;
   String _status = '';
+  String _phase = '';
   bool _busy = false;
+  bool _showProgress = false;
+  double _downloadProgress = 0;
+  int _receivedBytes = 0;
+  int _totalBytes = 0;
+
+  int get _percent => (_downloadProgress * 100).round();
+
+  String _formatBytes(int bytes) {
+    if (bytes >= 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '$bytes B';
+  }
 
   @override
   void initState() {
@@ -470,7 +483,9 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _status = 'Buscando actualización…';
+      _showProgress = true;
+      _phase = 'Buscando actualización…';
+      _status = 'Conectando con GitHub para consultar la versión más reciente.';
     });
     try {
       final release = await _service.latestRelease();
@@ -479,13 +494,19 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       final updateAvailable = release.versionCode > installedVersionCode;
       setState(() {
         _release = updateAvailable ? release : null;
+        _showProgress = false;
+        _phase = '';
         _status = updateAvailable
             ? 'Versión ${release.version} disponible.'
             : 'Ya tienes la versión más reciente.';
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _status = 'No se pudo buscar la actualización: $error');
+      setState(() {
+        _showProgress = false;
+        _phase = '';
+        _status = 'No se pudo buscar la actualización: $error';
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -496,30 +517,64 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     if (release == null || _busy) return;
     setState(() {
       _busy = true;
-      _status = 'Descargando actualización…';
+      _showProgress = true;
+      _downloadProgress = 0;
+      _receivedBytes = 0;
+      _totalBytes = release.assetSize;
+      _phase = 'Descargando paquete de actualización';
+      _status = 'Conectando con el servidor oficial. No cierres eShokFix.';
     });
     try {
-      final apk = await _service.download(release);
+      final apk = await _service.download(
+        release,
+        onProgress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            _receivedBytes = received;
+            _totalBytes = total;
+            _downloadProgress = total > 0
+                ? (received / total).clamp(0.0, 1.0)
+                : 0;
+            _phase = 'Descargando paquete de actualización';
+            _status = 'Descargando eShokFix…';
+          });
+        },
+      );
       if (!mounted) return;
+      setState(() {
+        _downloadProgress = 1;
+        _receivedBytes = _totalBytes;
+        _phase = 'Descarga verificada · 100%';
+        _status = 'APK descargado y verificado. Preparando instalador de Android…';
+      });
       final allowed = await _service.canInstallPackages();
       if (!allowed) {
+        setState(() {
+          _phase = 'Permiso de instalación requerido';
+          _status = 'Permite instalar apps de eShokFix y vuelve a tocar Instalar.';
+        });
         await ExternalActivitySessionGuard.run(
           () => _service.requestInstallPermission(),
         );
-        if (!mounted) return;
-        setState(() {
-          _status = 'Permite instalar apps de eShokFix y vuelve a tocar Instalar.';
-        });
         return;
       }
-      setState(() => _status = 'Descarga completa. Abriendo instalador…');
+      setState(() {
+        _phase = 'Abriendo instalador de Android';
+        _status = 'Descarga completa. Sigue las indicaciones del instalador para actualizar eShokFix.';
+      });
       await ExternalActivitySessionGuard.run(() => _service.install(apk));
     } on PlatformException catch (error) {
       if (!mounted) return;
-      setState(() => _status = 'No se pudo iniciar la instalación: ${error.message ?? error.code}');
+      setState(() {
+        _phase = 'No se pudo iniciar la instalación';
+        _status = 'Error: ${error.message ?? error.code}';
+      });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _status = 'No se pudo preparar la actualización: $error');
+      setState(() {
+        _phase = 'La actualización no pudo completarse';
+        _status = 'No se pudo preparar la actualización: $error';
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -564,6 +619,47 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
               style: const TextStyle(fontSize: 13, color: Color(0xFF716780), height: 1.4),
             ),
           ),
+        if (_showProgress) ...[
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7F3FC),
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(color: const Color(0xFFE3D8F1)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(_phase, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: eShokInk))),
+                    if (_phase.startsWith('Descargando') || _phase.startsWith('Descarga'))
+                      Text('$_percent%', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: eShokPurple)),
+                    if (_phase == 'Buscando actualización…')
+                      const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: eShokPurple)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: LinearProgressIndicator(
+                    minHeight: 9,
+                    value: _phase == 'Buscando actualización…' ? null : _downloadProgress,
+                    backgroundColor: const Color(0xFFE5DDEC),
+                    color: eShokPurple,
+                  ),
+                ),
+                if (_totalBytes > 0) ...[
+                  const SizedBox(height: 7),
+                  Text('${_formatBytes(_receivedBytes)} de ${_formatBytes(_totalBytes)}',
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(fontSize: 10, color: Color(0xFF81778D), fontWeight: FontWeight.w700)),
+                ],
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 22),
         Row(
           children: [
@@ -608,7 +704,6 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     ),
   );
 }
-
 class SettingsPage extends StatefulWidget { const SettingsPage({super.key, required this.store, required this.open}); final LocalStore store; final ValueChanged<String> open; @override State<SettingsPage> createState() => _SettingsPageState(); }
 class _SettingsPageState extends State<SettingsPage> {
   final shop = TextEditingController();
