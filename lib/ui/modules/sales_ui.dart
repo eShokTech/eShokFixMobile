@@ -310,7 +310,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
                       dense: true,
                       leading: CircleAvatar(
                         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-                        child: Icon(Icons.inventory_2_outlined, color: eShokPurple),
+                        child: const Icon(Icons.inventory_2_outlined, color: eShokPurple),
                       ),
                       title: Text(_str(_matches[i]['name']),
                         maxLines: 1, overflow: TextOverflow.ellipsis,
