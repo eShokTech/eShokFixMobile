@@ -2627,13 +2627,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         const SizedBox(height: 12),
 
         GlassCard(
-          gradient: status == 'ENTREGADO'
-              ? const LinearGradient(colors: [Color(0xFFDDF5E9), Color(0xFFF0FBF5)])
-              : status == 'DIAGNOSTICO'
-                  ? const LinearGradient(colors: [Color(0xFFE4F3FE), Color(0xFFF3FAFF)])
-                  : status == 'ESPERANDO_AUTORIZACION'
-                      ? const LinearGradient(colors: [Color(0xFFECEBF0), Color(0xFFF5F4F7)])
-                      : null,
+          gradient: status == 'NO_REPARABLE'
+              ? const LinearGradient(colors: [Color(0xFFF4E7EB), Color(0xFFFFF8FA)])
+              : status == 'ENTREGADO'
+                  ? const LinearGradient(colors: [Color(0xFFDDF5E9), Color(0xFFF0FBF5)])
+                  : status == 'DIAGNOSTICO'
+                      ? const LinearGradient(colors: [Color(0xFFE4F3FE), Color(0xFFF3FAFF)])
+                      : status == 'ESPERANDO_AUTORIZACION'
+                          ? const LinearGradient(colors: [Color(0xFFECEBF0), Color(0xFFF5F4F7)])
+                          : null,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (status != 'ENTREGADO') ...[
             Row(
@@ -2798,15 +2800,20 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   return Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(color: const Color(0xFFF1F0F3), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFD6D2DC))),
+                    decoration: BoxDecoration(
+                      color: repairable ? const Color(0xFFF1F0F3) : const Color(0xFFF8EDF1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: repairable ? const Color(0xFFD6D2DC) : const Color(0xFFD8AAB8)),
+                    ),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(repairable ? 'Diagnóstico enviado para autorización' : 'Diagnóstico: reparación no viable',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF777180))),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900,
+                          color: repairable ? const Color(0xFF777180) : const Color(0xFF7A243E))),
                       const SizedBox(height: 5),
                       Text(_str(report['findings']), style: const TextStyle(fontSize: 11)),
                       if (_str(report['recommendation']).isNotEmpty) Text(_str(report['recommendation']), style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                       if (repairable) Padding(padding: const EdgeInsets.only(top: 7), child: Text('COTIZACIÓN  ${_money(report['quote_total'])}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF777180)))),
-                      if (!repairable) const Text('El equipo está listo para recogerse. No se generó ningún cobro.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+                      if (!repairable) const Text('El equipo no tiene reparación viable y está pendiente de devolución.', style: TextStyle(fontSize: 10, color: Color(0xFF7A243E))),
                     ]),
                   );
                 },
