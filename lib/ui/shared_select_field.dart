@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'theme.dart';
-
 class AnimatedSelectOption<T> {
   const AnimatedSelectOption(this.value, this.label);
   final T value;
