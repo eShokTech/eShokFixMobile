@@ -227,7 +227,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     return [...models, 'Otro modelo'];
   }
   bool get _supportsControllerSelection => _equipmentType == 'Consola' && (_brand.text == 'Microsoft' || _brand.text == 'Sony');
-  static const Map<String, List<String>> _appleModels = {
+  Map<String, List<String>> _appleModels = {
     'Teléfono': [
       'iPhone 17 Pro Max','iPhone 17 Pro','iPhone 17','iPhone Air',
       'iPhone 16 Pro Max','iPhone 16 Pro','iPhone 16 Plus','iPhone 16',
@@ -370,6 +370,29 @@ class _NewOrderPageState extends State<NewOrderPage> {
     super.initState();
     _technician.text = widget.store.authenticatedUser?.displayName ?? 'Administrador';
     _loadClients();
+    _loadAppleCatalog();
+  }
+
+  Future<void> _loadAppleCatalog() async {
+    try {
+      final rows = await widget.store.db.query(
+        'device_catalog',
+        columns: ['device_type', 'model'],
+        where: "brand=? AND active=1",
+        whereArgs: ['Apple'],
+        orderBy: 'device_type, sort_order',
+      );
+      final loaded = <String, List<String>>{};
+      for (final row in rows) {
+        final type = row['device_type']?.toString() ?? '';
+        final model = row['model']?.toString() ?? '';
+        if (type.isEmpty || model.isEmpty) continue;
+        (loaded[type] ??= <String>[]).add(model);
+      }
+      if (mounted && loaded.isNotEmpty) setState(() => _appleModels = loaded);
+    } catch (_) {
+      // Keep the bundled fallback catalog if the local catalog cannot be read.
+    }
   }
 
   Future<void> _loadClients() async {
