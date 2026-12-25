@@ -760,12 +760,12 @@ class _DashboardPageState extends State<DashboardPage> {
           builder: (context, quoteSnap) {
             final quotes = quoteSnap.data ?? const [];
             return GlassCard(
-              gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Color(0xFFFFFFFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              gradient: LinearGradient(colors: [Theme.of(context).colorScheme.surfaceContainerHighest, Theme.of(context).cardColor], begin: Alignment.topLeft, end: Alignment.bottomRight),
               child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
                 const SizedBox(width: 86, height: 48, child: BrandLogo(fit: BoxFit.contain)),
                 const SizedBox(height: 3),
                 const Text('Tu taller, bajo control', textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: eShokInk)),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
                 const SizedBox(height: 9),
                 if (quoteSnap.hasError)
                   const Text('No se pudieron cargar las frases. Revisa la instalación de recursos.',
@@ -778,11 +778,11 @@ class _DashboardPageState extends State<DashboardPage> {
                 else ...[
                   Column(mainAxisSize: MainAxisSize.min, children: [
                     Text('“${_str(quotes.first['text'])}”', textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13, height: 1.35, color: eShokInk, fontWeight: FontWeight.w700)),
+                      style: TextStyle(fontSize: 13, height: 1.35, color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
                     Text('${_str(quotes.first['character'])} · ${_str(quotes.first['work'])}',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 9, color: Color(0xFF81778D))),
+                      style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   ]),
                 ],
                 if (_activeDashboardAnnouncement != null) ...[
@@ -2018,8 +2018,8 @@ class _DashboardReportBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Row(children: [
-      Expanded(child: Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF766D81), fontWeight: FontWeight.w700))),
-      Text(_money(value), style: const TextStyle(fontSize: 11, color: eShokInk, fontWeight: FontWeight.w800)),
+      Expanded(child: Text(label, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700))),
+      Text(_money(value), style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
     ]),
     const SizedBox(height: 5),
     ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: fraction, minHeight: 7, backgroundColor: const Color(0xFFF0ECF5), color: color)),
@@ -2045,7 +2045,7 @@ class OrderListTile extends StatelessWidget {
     return Padding(padding: const EdgeInsets.only(top: 8), child: Material(
       color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16),
       child: InkWell(borderRadius: BorderRadius.circular(16), onTap: onTap, child: Container(
-        padding: const EdgeInsets.all(13), decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: eShokBorder)),
+        padding: const EdgeInsets.all(13), decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: Theme.of(context).dividerColor)),
         child: Row(children: [
           Container(
             width: 44,
@@ -2058,8 +2058,8 @@ class OrderListTile extends StatelessWidget {
           ),
           const SizedBox(width: 11),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${_str(order['brand'], 'Equipo')} ${_str(order['model'])}'.trim(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: eShokInk), maxLines: 1, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 3), Text('${_str(order['folio'])}  ·  ${_str(order['client_name'])}', style: const TextStyle(fontSize: 10, color: Color(0xFF8A8095)), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text('${_str(order['brand'], 'Equipo')} ${_str(order['model'])}'.trim(), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Theme.of(context).colorScheme.onSurface), maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 3), Text('${_str(order['folio'])}  ·  ${_str(order['client_name'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis),
           ])),
           const SizedBox(width: 8),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -2117,8 +2117,8 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 34), child: Column(children: [
     Container(width: 58, height: 58, decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .25), shape: BoxShape.circle), child: const Icon(Icons.inbox_outlined, color: eShokPurple, size: 27)),
-    const SizedBox(height: 12), Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: eShokInk)),
-    const SizedBox(height: 4), Text(message, style: const TextStyle(fontSize: 11, color: Color(0xFF8A8095)), textAlign: TextAlign.center),
+    const SizedBox(height: 12), Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
+    const SizedBox(height: 4), Text(message, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant), textAlign: TextAlign.center),
   ]));
 }
 
