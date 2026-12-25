@@ -3107,21 +3107,21 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                                             Image.file(
                                               File(filePath),
                                               fit: BoxFit.cover,
-                                              errorBuilder: (_, _, _) => const ColoredBox(
+                                              errorBuilder: (_, _, _) => ColoredBox(
                                                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                                                 child: Icon(
                                                   Icons.broken_image_outlined,
-                                                  color: eShokPurple,
+                                                  color: Theme.of(context).colorScheme.secondary,
                                                 ),
                                               ),
                                             )
                                           else
-                                            const ColoredBox(
+                                            ColoredBox(
                                               color: Theme.of(context).colorScheme.surfaceContainerHighest,
                                               child: Center(
                                                 child: Icon(
                                                   Icons.cloud_sync_outlined,
-                                                  color: eShokPurple,
+                                                  color: Theme.of(context).colorScheme.secondary,
                                                   size: 28,
                                                 ),
                                               ),
