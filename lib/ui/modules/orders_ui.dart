@@ -914,9 +914,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
 
   Future<void> _shareIntakeRecord(Map<String, Object?> order) async {
     try {
-      final source = _str(order['whatsapp']).trim().isNotEmpty
-          ? _str(order['whatsapp']).trim()
-          : _str(order['client_phone']).trim();
+      if (_str(order['contact_type']) == 'PICKUP') {
+        throw StateError('Esta orden se registró para recogida presencial y no tiene un contacto de WhatsApp asignado.');
+      }
+      final orderContact = _str(order['contact_phone']).trim();
+      final source = orderContact.isNotEmpty
+          ? orderContact
+          : (_str(order['whatsapp']).trim().isNotEmpty
+              ? _str(order['whatsapp']).trim()
+              : _str(order['client_phone']).trim());
       final digits = source.replaceAll(RegExp(r'[^0-9]'), '');
       final phone = digits.length == 10
           ? '52$digits'
@@ -2693,6 +2699,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               const SizedBox(height: 3),
               Text(_str(o['failure_description']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w600)),
             ],
+            if (_str(o['contact_type']) == 'PICKUP' && _str(o['pickup_time']).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 7),
+                child: Text('Recogida acordada: ' + _str(o['pickup_time']),
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF9A6A1C), fontWeight: FontWeight.w800)),
+              ),
+            if (_str(o['contact_type']) == 'FAMILY' && _str(o['contact_phone']).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 7),
+                child: Text('Contacto de esta orden: ' + _str(o['contact_phone']),
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF70677E), fontWeight: FontWeight.w700)),
+              ),
             if (_num(o['total']) > 0 && status == 'ENTREGADO') ...[
               const SizedBox(height: 9),
               Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), decoration: BoxDecoration(color: const Color(0xFFE8F8F2), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFA8DCCB))), child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.verified_rounded, color: Color(0xFF278C70), size: 19), SizedBox(width: 8), Text('PAGADO COMPLETO', style: TextStyle(color: Color(0xFF278C70), fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: .4))])),
