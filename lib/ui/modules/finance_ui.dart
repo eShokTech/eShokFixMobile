@@ -154,7 +154,7 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
+                      Text(
                         'Detalle de garantía',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: Theme.of(sheetContext).colorScheme.onSurface),
