@@ -128,7 +128,10 @@ class AppUpdateService {
     }
   }
 
-  Future<File> download(AppUpdateRelease release) async {
+  Future<File> download(
+    AppUpdateRelease release, {
+    void Function(int receivedBytes, int totalBytes)? onProgress,
+  }) async {
     final uri = Uri.tryParse(release.assetUrl);
     if (uri == null || !_isTrustedAssetUri(uri)) {
       throw const FormatException(
@@ -155,7 +158,20 @@ class AppUpdateService {
       final file = File('${directory.path}/eShokFix-update.apk');
       if (await file.exists()) await file.delete();
       final sink = file.openWrite();
-      await response.pipe(sink);
+      final totalBytes = response.contentLength > 0
+          ? response.contentLength
+          : release.assetSize;
+      var receivedBytes = 0;
+      try {
+        await for (final chunk in response) {
+          sink.add(chunk);
+          receivedBytes += chunk.length;
+          onProgress?.call(receivedBytes, totalBytes);
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
 
       final actualSize = await file.length();
       if (actualSize != release.assetSize || actualSize < 1024) {
@@ -172,6 +188,7 @@ class AppUpdateService {
         await file.delete();
         throw const FormatException('El archivo descargado no es un APK válido.');
       }
+      onProgress?.call(actualSize, release.assetSize);
       return file;
     } finally {
       client.close(force: true);
