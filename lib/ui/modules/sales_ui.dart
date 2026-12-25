@@ -407,7 +407,7 @@ class _SalesPageState extends State<SalesPage> {
         child: GlassCard(
           padding: const EdgeInsets.all(15),
           gradient: primary
-              ? const LinearGradient(
+              ? LinearGradient(
                   colors: [Theme.of(context).colorScheme.surfaceContainerHighest, Theme.of(context).cardColor],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
@@ -1481,7 +1481,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                             padding: const EdgeInsets.only(bottom: 8),
                             child: GlassCard(
                               gradient: selected
-                                  ? const LinearGradient(
+                                  ? LinearGradient(
                                       colors: [Theme.of(context).colorScheme.surfaceContainerHighest, Theme.of(context).cardColor],
                                       begin: Alignment.topLeft,
                                       end: Alignment.bottomRight,
@@ -2072,7 +2072,7 @@ class _SaleSuccessPage extends StatelessWidget {
               const SizedBox(height: 26),
               GlassCard(
                 padding: const EdgeInsets.all(19),
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   colors: [Theme.of(context).colorScheme.surfaceContainerHighest, Theme.of(context).cardColor],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
