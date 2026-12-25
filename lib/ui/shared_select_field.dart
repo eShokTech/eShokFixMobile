@@ -47,14 +47,14 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
       controller: _controller,
       alignmentOffset: const Offset(0, 7),
       style: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(Colors.white),
-        surfaceTintColor: const WidgetStatePropertyAll(Colors.white),
+        backgroundColor: WidgetStatePropertyAll(Theme.of(context).colorScheme.surface),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         elevation: const WidgetStatePropertyAll(13),
         shadowColor: WidgetStatePropertyAll(eShokInk.withValues(alpha: .13)),
         padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(17),
-          side: const BorderSide(color: eShokBorder),
+          side: BorderSide(color: Theme.of(context).dividerColor),
         )),
       ),
       menuChildren: [
@@ -77,9 +77,9 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
                   style: ButtonStyle(
                     minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
                     padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 15)),
-                    foregroundColor: WidgetStatePropertyAll(selected ? eShokPurple : eShokInk),
+                    foregroundColor: WidgetStatePropertyAll(selected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface),
                     backgroundColor: WidgetStatePropertyAll(
-                      selected ? eShokPurpleLight.withValues(alpha: .22) : Colors.transparent,
+                      selected ? Theme.of(context).colorScheme.secondaryContainer : Colors.transparent,
                     ),
                     shape: WidgetStatePropertyAll(RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(11),
@@ -89,7 +89,7 @@ class _AnimatedSelectFieldState<T> extends State<AnimatedSelectField<T>> {
                     Expanded(child: Text(option.label,
                       maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontWeight: selected ? FontWeight.w800 : FontWeight.w600))),
-                    if (selected) const Icon(Icons.check_rounded, size: 18, color: eShokPurple),
+                    if (selected) Icon(Icons.check_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
                   ]),
                 );
               }).toList(),
