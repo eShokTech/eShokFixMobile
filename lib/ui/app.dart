@@ -875,15 +875,18 @@ class _SpecialShortcutCard extends StatelessWidget {
         child: Ink(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF6C4AB6), Color(0xFF9273D0)],
+            gradient: LinearGradient(
+              colors: [
+                eShokSelectedPalette.primary,
+                Color.lerp(eShokSelectedPalette.primary, Colors.white, .22)!,
+              ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(22),
             boxShadow: [
               BoxShadow(
-                color: eShokPurple.withValues(alpha: .18),
+                color: eShokSelectedPalette.primary.withValues(alpha: .22),
                 blurRadius: 18,
                 offset: const Offset(0, 8),
               ),
