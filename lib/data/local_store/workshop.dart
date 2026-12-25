@@ -200,6 +200,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     required double discount,
     required double targetPaid,
     String paymentMethod = 'EFECTIVO',
+    int warrantyDays = 0,
   }) async {
     requirePermission('orders.manage');
     final actor = _authenticatedUser;
@@ -215,6 +216,9 @@ extension LocalStoreWorkshopOperations on LocalStore {
     }
 
     final values = [labor, parts, discount, targetPaid];
+    if (warrantyDays < 0 || warrantyDays > 3650) {
+      throw ArgumentError('La garantía debe ser de 0 a 3650 días.');
+    }
     if (values.any((value) => !value.isFinite || value < 0)) {
       throw ArgumentError('Los importes deben ser válidos y no negativos.');
     }
@@ -239,7 +243,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     await db.transaction((tx) async {
       final rows = await tx.query(
         'service_orders',
-        columns: ['id', 'folio', 'client_id', 'device_id', 'paid', 'refunded_total'],
+        columns: ['id', 'folio', 'client_id', 'device_id', 'paid', 'refunded_total', 'received_at'],
         where: 'id=?',
         whereArgs: [orderId],
         limit: 1,
@@ -344,6 +348,38 @@ extension LocalStoreWorkshopOperations on LocalStore {
         });
       }
 
+      final receivedAt = order['received_at']?.toString();
+      if (receivedAt == null || receivedAt.isEmpty) {
+        throw StateError('La orden no tiene fecha original de registro para calcular la garantía.');
+      }
+      final warrantyStart = DateTime.parse(receivedAt);
+      final warrantyEnd = warrantyStart.add(Duration(days: warrantyDays)).toIso8601String();
+      final warrantyRows = await tx.query(
+        'warranties',
+        columns: ['id'],
+        where: 'order_id=?',
+        whereArgs: [orderId],
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      final warrantyData = {
+        'starts_at': warrantyStart.toIso8601String(),
+        'ends_at': warrantyEnd,
+        'days': warrantyDays,
+        'terms': warrantyDays == 0
+            ? 'Sin garantía asignada por administración.'
+            : 'Garantía conforme a las condiciones registradas en el expediente.',
+        'status': warrantyDays == 0
+            ? 'SIN_GARANTIA'
+            : (DateTime.now().isAfter(DateTime.parse(warrantyEnd)) ? 'VENCIDA' : 'VIGENTE'),
+      };
+      if (warrantyRows.isEmpty) {
+        await tx.insert('warranties', {'order_id': orderId, ...warrantyData});
+      } else {
+        await tx.update('warranties', warrantyData,
+            where: 'id=?', whereArgs: [warrantyRows.first['id']]);
+      }
+
       await tx.update('service_orders', {
         'service_name': serviceName.trim(),
         'failure_description': failure.trim(),
@@ -353,6 +389,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'total': nextTotal,
         'paid': nextPaid,
         'deposit': nextPaid,
+        'warranty_days': warrantyDays,
         'refunded_total': FinancialRules.money(previousRefunds + (difference < 0 ? -difference : 0)),
       }, where: 'id=?', whereArgs: [orderId]);
 
@@ -380,6 +417,10 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'payload': jsonEncode({
           'intake_updated': true,
           'financials_updated': true,
+          'warranty_updated': true,
+          'warranty_days': warrantyDays,
+          'warranty_starts_at': warrantyStart.toIso8601String(),
+          'warranty_ends_at': warrantyEnd,
           'client_id': clientId,
           'device_id': deviceId,
           'total': nextTotal,
@@ -1628,9 +1669,38 @@ extension LocalStoreWorkshopOperations on LocalStore {
         );
         final noRepair = reports.isNotEmpty && reports.first['outcome'] == 'UNREPAIRABLE';
         if (!noRepair) {
-          final days = (current['warranty_days'] as int?) ?? 30;
-          final end = DateTime.parse(now).add(Duration(days: days)).toIso8601String();
-          await tx.insert('warranties', {'order_id': id, 'starts_at': now, 'ends_at': end, 'days': days, 'terms': 'Garantía conforme a las condiciones registradas en el expediente.', 'status': 'VIGENTE'}, conflictAlgorithm: ConflictAlgorithm.ignore);
+          final days = (current['warranty_days'] as num?)?.toInt() ?? 0;
+          final receivedAt = current['received_at']?.toString();
+          if (receivedAt == null || receivedAt.isEmpty) {
+            throw StateError('No se encontró la fecha original de recepción para activar la garantía.');
+          }
+          final start = DateTime.parse(receivedAt);
+          final end = start.add(Duration(days: days)).toIso8601String();
+          final existingWarranty = await tx.query(
+            'warranties',
+            columns: ['id'],
+            where: 'order_id=?',
+            whereArgs: [id],
+            orderBy: 'id DESC',
+            limit: 1,
+          );
+          final warrantyData = {
+            'starts_at': start.toIso8601String(),
+            'ends_at': end,
+            'days': days,
+            'terms': days == 0
+                ? 'Sin garantía asignada para este servicio.'
+                : 'Garantía conforme a las condiciones registradas en el expediente.',
+            'status': days == 0
+                ? 'SIN_GARANTIA'
+                : (DateTime.now().isAfter(DateTime.parse(end)) ? 'VENCIDA' : 'VIGENTE'),
+          };
+          if (existingWarranty.isEmpty) {
+            await tx.insert('warranties', {'order_id': id, ...warrantyData});
+          } else {
+            await tx.update('warranties', warrantyData,
+                where: 'id=?', whereArgs: [existingWarranty.first['id']]);
+          }
         }
         await tx.insert('whatsapp_events', {
           'order_id': id,

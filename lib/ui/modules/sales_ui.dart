@@ -2146,9 +2146,11 @@ class BarcodeScannerPage extends StatefulWidget {
   const BarcodeScannerPage({
     super.key,
     this.onContinuousScan,
+    this.qrOnly = false,
   });
 
   final Future<ScanItemFeedback> Function(String code)? onContinuousScan;
+  final bool qrOnly;
 
   @override
   State<BarcodeScannerPage> createState() => _BarcodeScannerPageState();
@@ -2177,6 +2179,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
     // Normal app backgrounding from this route must therefore expire the session.
     _controller = MobileScannerController(
       detectionSpeed: DetectionSpeed.normal,
+      formats: widget.qrOnly ? const [BarcodeFormat.qrCode] : const [],
     );
   }
 
@@ -2278,7 +2281,9 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(_continuous ? 'Escaneo de venta' : 'Escanear código de barras'),
+      title: Text(_continuous
+          ? 'Escaneo de venta'
+          : widget.qrOnly ? 'Escanear código QR' : 'Escanear código de barras'),
       actions: [
         IconButton(
           tooltip: 'Encender o apagar linterna',
@@ -2292,155 +2297,150 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
         ),
       ],
     ),
-    body: Stack(
-      fit: StackFit.expand,
-      children: [
-        MobileScanner(
-          controller: _controller,
-          onDetect: _onDetect,
-        ),
-        IgnorePointer(
-          child: Center(
-            child: Container(
-              width: 290,
-              height: 160,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.white, width: 3),
-                borderRadius: BorderRadius.circular(18),
-              ),
+    body: LayoutBuilder(
+      builder: (context, constraints) {
+        final qrSide = math.min(constraints.maxWidth * .76, 300.0);
+        final scanSide = widget.qrOnly ? qrSide : 290.0;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            MobileScanner(
+              controller: _controller,
+              scanWindow: widget.qrOnly
+                  ? Rect.fromCenter(
+                      center: Offset(constraints.maxWidth / 2, constraints.maxHeight / 2),
+                      width: scanSide,
+                      height: scanSide,
+                    )
+                  : null,
+              onDetect: _onDetect,
             ),
-          ),
-        ),
-        if (_continuous)
-          Positioned(
-            top: 8,
-            left: 10,
-            right: 10,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: .68),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text('Productos escaneados',
-                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
-                      ),
-                      Text('${_scannedProducts.length} diferentes · $_totalUnits unidades',
-                        style: const TextStyle(color: Colors.white70, fontSize: 9)),
-                    ],
+            IgnorePointer(
+              child: Center(
+                child: Container(
+                  width: scanSide,
+                  height: widget.qrOnly ? scanSide : 160,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.white, width: 3),
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
                   ),
-                  const SizedBox(height: 5),
-                  SizedBox(
-                    height: 90,
-                    child: _scannedProducts.isEmpty
-                        ? const Center(
-                            child: Text('Los contadores aparecerán aquí al leer productos.',
-                              style: TextStyle(color: Colors.white70, fontSize: 10)),
-                          )
-                        : ListView(
-                            scrollDirection: Axis.horizontal,
-                            children: _scannedProducts.entries.map((entry) {
-                              final item = entry.value;
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: _ScanProductBubble(
-                                  name: item.name,
-                                  quantity: item.quantity,
-                                  onTap: _processing ? null : () => _addOneMore(item.code),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        if (_continuous && _feedbackTitle != null)
-          Positioned(
-            left: 14,
-            right: 14,
-            bottom: 88,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: _feedbackIsError
-                    ? const Color(0xFF9E3F4C).withValues(alpha: .96)
-                    : const Color(0xFF4E347D).withValues(alpha: .96),
-                borderRadius: BorderRadius.circular(15),
-                boxShadow: const [
-                  BoxShadow(color: Colors.black26, blurRadius: 14, offset: Offset(0, 5)),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    _feedbackIsError ? Icons.error_outline : Icons.check_circle,
-                    color: Colors.white,
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_feedbackTitle!,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
-                        const SizedBox(height: 2),
-                        Text(_feedbackDetail ?? '',
-                          style: const TextStyle(color: Colors.white, fontSize: 10)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        if (_continuous)
-          Positioned(
-            left: 14,
-            right: 14,
-            bottom: 10,
-            child: SafeArea(
-              top: false,
-              child: FilledButton.icon(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.check),
-                label: Text(_totalUnits == 0
-                    ? 'Terminar escaneo'
-                    : 'Terminar escaneo · $_totalUnits unidades'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
               ),
             ),
-          )
-        else
-          Positioned(
-            left: 24,
-            right: 24,
-            bottom: 34,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: .65),
-                borderRadius: BorderRadius.circular(14),
+            if (_continuous)
+              Positioned(
+                top: 8,
+                left: 10,
+                right: 10,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: .68),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(children: [
+                        const Expanded(child: Text('Productos escaneados',
+                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800))),
+                        Text('${_scannedProducts.length} diferentes · $_totalUnits unidades',
+                          style: const TextStyle(color: Colors.white70, fontSize: 9)),
+                      ]),
+                      const SizedBox(height: 5),
+                      SizedBox(
+                        height: 90,
+                        child: _scannedProducts.isEmpty
+                            ? const Center(child: Text('Los contadores aparecerán aquí al leer productos.',
+                                style: TextStyle(color: Colors.white70, fontSize: 10)))
+                            : ListView(
+                                scrollDirection: Axis.horizontal,
+                                children: _scannedProducts.entries.map((entry) {
+                                  final item = entry.value;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: _ScanProductBubble(
+                                      name: item.name,
+                                      quantity: item.quantity,
+                                      onTap: _processing ? null : () => _addOneMore(item.code),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              child: const Text(
-                'Coloca el código dentro del recuadro. La lectura se realiza automáticamente.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white, fontSize: 12),
+            if (_continuous && _feedbackTitle != null)
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 88,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _feedbackIsError
+                        ? const Color(0xFF9E3F4C).withValues(alpha: .96)
+                        : const Color(0xFF4E347D).withValues(alpha: .96),
+                    borderRadius: BorderRadius.circular(15),
+                    boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 14, offset: Offset(0, 5))],
+                  ),
+                  child: Row(children: [
+                    Icon(_feedbackIsError ? Icons.error_outline : Icons.check_circle, color: Colors.white),
+                    const SizedBox(width: 9),
+                    Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_feedbackTitle!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                        const SizedBox(height: 2),
+                        Text(_feedbackDetail ?? '', style: const TextStyle(color: Colors.white, fontSize: 10)),
+                      ],
+                    )),
+                  ]),
+                ),
               ),
-            ),
-          ),
-      ],
+            if (_continuous)
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 10,
+                child: SafeArea(
+                  top: false,
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.check),
+                    label: Text(_totalUnits == 0 ? 'Terminar escaneo' : 'Terminar escaneo · $_totalUnits unidades'),
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                  ),
+                ),
+              )
+            else
+              Positioned(
+                left: 24,
+                right: 24,
+                bottom: 34,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: .65),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    widget.qrOnly
+                        ? 'Centra el código QR dentro del recuadro. La lectura se realiza automáticamente.'
+                        : 'Coloca el código dentro del recuadro. La lectura se realiza automáticamente.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     ),
   );
 }

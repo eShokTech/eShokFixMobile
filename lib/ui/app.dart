@@ -514,9 +514,8 @@ class _EShokFixShellState extends State<EShokFixShell> {
                 ),
               ),
         titleSpacing: 6,
-        title: _view == 'nueva_orden'
-            ? const Text('Recibir equipo', style: TextStyle(fontWeight: FontWeight.w800))
-            : SizedBox(
+        title: _view == 'inicio'
+            ? SizedBox(
           height: 42,
           child: TextField(
             controller: _globalSearchController,
@@ -556,6 +555,19 @@ class _EShokFixShellState extends State<EShokFixShell> {
             ),
           ),
         ),
+            : Text(
+                switch (_view) {
+                  'nueva_orden' => 'Recibir equipo',
+                  'ordenes' => 'Órdenes',
+                  'clientes' => 'Clientes',
+                  'caja' || 'pos' => 'Punto de venta',
+                  'mas' => 'Más módulos',
+                  'busqueda' => 'Búsqueda',
+                  'notificaciones' => 'Notificaciones',
+                  _ => 'eShokFix',
+                },
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
         actions: [
           FutureBuilder<int>(
             future: _notificationCountFuture,
@@ -2013,11 +2025,12 @@ class OrderListTile extends StatelessWidget {
 }
 
 Color _statusColor(String status) => switch (status) {
-  'LISTO' => const Color(0xFF258A62),
-  'ENTREGADO' => const Color(0xFF4774B5),
-  'CANCELADO' => const Color(0xFFB15B65),
-  'ESPERA_AUTORIZACION' || 'ESPERA_REFACCION' => const Color(0xFFC18439),
+  'ENTREGADO' => const Color(0xFF279B78),
   'REPARACION' || 'PRUEBAS' => const Color(0xFF7655B3),
+  'DIAGNOSTICO' => const Color(0xFF477FC1),
+  'ESPERA_AUTORIZACION' || 'ESPERA_REFACCION' => const Color(0xFFB58A32),
+  'LISTO' => const Color(0xFF258A62),
+  'CANCELADO' => const Color(0xFFB15B65),
   _ => const Color(0xFF64748B),
 };
 

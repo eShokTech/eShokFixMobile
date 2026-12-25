@@ -34,7 +34,7 @@ class _OrdersPageState extends State<OrdersPage> {
   Future<void> _scanOrderLabel() async {
     final code = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
+      MaterialPageRoute(builder: (_) => const BarcodeScannerPage(qrOnly: true)),
     );
     if (code == null || !mounted) return;
     final match = RegExp(r'^ESHOKFIX:ORDER:(\d+)$').firstMatch(code.trim());
@@ -68,28 +68,30 @@ class _OrdersPageState extends State<OrdersPage> {
         ? FilledButton.tonalIcon(onPressed: _newOrder, icon: const Icon(Icons.add, size: 18), label: const Text('Nueva'))
         : null),
     const SizedBox(height: 14),
-    TextField(
-      controller: _search,
-      decoration: const InputDecoration(
-        prefixIcon: Icon(Icons.search),
-        hintText: 'Buscar folio, cliente, teléfono o modelo',
+    Row(children: [
+      Expanded(child: TextField(
+        controller: _search,
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.search),
+          hintText: 'Buscar folio, cliente, teléfono o modelo',
+        ),
+        onChanged: (_) => setState(_refresh),
+      )),
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 54,
+        height: 54,
+        child: OutlinedButton(
+          onPressed: _scanOrderLabel,
+          style: OutlinedButton.styleFrom(
+            padding: EdgeInsets.zero,
+            side: const BorderSide(color: eShokBorder),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+          ),
+          child: const Icon(Icons.qr_code_scanner, size: 25, color: eShokPurple),
+        ),
       ),
-      onChanged: (_) => setState(_refresh),
-    ),
-    const SizedBox(height: 8),
-    OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(46),
-        alignment: Alignment.centerLeft,
-        side: const BorderSide(color: eShokBorder),
-      ),
-      onPressed: _scanOrderLabel,
-      icon: const Icon(Icons.qr_code_scanner, size: 23),
-      label: const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Escanear etiqueta QR', style: TextStyle(fontWeight: FontWeight.w800)),
-        Text('Abre directamente la orden vinculada', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-      ])),
-    ),
+    ]),
     const SizedBox(height: 12),
     Row(children: [
       const Expanded(child: Text('Filtrar órdenes', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
@@ -3170,6 +3172,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
   final _parts = TextEditingController();
   final _discount = TextEditingController();
   final _paid = TextEditingController();
+  final _warrantyDays = TextEditingController();
   String _paymentMethod = 'EFECTIVO';
   bool _loading = true;
   bool _saving = false;
@@ -3186,7 +3189,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
     for (final controller in [
       _clientName, _clientPhone, _clientWhatsapp, _brand, _model,
       _equipmentType, _service, _failure, _condition, _accessories,
-      _imei, _serial, _labor, _parts, _discount, _paid,
+      _imei, _serial, _labor, _parts, _discount, _paid, _warrantyDays,
     ]) {
       controller.dispose();
     }
@@ -3228,6 +3231,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
       _parts.text = _amountText(order['parts_total']);
       _discount.text = _amountText(order['discount']);
       _paid.text = _amountText(order['paid']);
+      _warrantyDays.text = _str(order['warranty_days'], '0');
       final paymentRows = await widget.store.db.query(
         'payments',
         columns: ['method'],
@@ -3373,6 +3377,13 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
       );
       return;
     }
+    final warrantyDays = int.tryParse(_warrantyDays.text.trim());
+    if (warrantyDays == null || warrantyDays < 0 || warrantyDays > 3650) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('La garantía debe ser de 0 a 3650 días.')),
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       await widget.store.updateOrderIntakeRecord(
@@ -3394,6 +3405,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
         discount: _amount(_discount),
         targetPaid: _amount(_paid),
         paymentMethod: _paymentMethod,
+        warrantyDays: warrantyDays,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -3526,6 +3538,15 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
                           ),
                           const SizedBox(height: 14),
                           _financeSummary(),
+                        ]),
+                        const SizedBox(height: 12),
+                        _section('Garantía del servicio', 'El plazo siempre comienza en la fecha original de registro de la orden.', Icons.verified_user_outlined, [
+                          _field(_warrantyDays, 'Días de garantía (0 = sin garantía)', number: true),
+                          const SizedBox(height: 7),
+                          const Text(
+                            'Si modificas este dato después, la fecha de inicio no cambia. El vencimiento se calcula desde el ingreso original.',
+                            style: TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+                          ),
                         ]),
                       ],
                     ),
