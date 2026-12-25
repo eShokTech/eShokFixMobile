@@ -308,7 +308,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
                   child: const Icon(Icons.system_update_rounded, color: eShokPurple, size: 35),
                 ),
                 const SizedBox(height: 18),
-                const Text(
+                Text(
                   'Hay una actualización nueva',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface),
@@ -764,7 +764,7 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
                 const SizedBox(width: 86, height: 48, child: BrandLogo(fit: BoxFit.contain)),
                 const SizedBox(height: 3),
-                const Text('Tu taller, bajo control', textAlign: TextAlign.center,
+                Text('Tu taller, bajo control', textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
                 const SizedBox(height: 9),
                 if (quoteSnap.hasError)
