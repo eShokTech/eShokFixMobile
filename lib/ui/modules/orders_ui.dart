@@ -3115,7 +3115,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               )),
             ],
           ]),
-          ),
         ]),
         ),
         const SizedBox(height: 12),
