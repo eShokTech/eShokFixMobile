@@ -575,7 +575,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
                 icon: const Icon(Icons.close, size: 18),
               ),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
               border: OutlineInputBorder(
@@ -618,7 +618,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
                 icon: Badge(
                   isLabelVisible: count > 0,
                   label: Text(count > 99 ? '99+' : '$count'),
-                  child: const Icon(Icons.notifications_outlined, color: eShokPurple),
+                  child: Icon(Icons.notifications_outlined, color: Theme.of(context).colorScheme.primary),
                 ),
               );
             },
@@ -1659,7 +1659,7 @@ class _CotizacionPageState extends State<CotizacionPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: eShokCanvas,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
     appBar: AppBar(title: const Text('Nueva cotización')),
     body: SafeArea(child: Form(
       key: _formKey,
@@ -1946,9 +1946,9 @@ class _DashboardAnnouncementCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(color: Colors.white.withValues(alpha: .8), borderRadius: BorderRadius.circular(14), border: Border.all(color: eShokBorder)),
+    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(14), border: Border.all(color: Theme.of(context).dividerColor)),
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Icon(Icons.campaign_outlined, color: eShokPurple),
+      Icon(Icons.campaign_outlined, color: Theme.of(context).colorScheme.primary),
       const SizedBox(width: 9),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(_str(announcement['title']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
@@ -2022,7 +2022,7 @@ class _DashboardReportBar extends StatelessWidget {
       Text(_money(value), style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
     ]),
     const SizedBox(height: 5),
-    ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: fraction, minHeight: 7, backgroundColor: const Color(0xFFF0ECF5), color: color)),
+    ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: fraction, minHeight: 7, backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest, color: color)),
   ]);
 }
 
