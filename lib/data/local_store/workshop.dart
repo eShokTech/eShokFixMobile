@@ -137,12 +137,43 @@ extension LocalStoreWorkshopOperations on LocalStore {
         ELSE o.paid END payment_ledger_paid
       FROM service_orders o JOIN clients c ON c.id=o.client_id LEFT JOIN devices d ON d.id=o.device_id
       $where ORDER BY o.id DESC''', args);
-    return rows.map((row) {
-      final result = Map<String, Object?>.from(row);
-      result['paid'] = ((row['payment_ledger_paid'] as num?)?.toDouble() ?? (row['paid'] as num? ?? 0).toDouble())
+    final result = rows.map((row) {
+      final item = Map<String, Object?>.from(row);
+      item['paid'] = ((row['payment_ledger_paid'] as num?)?.toDouble() ?? (row['paid'] as num? ?? 0).toDouble())
           .clamp(0.0, double.infinity).toDouble();
-      return result;
+      return item;
     }).toList();
+
+    int priority(Map<String, Object?> order) {
+      final state = OrderWorkflow.normalizeStatus(order['status']?.toString() ?? '');
+      final total = (order['total'] as num?)?.toDouble() ?? 0;
+      final paid = (order['paid'] as num?)?.toDouble() ?? 0;
+      return switch (state) {
+        'EN_REPARACION' => 0,
+        'ESPERANDO_AUTORIZACION' => 1,
+        'DIAGNOSTICO' => 2,
+        'REGISTRADO' => 3,
+        'LISTO' => 4,
+        'ENTREGADO' when paid + 0.01 >= total => 7,
+        'ENTREGADO' => 6,
+        'CANCELADO' => 5,
+        _ => 4,
+      };
+    }
+
+    DateTime receivedAt(Map<String, Object?> order) =>
+        DateTime.tryParse(order['received_at']?.toString() ?? '') ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+
+    result.sort((a, b) {
+      final byPriority = priority(a).compareTo(priority(b));
+      if (byPriority != 0) return byPriority;
+      final byArrival = receivedAt(a).compareTo(receivedAt(b));
+      if (byArrival != 0) return byArrival;
+      return ((a['id'] as num?)?.toInt() ?? 0)
+          .compareTo((b['id'] as num?)?.toInt() ?? 0);
+    });
+    return result;
   }
   Future<List<Map<String, Object?>>> deletedClientOrders(int clientId) async {
     requirePermission('clients.view');

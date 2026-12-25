@@ -1326,9 +1326,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: panelGradient,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: accent.withValues(alpha: .32)),
       ),
       child: Stack(children: [
         Positioned.fill(child: IgnorePointer(child: ClipRRect(
@@ -2706,11 +2705,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         const SizedBox(height: 12),
 
         GlassCard(
-          gradient: status == 'DIAGNOSTICO'
-              ? const LinearGradient(colors: [Color(0xFFE4F3FE), Color(0xFFF3FAFF)])
-              : status == 'ESPERANDO_AUTORIZACION'
-                  ? const LinearGradient(colors: [Color(0xFFECEBF0), Color(0xFFF5F4F7)])
-                  : null,
+          gradient: status == 'ENTREGADO'
+              ? const LinearGradient(colors: [Color(0xFFDDF5E9), Color(0xFFF0FBF5)])
+              : status == 'DIAGNOSTICO'
+                  ? const LinearGradient(colors: [Color(0xFFE4F3FE), Color(0xFFF3FAFF)])
+                  : status == 'ESPERANDO_AUTORIZACION'
+                      ? const LinearGradient(colors: [Color(0xFFECEBF0), Color(0xFFF5F4F7)])
+                      : null,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (status != 'ENTREGADO') ...[
             Row(
