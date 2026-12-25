@@ -1794,116 +1794,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     final labor = TextEditingController(text: '0');
     final parts = TextEditingController(text: '0');
     final discount = TextEditingController(text: '0');
-    var repairable = true;
-    var selectedService = _str(services.first['name']);
-    final result = await showDialog<Map<String, Object?>>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: const Text('Resultado del diagnóstico'),
-          content: SizedBox(
-            width: 480,
-            child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Text('Registra lo encontrado y prepara el mensaje para el cliente.', style: TextStyle(fontSize: 12, color: Color(0xFF81778D))),
-                const SizedBox(height: 12),
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('Tiene reparación'), icon: Icon(Icons.build_outlined)),
-                    ButtonSegment(value: false, label: Text('No reparable'), icon: Icon(Icons.block_outlined)),
-                  ],
-                  selected: {repairable},
-                  onSelectionChanged: (value) => setD(() => repairable = value.first),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: findings,
-                  maxLines: 4,
-                  decoration: const InputDecoration(labelText: 'Falla(s) encontrada(s)', hintText: 'Describe cada desperfecto detectado'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: recommendation,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                    labelText: repairable ? 'Reparación recomendada' : 'Motivo por el que no es reparable',
-                    hintText: repairable ? 'Qué trabajo se propone realizar' : 'Explica por qué no conviene o no es posible repararlo',
-                  ),
-                ),
-                if (repairable) ...[
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedService,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Servicio propuesto'),
-                    items: services.map((service) => DropdownMenuItem(
-                      value: _str(service['name']),
-                      child: Text(_str(service['name'])),
-                    )).toList(),
-                    onChanged: (value) {
-                      final next = services.firstWhere((service) => service['name'] == value);
-                      setD(() {
-                        selectedService = value ?? selectedService;
-                        labor.text = _str(next['charge']) == 'FIXED'
-                            ? _num(next['fixed']).toStringAsFixed(2)
-                            : '0';
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: labor,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Mano de obra / servicio'),
-                    onChanged: (_) => setD(() {}),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: parts,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Refacciones'),
-                    onChanged: (_) => setD(() {}),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: discount,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Descuento'),
-                    onChanged: (_) => setD(() {}),
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      'Cotización: ${_money(_num(labor.text) + _num(parts.text) - _num(discount.text))}',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: eShokPurple),
-                    ),
-                  ),
-                ] else
-                  const Padding(
-                    padding: EdgeInsets.only(top: 10),
-                    child: Text('La orden pasará a LISTO para que el cliente pueda recoger el equipo. No se generará una reparación ni un cobro.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-                  ),
-              ]),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(ctx, {
-                'repairable': repairable,
-                'findings': findings.text,
-                'recommendation': recommendation.text,
-                'service': selectedService,
-                'labor': _num(labor.text),
-                'parts': _num(parts.text),
-                'discount': _num(discount.text),
-              }),
-              icon: const Icon(Icons.send),
-              label: Text(repairable ? 'Enviar diagnóstico y cotización' : 'Notificar y solicitar recogida'),
-            ),
-          ],
+    final result = await Navigator.of(context).push<Map<String, Object?>>(
+      MaterialPageRoute(
+        builder: (_) => _DiagnosticReportPage(
+          services: services,
+          findings: findings,
+          recommendation: recommendation,
+          labor: labor,
+          parts: parts,
+          discount: discount,
         ),
       ),
     );
@@ -5119,3 +5018,187 @@ class _WarrantyFireflyPainter extends CustomPainter {
       oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
+
+
+class _DiagnosticReportPage extends StatefulWidget {
+  const _DiagnosticReportPage({
+    required this.services,
+    required this.findings,
+    required this.recommendation,
+    required this.labor,
+    required this.parts,
+    required this.discount,
+  });
+
+  final List<Map<String, Object?>> services;
+  final TextEditingController findings;
+  final TextEditingController recommendation;
+  final TextEditingController labor;
+  final TextEditingController parts;
+  final TextEditingController discount;
+
+  @override
+  State<_DiagnosticReportPage> createState() => _DiagnosticReportPageState();
+}
+
+class _DiagnosticReportPageState extends State<_DiagnosticReportPage> {
+  bool _repairable = true;
+  late String _selectedService = _str(widget.services.first['name']);
+
+  Map<String, Object?> _result() => {
+    'repairable': _repairable,
+    'findings': widget.findings.text,
+    'recommendation': widget.recommendation.text,
+    'service': _selectedService,
+    'labor': _num(widget.labor.text),
+    'parts': _num(widget.parts.text),
+    'discount': _num(widget.discount.text),
+  };
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      centerTitle: true,
+      title: const Text('Resultado del diagnóstico'),
+    ),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+        children: [
+          const Text(
+            'Registra lo encontrado y prepara el mensaje para el cliente.',
+            style: TextStyle(fontSize: 13, color: Color(0xFF81778D)),
+          ),
+          const SizedBox(height: 18),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: true, label: Text('Tiene reparación'), icon: Icon(Icons.build_outlined)),
+              ButtonSegment(value: false, label: Text('No reparable'), icon: Icon(Icons.block_outlined)),
+            ],
+            selected: {_repairable},
+            onSelectionChanged: (value) => setState(() => _repairable = value.first),
+          ),
+          const SizedBox(height: 18),
+          TextField(
+            controller: widget.findings,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'Falla(s) encontrada(s)',
+              hintText: 'Describe cada desperfecto detectado',
+              alignLabelWithHint: true,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: widget.recommendation,
+            maxLines: 3,
+            decoration: InputDecoration(
+              labelText: _repairable ? 'Reparación recomendada' : 'Motivo por el que no es reparable',
+              hintText: _repairable ? 'Qué trabajo se propone realizar' : 'Explica por qué no conviene o no es posible repararlo',
+              alignLabelWithHint: true,
+            ),
+          ),
+          if (_repairable) ...[
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedService,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Servicio propuesto'),
+              items: widget.services.map((service) => DropdownMenuItem(
+                value: _str(service['name']),
+                child: Text(_str(service['name'])),
+              )).toList(),
+              onChanged: (value) {
+                if (value == null) return;
+                final next = widget.services.firstWhere((service) => service['name'] == value);
+                setState(() {
+                  _selectedService = value;
+                  widget.labor.text = _str(next['charge']) == 'FIXED'
+                      ? _num(next['fixed']).toStringAsFixed(2)
+                      : '0';
+                });
+              },
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: widget.labor,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Mano de obra / servicio'),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: widget.parts,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Refacciones'),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: widget.discount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Descuento'),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(17),
+              decoration: BoxDecoration(
+                color: eShokPurpleLight.withValues(alpha: .22),
+                borderRadius: BorderRadius.circular(17),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('Total de cotización', style: TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                  Text(
+                    _money(_num(widget.labor.text) + _num(widget.parts.text) - _num(widget.discount.text)),
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: eShokPurple),
+                  ),
+                ],
+              ),
+            ),
+          ] else
+            Container(
+              margin: const EdgeInsets.only(top: 16),
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF4EFFB),
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: const Text(
+                'La orden pasará a LISTO para que el cliente pueda recoger el equipo. No se generará una reparación ni un cobro.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF716780), height: 1.45),
+              ),
+            ),
+        ],
+      ),
+    ),
+    bottomNavigationBar: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        child: Row(
+          children: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => Navigator.pop(context, _result()),
+                icon: const Icon(Icons.send_rounded),
+                label: Text(_repairable ? 'Enviar diagnóstico y cotización' : 'Notificar y solicitar recogida'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(54),
+                  backgroundColor: eShokPurple,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
