@@ -269,7 +269,7 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(_str(warranty['folio']), style: const TextStyle(fontWeight: FontWeight.w800)),
                         Text('${_str(warranty['client_name'])} · ${_str(warranty['brand'])} ${_str(warranty['model'])}',
-                          style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                          style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                         Text('Vence: ${end == null ? 'Sin fecha' : _day(warranty['ends_at'])}', style: const TextStyle(fontSize: 10)),
                       ])),
                       Text(valid ? 'VIGENTE' : 'VENCIDA', style: TextStyle(fontSize: 9,
