@@ -418,7 +418,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 31,
+      version: 32,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -596,7 +596,7 @@ class LocalStore {
         await _createDeviceCatalogTable(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 31) await _createDeviceCatalogTable(db);
+        if (oldVersion < 32) await _createDeviceCatalogTable(db);
         if (oldVersion < 2) {
           await _createPurchaseTables(db);
         }
