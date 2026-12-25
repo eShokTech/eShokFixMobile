@@ -10,6 +10,8 @@ void main() {
       expect(OrderWorkflow.canTransition('ESPERANDO_AUTORIZACION', 'EN_REPARACION'), isTrue);
       expect(OrderWorkflow.canTransition('EN_REPARACION', 'LISTO'), isTrue);
       expect(OrderWorkflow.canTransition('LISTO', 'ENTREGADO'), isTrue);
+      expect(OrderWorkflow.canTransition('NO_REPARABLE', 'ENTREGADO'), isTrue);
+      expect(OrderWorkflow.canTransition('NO_REPARABLE', 'EN_REPARACION'), isFalse);
     });
 
     test('keeps cancellation terminal and blocks skipped workflow states', () {
@@ -47,11 +49,14 @@ void main() {
         'ESPERANDO_AUTORIZACION',
         'EN_REPARACION',
         'LISTO',
+        'NO_REPARABLE',
         'ENTREGADO',
         'CANCELADO',
       ]);
       expect(OrderWorkflow.label('ESPERA_AUTORIZACION'), 'Esperando autorización');
       expect(OrderWorkflow.label('ESPERA_REFACCION'), 'En reparación');
+      expect(OrderWorkflow.label('NO_REPARABLE'), 'No reparable');
+      expect(OrderWorkflow.description('NO_REPARABLE'), 'Diagnóstico concluido, pendiente de devolución del equipo.');
       expect(OrderWorkflow.description('REGISTRADO'), 'El equipo acaba de ingresar al taller.');
       expect(OrderWorkflow.description('EN_REPARACION'), 'Trabajo técnico en curso.');
     });
