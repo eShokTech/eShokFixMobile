@@ -52,8 +52,8 @@ const Map<String, EShokThemePalette> eShokThemePalettes = {
 EShokThemePalette get eShokSelectedPalette =>
     eShokThemePalettes[eShokColorThemePreference.value] ?? eShokThemePalettes['purple']!;
 
-/// Brand actions stay violet in every palette. The selected palette only
-/// controls the surrounding surfaces, selected states and supporting accents.
+/// Light themes use their own brand color throughout the interface.
+/// Dark mode intentionally retains the violet brand accent.
 final ValueNotifier<String> eShokThemePreference = ValueNotifier<String>('light');
 final ValueNotifier<String> eShokColorThemePreference = ValueNotifier<String>('purple');
 
@@ -72,7 +72,7 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
     seedColor: palette.primary,
     brightness: Brightness.light,
     surface: Colors.white,
-    primary: eShokPurple,
+    primary: palette.primary,
     secondary: palette.primary,
     tertiary: palette.light,
     onSurface: textPrimary,
@@ -92,20 +92,20 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    primaryColor: eShokPurple,
+    primaryColor: palette.primary,
     scaffoldBackgroundColor: palette.canvas,
-    canvasColor: Colors.white,
+    canvasColor: palette.canvas,
     fontFamily: 'Roboto',
     textTheme: textTheme,
     iconTheme: const IconThemeData(color: textSecondary),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.white,
+    appBarTheme: AppBarTheme(
+      backgroundColor: palette.canvas,
       foregroundColor: textPrimary,
       elevation: 0,
       centerTitle: false,
-      surfaceTintColor: Colors.white,
-      titleTextStyle: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w800),
-      iconTheme: IconThemeData(color: textPrimary),
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: const TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w800),
+      iconTheme: const IconThemeData(color: textPrimary),
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
@@ -146,52 +146,52 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
       fillColor: inputFill,
       hintStyle: const TextStyle(color: textSecondary),
       labelStyle: const TextStyle(color: textSecondary),
-      floatingLabelStyle: const TextStyle(color: eShokPurple, fontWeight: FontWeight.w700),
+      floatingLabelStyle: TextStyle(color: palette.primary, fontWeight: FontWeight.w700),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: outline)),
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: outline)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: eShokPurple, width: 1.7)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: palette.primary, width: 1.7)),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white,
       indicatorColor: palette.light.withValues(alpha: .42),
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-        color: states.contains(WidgetState.selected) ? eShokPurple : textSecondary,
+        color: states.contains(WidgetState.selected) ? palette.primary : textSecondary,
       )),
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-        color: states.contains(WidgetState.selected) ? eShokPurple : textSecondary,
+        color: states.contains(WidgetState.selected) ? palette.primary : textSecondary,
         fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600,
         fontSize: 11,
       )),
     ),
     navigationRailTheme: NavigationRailThemeData(
-      selectedIconTheme: const IconThemeData(color: eShokPurple),
+      selectedIconTheme: IconThemeData(color: palette.primary),
       unselectedIconTheme: const IconThemeData(color: textSecondary),
-      selectedLabelTextStyle: const TextStyle(color: eShokPurple, fontWeight: FontWeight.w800),
+      selectedLabelTextStyle: TextStyle(color: palette.primary, fontWeight: FontWeight.w800),
       unselectedLabelTextStyle: const TextStyle(color: textSecondary),
       indicatorColor: palette.light.withValues(alpha: .42),
       backgroundColor: Colors.white,
     ),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: eShokPurple,
+      backgroundColor: palette.primary,
       foregroundColor: Colors.white,
     ),
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? eShokPurple : null),
+        states.contains(WidgetState.selected) ? palette.primary : null),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? eShokPurple : null),
+        states.contains(WidgetState.selected) ? palette.primary : null),
       trackColor: WidgetStateProperty.resolveWith((states) =>
         states.contains(WidgetState.selected) ? palette.light : null),
     ),
-    radioTheme: RadioThemeData(fillColor: WidgetStateProperty.all(eShokPurple)),
+    radioTheme: RadioThemeData(fillColor: WidgetStateProperty.all(palette.primary)),
     chipTheme: ChipThemeData(
       backgroundColor: inputFill,
       selectedColor: palette.light.withValues(alpha: .42),
       secondarySelectedColor: palette.light.withValues(alpha: .42),
-      checkmarkColor: eShokPurple,
+      checkmarkColor: palette.primary,
       side: BorderSide(color: outline),
       labelStyle: const TextStyle(color: textPrimary),
       secondaryLabelStyle: const TextStyle(color: textPrimary),
@@ -209,7 +209,7 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: eShokPurple,
+        foregroundColor: palette.primary,
         disabledForegroundColor: const Color(0xFF8B8492),
         side: BorderSide(color: palette.light),
         minimumSize: const Size(44, 46),
@@ -218,9 +218,9 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: eShokPurple, disabledForegroundColor: const Color(0xFF8B8492)),
+      style: TextButton.styleFrom(foregroundColor: palette.primary, disabledForegroundColor: const Color(0xFF8B8492)),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: eShokPurple),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: palette.primary),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: const Color(0xFF302B38),
       contentTextStyle: const TextStyle(color: Colors.white),
@@ -230,9 +230,9 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
     dividerColor: outline,
     dividerTheme: DividerThemeData(color: outline, thickness: 1, space: 1),
     textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: eShokPurple,
-      selectionColor: Color(0x406C4AB6),
-      selectionHandleColor: eShokPurple,
+      cursorColor: palette.primary,
+      selectionColor: palette.light.withValues(alpha: .35),
+      selectionHandleColor: palette.primary,
     ),
   );
 }
@@ -355,12 +355,12 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
       indicatorColor: palette.primary.withValues(alpha: .32),
     ),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: eShokPurple,
+      backgroundColor: palette.primary,
       foregroundColor: Colors.white,
     ),
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? eShokPurple : null),
+        states.contains(WidgetState.selected) ? palette.primary : null),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) =>
