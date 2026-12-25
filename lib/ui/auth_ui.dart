@@ -189,7 +189,7 @@ class _LoginPageState extends State<LoginPage> {
     final selectedUsername = _selectedUsername;
     if (!widget.auth.canManageEnterpriseUsers ||
         selectedUsername == null || selectedUsername != _biometricUsername) {
-      setState(() => _error = 'Selecciona la cuenta administradora para usar la huella.');
+      setState(() => _error = 'Selecciona la cuenta administradora para usar la biometría.');
       return;
     }
 
@@ -199,7 +199,7 @@ class _LoginPageState extends State<LoginPage> {
       orElse: () => <String, Object?>{},
     );
     if ((selectedAccount['is_primary_admin'] as num?)?.toInt() != 1) {
-      setState(() => _error = 'El acceso con huella está reservado para el administrador principal.');
+      setState(() => _error = 'El acceso con biometría está reservado para el administrador principal.');
       return;
     }
 
@@ -215,7 +215,7 @@ class _LoginPageState extends State<LoginPage> {
         );
         if (!authenticated) {
           if (mounted) {
-            setState(() => _error = 'La verificación con huella se interrumpió o fue cancelada. Intenta nuevamente o utiliza tu PIN.');
+            setState(() => _error = 'La verificación biométrica se interrumpió o fue cancelada. Intenta nuevamente o utiliza tu PIN.');
           }
           return;
         }
@@ -315,10 +315,10 @@ class _LoginPageState extends State<LoginPage> {
         const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: _busy ? null : _loginWithBiometrics,
-          icon: const Icon(Icons.fingerprint),
+          icon: const Icon(Icons.verified_user_outlined),
           label: Text(_biometricUsername == _selectedUsername
-              ? 'Iniciar con huella dactilar'
-              : 'Vincular huella del administrador'),
+              ? 'Iniciar con biometría'
+              : 'Vincular biometría del administrador'),
         ),
       ],
       if (_biometricAvailable &&
@@ -326,7 +326,7 @@ class _LoginPageState extends State<LoginPage> {
           _selectedIsPrimaryAdmin &&
           _biometricUsername != _selectedUsername) ...[
         const SizedBox(height: 8),
-        const Text('Solo el administrador principal puede vincular y usar la huella. Las demás cuentas entran con su PIN.', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+        const Text('Solo el administrador principal puede vincular y usar la biometría. Las demás cuentas entran con su PIN.', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
       ],
     ]),
   );
@@ -349,16 +349,16 @@ class _AuthScaffold extends StatelessWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const SizedBox(width: 220, height: 114, child: BrandLogo(fit: BoxFit.contain)),
               const SizedBox(height: 22),
-              Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: eShokInk)),
+              Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
               const SizedBox(height: 8),
-              Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Color(0xFF81778D), height: 1.45)),
+              Text(subtitle, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45)),
               const SizedBox(height: 26),
-              Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: eShokBorder), boxShadow: [BoxShadow(color: eShokPurple.withValues(alpha: .06), blurRadius: 24, offset: const Offset(0, 8))]), child: child),
+              Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(22), border: Border.all(color: Theme.of(context).colorScheme.outlineVariant), boxShadow: [BoxShadow(color: Theme.of(context).colorScheme.primary.withValues(alpha: .10), blurRadius: 24, offset: const Offset(0, 8))]), child: child),
               const SizedBox(height: 16),
               const Text(
                 'eShokFix v$_appVersion',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: Color(0xFF968DA0), fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
               ),
             ]),
           ),
