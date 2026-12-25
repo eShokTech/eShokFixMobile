@@ -124,7 +124,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
                           name.trim().isEmpty
                               ? 'P'
                               : name.trim().substring(0, 1).toUpperCase(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: eShokSelectedPalette.primary,
                             fontWeight: FontWeight.w900,
                           ),
@@ -141,7 +141,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
                       ),
                       trailing: IconButton(
                         tooltip: 'Administrar catálogo',
-                        icon: const Icon(Icons.inventory_2_outlined, color: eShokPurple),
+                        icon: Icon(Icons.inventory_2_outlined, color: eShokSelectedPalette.primary),
                         onPressed: () => _openCatalog(row),
                       ),
                       onTap: () => _openSupplier(row),
@@ -259,7 +259,7 @@ class _SupplierCatalogPageState extends State<SupplierCatalogPage> {
               title: Text(_str(item['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text('CB: ${_str(item['barcode'], 'Sin código')} · Stock: ${_num(item['stock']).toStringAsFixed(0)}\nCosto: ${_money(cost)} · Incremento: ${_str(item['markup_type']) == 'FIXED' ? _money(markup) : '${markup.toStringAsFixed(1)}%'}'),
               isThreeLine: true,
-              trailing: Text(_money(price), style: const TextStyle(fontWeight: FontWeight.w900, color: eShokSelectedPalette.primary)),
+              trailing: Text(_money(price), style: TextStyle(fontWeight: FontWeight.w900, color: eShokSelectedPalette.primary)),
             ));
           },
         );
