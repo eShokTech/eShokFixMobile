@@ -128,7 +128,7 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
       titleTextStyle: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w800),
       iconTheme: IconThemeData(color: textPrimary),
     ),
-    cardTheme: const CardThemeData(
+    cardTheme: CardThemeData(
       color: surface,
       elevation: 0,
       margin: EdgeInsets.zero,
@@ -320,14 +320,14 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
       titleTextStyle: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w800),
       iconTheme: IconThemeData(color: textPrimary),
     ),
-    cardTheme: CardThemeData(
+    cardTheme: const CardThemeData(
       color: surface,
       elevation: 0,
       margin: EdgeInsets.zero,
       surfaceTintColor: Colors.transparent,
       shape: shape,
     ),
-    dialogTheme: DialogThemeData(
+    dialogTheme: const DialogThemeData(
       backgroundColor: elevatedSurface,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: const TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w800),
@@ -341,7 +341,7 @@ ThemeData buildEShokFixDarkTheme({String? colorTheme}) {
       showDragHandle: true,
       dragHandleColor: textSecondary,
     ),
-    popupMenuTheme: PopupMenuThemeData(
+    popupMenuTheme: const PopupMenuThemeData(
       color: elevatedSurface,
       surfaceTintColor: Colors.transparent,
       textStyle: const TextStyle(color: textPrimary, fontSize: 14),
