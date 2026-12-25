@@ -1512,7 +1512,7 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                                               fontWeight: line.hasWholesale ? FontWeight.w700 : FontWeight.normal,
                                             )),
                                           if (selected)
-                                            const Text('Seleccionado para aplicar mayoreo',
+                                            Text('Seleccionado para aplicar mayoreo',
                                               style: TextStyle(fontSize: 9, color: eShokSelectedPalette.primary, fontWeight: FontWeight.w700)),
                                         ],
                                       ),
