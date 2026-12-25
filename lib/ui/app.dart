@@ -311,7 +311,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
                 const Text(
                   'Hay una actualización nueva',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: eShokInk),
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface),
                 ),
                 const SizedBox(height: 22),
                 Row(
