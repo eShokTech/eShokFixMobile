@@ -2791,6 +2791,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 ])),
                 StatusChip(status: status),
               ],
+              ],
             ),
             const SizedBox(height: 13),
             ClipRRect(
