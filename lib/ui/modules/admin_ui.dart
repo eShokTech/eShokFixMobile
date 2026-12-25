@@ -1058,92 +1058,157 @@ class _SettingsPageState extends State<SettingsPage> {
     valueListenable: eShokThemePreference,
     builder: (context, selectedMode, _) => ValueListenableBuilder<String>(
       valueListenable: eShokColorThemePreference,
-      builder: (context, selectedColor, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SectionHeading(
-            'Apariencia de eShokFix',
-            subtitle: 'Personaliza la identidad visual de toda la aplicación.',
-          ),
-          const SizedBox(height: 14),
-          const Text('COLOR DE LA APLICACIÓN',
-            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .8, color: Color(0xFF81778D))),
-          const SizedBox(height: 9),
-          Wrap(
-            spacing: 9,
-            runSpacing: 9,
-            children: eShokThemePalettes.entries.map((entry) {
-              final palette = entry.value;
-              final selected = selectedColor == entry.key;
-              return SizedBox(
-                width: 142,
-                child: Material(
-                  color: selected ? palette.light.withValues(alpha: .20) : Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () async {
-                      eShokColorThemePreference.value = entry.key;
-                      await widget.store.saveSetting('appearance.color_theme', entry.key);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: selected ? palette.primary : const Color(0xFFE9E3F1),
-                          width: selected ? 1.8 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: palette.primary,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: palette.light, width: 4),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(palette.name,
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
-                              color: selected ? palette.primary : const Color(0xFF51495D)))),
-                          if (selected) Icon(Icons.check_circle, color: palette.primary, size: 17),
-                        ],
-                      ),
+      builder: (context, selectedColor, _) {
+        final dark = selectedMode == 'dark';
+        final palette = eShokThemePalettes[selectedColor] ?? eShokThemePalettes['purple']!;
+        final scheme = Theme.of(context).colorScheme;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionHeading(
+              'Apariencia de eShokFix',
+              subtitle: 'Elige una identidad de color o utiliza el tema oscuro independiente.',
+            ),
+            const SizedBox(height: 14),
+            Material(
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () async {
+                  eShokThemePreference.value = 'dark';
+                  await widget.store.saveSetting('appearance.theme', 'dark');
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: dark ? scheme.primary : scheme.outlineVariant,
+                      width: dark ? 2 : 1,
                     ),
                   ),
+                  child: Row(children: [
+                    Container(
+                      width: 52, height: 52,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF211E29),
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: const Color(0xFF45404F)),
+                      ),
+                      child: const Icon(Icons.dark_mode_rounded, color: Color(0xFFCBB9E8), size: 27),
+                    ),
+                    const SizedBox(width: 13),
+                    const Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Tema oscuro', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                        SizedBox(height: 3),
+                        Text('Una apariencia propia, con superficies profundas y acento violeta.',
+                          style: TextStyle(fontSize: 11, height: 1.35)),
+                      ],
+                    )),
+                    if (dark) Icon(Icons.check_circle, color: scheme.primary),
+                  ]),
                 ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 20),
-          const Text('MODO DE VISUALIZACIÓN',
-            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .8, color: Color(0xFF81778D))),
-          const SizedBox(height: 9),
-          SegmentedButton<String>(
-            selected: {selectedMode},
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: 'light', icon: Icon(Icons.light_mode_outlined), label: Text('Claro')),
-              ButtonSegment(value: 'dark', icon: Icon(Icons.dark_mode_outlined), label: Text('Oscuro')),
-              ButtonSegment(value: 'system', icon: Icon(Icons.brightness_auto_outlined), label: Text('Sistema')),
-            ],
-            onSelectionChanged: (values) async {
-              final value = values.first;
-              eShokThemePreference.value = value;
-              await widget.store.saveSetting('appearance.theme', value);
-            },
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Tema ${eShokThemePalettes[selectedColor]?.name ?? 'Violeta'} · ${selectedMode == 'dark' ? 'Modo oscuro' : selectedMode == 'system' ? 'Apariencia del teléfono' : 'Modo claro'}.',
-            style: const TextStyle(fontSize: 12, color: Color(0xFF81778D)),
-          ),
-        ],
-      ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(children: [
+              const Expanded(child: Text('TEMAS DE COLOR',
+                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .9))),
+              Text('Solo modo claro', style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+            ]),
+            const SizedBox(height: 9),
+            IgnorePointer(
+              ignoring: dark,
+              child: Opacity(
+                opacity: dark ? .48 : 1,
+                child: Wrap(
+                  spacing: 9,
+                  runSpacing: 9,
+                  children: eShokThemePalettes.entries.map((entry) {
+                    final item = entry.value;
+                    final selected = !dark && selectedColor == entry.key;
+                    return SizedBox(
+                      width: 142,
+                      child: Material(
+                        color: scheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(15),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(15),
+                          onTap: () async {
+                            eShokColorThemePreference.value = entry.key;
+                            if (eShokThemePreference.value == 'dark') {
+                              eShokThemePreference.value = 'light';
+                              await widget.store.saveSetting('appearance.theme', 'light');
+                            }
+                            await widget.store.saveSetting('appearance.color_theme', entry.key);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(15),
+                              border: Border.all(
+                                color: selected ? item.primary : scheme.outlineVariant,
+                                width: selected ? 2 : 1,
+                              ),
+                            ),
+                            child: Row(children: [
+                              Container(
+                                width: 27, height: 27,
+                                decoration: BoxDecoration(
+                                  color: item.primary,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: item.light, width: 4),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text(item.name,
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800,
+                                  color: scheme.onSurface))),
+                              if (selected) Icon(Icons.check_circle, color: item.primary, size: 17),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Material(
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  Icon(dark ? Icons.nightlight_round : Icons.palette_outlined,
+                    color: dark ? const Color(0xFFCBB9E8) : palette.primary),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(dark ? 'Tema oscuro activo' : '${palette.name} activo',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+                    Text(dark ? 'Los colores claros quedan guardados para cuando regreses al modo claro.'
+                      : 'Puedes cambiar de identidad sin alterar el modo oscuro.',
+                      style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+                  ])),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: selectedMode == 'system' ? null : () async {
+                eShokThemePreference.value = 'system';
+                await widget.store.saveSetting('appearance.theme', 'system');
+              },
+              icon: const Icon(Icons.brightness_auto_outlined),
+              label: const Text('Usar apariencia del teléfono'),
+            ),
+          ],
+        );
+      },
     ),
   );
 
