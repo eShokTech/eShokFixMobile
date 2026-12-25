@@ -167,7 +167,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
           const SizedBox(height: 12),
           Text(_money(item['price']),
             style: const TextStyle(fontSize: 34, color: eShokPurple, fontWeight: FontWeight.w900)),
-          const Text('Precio de venta',
+          Text('Precio de venta',
             style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const Divider(height: 22),
           if (stock != null)
@@ -185,7 +185,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(child: Text(label, style: const TextStyle(
+        Expanded(child: Text(label, style: TextStyle(
           fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant))),
         const SizedBox(width: 12),
         Flexible(child: Text(value, textAlign: TextAlign.end,
@@ -308,7 +308,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
                   for (var i = 0; i < _matches.length; i++) ...[
                     ListTile(
                       dense: true,
-                      leading: const CircleAvatar(
+                      leading: CircleAvatar(
                         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                         child: Icon(Icons.inventory_2_outlined, color: eShokPurple),
                       ),
@@ -337,7 +337,7 @@ class _PriceCheckerPageState extends State<PriceCheckerPage> {
             _productResult(_item!),
           ] else if (_matches.isEmpty && _searchController.text.trim().length >= 2 && !_searching && _searchError.isEmpty) ...[
             const SizedBox(height: 12),
-            const Text('No se encontraron artículos con esa búsqueda.',
+            Text('No se encontraron artículos con esa búsqueda.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
           ],
@@ -1984,9 +1984,9 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
               ),
             ],
             const SizedBox(height: 16),
-            _reportLine('Artículos', widget.items.length.toString()),
-            _reportLine('Total', _money(widget.total)),
-            _reportLine('Medio de pago', _paymentSummary),
+            _reportLine(context, 'Artículos', widget.items.length.toString()),
+            _reportLine(context, 'Total', _money(widget.total)),
+            _reportLine(context, 'Medio de pago', _paymentSummary),
             const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
@@ -2064,7 +2064,7 @@ class _SaleSuccessPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text('¡Cobro registrado!',
+              Text('¡Cobro registrado!',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
               const SizedBox(height: 5),
               Text('Folio ${receipt.folio}',
@@ -2753,10 +2753,10 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
             ]),
           )),
           const Divider(),
-          _reportLine('Subtotal', _money(widget.sale['subtotal'])),
-          _reportLine('Descuento', _money(widget.sale['discount'])),
-          _reportLine('Total', _money(widget.sale['total'])),
-          _reportLine('Método de pago', _str(widget.sale['payment_method'])),
+          _reportLine(context, 'Subtotal', _money(widget.sale['subtotal'])),
+          _reportLine(context, 'Descuento', _money(widget.sale['discount'])),
+          _reportLine(context, 'Total', _money(widget.sale['total'])),
+          _reportLine(context, 'Método de pago', _str(widget.sale['payment_method'])),
           FutureBuilder<List<Map<String, Object?>>>(
             future: _payments,
             builder: (context, paymentSnap) {
@@ -2765,13 +2765,13 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
                 const SizedBox(height: 6),
                 const Align(alignment: Alignment.centerLeft, child: Text('Desglose del cobro', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800))),
                 ...paymentSnap.data!.map((payment) => _reportLine(
-                  _str(payment['method']), _money(payment['amount']),
+                  context, _str(payment['method']), _money(payment['amount']),
                 )),
               ]);
             },
           ),
-          _reportLine('Estado', _str(widget.sale['status'], 'COMPLETED')),
-          _reportLine('Reembolsado', _money(widget.sale['refunded_total'])),
+          _reportLine(context, 'Estado', _str(widget.sale['status'], 'COMPLETED')),
+          _reportLine(context, 'Reembolsado', _money(widget.sale['refunded_total'])),
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerRight,
