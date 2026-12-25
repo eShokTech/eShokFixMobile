@@ -291,24 +291,61 @@ class _EShokFixShellState extends State<EShokFixShell> {
       final openUpdate = await showDialog<bool>(
         context: context,
         barrierDismissible: true,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(Icons.system_update_alt, color: eShokPurple, size: 34),
-          title: const Text('Nueva actualización disponible'),
-          content: Text(
-            'eShokFix ${release.version} ya está disponible. '
-            'Puedes revisar e instalar la actualización sin borrar los datos locales.',
+        builder: (dialogContext) => Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 26, 22, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 66,
+                  height: 66,
+                  decoration: BoxDecoration(
+                    color: eShokPurpleLight.withValues(alpha: .34),
+                    borderRadius: BorderRadius.circular(21),
+                  ),
+                  child: const Icon(Icons.system_update_rounded, color: eShokPurple, size: 35),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'Hay una actualización nueva',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: eShokInk),
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          foregroundColor: eShokPurple,
+                          side: const BorderSide(color: Color(0xFFCBB9E8)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                        ),
+                        child: const Text('Después'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          backgroundColor: eShokPurple,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                        ),
+                        icon: const Icon(Icons.download_rounded, size: 18),
+                        label: const Text('Instalar'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Después'),
-            ),
-            FilledButton.icon(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              icon: const Icon(Icons.download_outlined),
-              label: const Text('Ver actualización'),
-            ),
-          ],
         ),
       );
 
@@ -565,6 +602,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
                   'mas' => 'Más módulos',
                   'busqueda' => 'Búsqueda',
                   'notificaciones' => 'Notificaciones',
+                  'garantias' => 'Centro de garantías',
                   _ => 'eShokFix',
                 },
                 style: const TextStyle(fontWeight: FontWeight.w800),

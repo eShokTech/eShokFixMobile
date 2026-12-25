@@ -452,23 +452,25 @@ class AppUpdatePage extends StatefulWidget {
 class _AppUpdatePageState extends State<AppUpdatePage> {
   final AppUpdateService _service = AppUpdateService();
   AppUpdateRelease? _release;
-  late String _status;
+  String _status = '';
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     _release = widget.initialRelease;
-    _status = widget.initialRelease == null
-        ? 'Consulta las publicaciones oficiales de eShokFix para buscar una versión nueva.'
-        : 'Nueva versión disponible: ${widget.initialRelease!.version}. APK verificado por tamaño y formato.';
+    if (_release != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_install());
+      });
+    }
   }
 
   Future<void> _check() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _status = 'Buscando actualización…';
-      _release = null;
     });
     try {
       final release = await _service.latestRelease();
@@ -478,12 +480,12 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       setState(() {
         _release = updateAvailable ? release : null;
         _status = updateAvailable
-            ? 'Nueva versión disponible: ${release.version}. APK verificado por tamaño y formato.'
-            : '¡YA ESTÁ ACTUALIZADO! Tienes instalada la última versión (${release.version}).';
+            ? 'Versión ${release.version} disponible.'
+            : 'Ya tienes la versión más reciente.';
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _status = 'No se pudo consultar la actualización: $error');
+      setState(() => _status = 'No se pudo buscar la actualización: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -506,17 +508,15 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
         );
         if (!mounted) return;
         setState(() {
-          _status = 'Autoriza a eShokFix en “Instalar apps desconocidas” y vuelve a tocar Instalar actualización.';
+          _status = 'Permite instalar apps de eShokFix y vuelve a tocar Instalar.';
         });
         return;
       }
-      setState(() => _status = 'Descarga completa. Abriendo el instalador de Android…');
-      await ExternalActivitySessionGuard.run(
-        () => _service.install(apk),
-      );
+      setState(() => _status = 'Descarga completa. Abriendo instalador…');
+      await ExternalActivitySessionGuard.run(() => _service.install(apk));
     } on PlatformException catch (error) {
       if (!mounted) return;
-      setState(() => _status = 'Android no pudo iniciar la instalación: ${error.message ?? error.code}');
+      setState(() => _status = 'No se pudo iniciar la instalación: ${error.message ?? error.code}');
     } catch (error) {
       if (!mounted) return;
       setState(() => _status = 'No se pudo preparar la actualización: $error');
@@ -526,67 +526,86 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      const SectionHeading(
-        'Actualizar eShokFix',
-        subtitle: 'Instala nuevas versiones sin borrar los datos locales.',
-      ),
-      const SizedBox(height: 12),
-      const Icon(Icons.system_update_alt, color: eShokPurple, size: 36),
-      const SizedBox(height: 10),
-      const Text(
-        'Actualización segura',
-        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-      ),
-      const SizedBox(height: 6),
-      const Text(
-        'La aplicación descarga el APK firmado desde la publicación oficial y abre el instalador del sistema Android. Android conserva los datos si la firma y el identificador de la aplicación coinciden.',
-        style: TextStyle(fontSize: 11, color: Color(0xFF81778D), height: 1.4),
-      ),
-      const SizedBox(height: 12),
-      Text(_status, style: const TextStyle(fontSize: 11, height: 1.4)),
-      const SizedBox(height: 14),
-      if (_release == null)
-        FilledButton.icon(
-          onPressed: _busy ? null : _check,
-          icon: _busy
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.refresh),
-          label: const Text('Buscar actualización'),
-        )
-      else
-        FilledButton.icon(
-          onPressed: _busy ? null : _install,
-          icon: _busy
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.download),
-          label: const Text('Instalar actualización'),
+  Widget build(BuildContext context) => PageFrame(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 28),
+        Center(
+          child: Container(
+            width: 112,
+            height: 112,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFF0E9FC), Color(0xFFE3D7F7)],
+              ),
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: [
+                BoxShadow(
+                  color: eShokPurple.withValues(alpha: .13),
+                  blurRadius: 26,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: const Icon(Icons.system_update_rounded, color: eShokPurple, size: 58),
+          ),
         ),
-      if (_release != null) ...[
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _check,
-          icon: const Icon(Icons.refresh),
-          label: const Text('Buscar de nuevo'),
+        const SizedBox(height: 30),
+        if (_status.isNotEmpty)
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: Text(
+              _status,
+              key: ValueKey(_status),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: Color(0xFF716780), height: 1.4),
+            ),
+          ),
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : _check,
+                icon: _busy && _release == null
+                    ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.refresh_rounded),
+                label: const Text('Buscar'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: eShokPurple,
+                  side: const BorderSide(color: Color(0xFFCBB9E8)),
+                  minimumSize: const Size.fromHeight(54),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _release == null || _busy ? null : _install,
+                icon: _busy
+                    ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.download_rounded),
+                label: const Text('Instalar'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: eShokPurple,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: const Color(0xFFE3DFE9),
+                  disabledForegroundColor: const Color(0xFF9991A4),
+                  minimumSize: const Size.fromHeight(54),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
-      const SizedBox(height: 12),
-      const Text(
-        'Nota: Android siempre solicita confirmar la instalación. No se puede instalar silenciosamente desde una aplicación normal.',
-        style: TextStyle(fontSize: 10, color: Color(0xFF81778D)),
-      ),
-    ],
+    ),
   );
 }
 

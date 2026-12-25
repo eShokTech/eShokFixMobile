@@ -97,23 +97,69 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
     final now = _now();
     await db.delete('deleted_order_history', where: 'purge_at<=?', whereArgs: [now]);
     return db.rawQuery('''
-      SELECT w.*, o.folio, c.name client_name, d.brand, d.model,
+      SELECT
+        w.id, w.order_id,
+        COALESCE(NULLIF(w.starts_at,''), o.received_at) AS starts_at,
+        CASE
+          WHEN COALESCE(o.warranty_days,w.days,0)>0
+            THEN datetime(COALESCE(NULLIF(w.starts_at,''),o.received_at),
+              '+' || COALESCE(o.warranty_days,w.days) || ' days')
+          ELSE w.ends_at
+        END AS ends_at,
+        COALESCE(o.warranty_days,w.days,0) AS days,
+        COALESCE(NULLIF(w.terms,''),'Garantía conforme a las condiciones registradas en el expediente.') AS terms,
+        CASE
+          WHEN COALESCE(o.warranty_days,w.days,0)<=0 THEN 'SIN_GARANTIA'
+          WHEN date(datetime(COALESCE(NULLIF(w.starts_at,''),o.received_at),
+              '+' || COALESCE(o.warranty_days,w.days) || ' days')) >= date(?) THEN 'VIGENTE'
+          ELSE 'VENCIDA'
+        END AS status,
+        COALESCE(NULLIF(w.type_id,''),o.warranty_type_id,'') AS type_id,
+        COALESCE(NULLIF(w.type_name,''),o.warranty_type_name,'') AS type_name,
+        COALESCE(NULLIF(w.coverage,''),o.warranty_coverage,'') AS coverage,
+        COALESCE(NULLIF(w.claim_process,''),o.warranty_claim_process,'') AS claim_process,
+        COALESCE(NULLIF(w.resolution,''),o.warranty_resolution,'') AS resolution,
+        COALESCE(NULLIF(w.conditions,''),o.warranty_conditions,'') AS conditions,
+        o.folio, c.name client_name, d.brand, d.model,
         0 AS was_order_deleted, '' AS deleted_at
       FROM warranties w
       JOIN service_orders o ON o.id=w.order_id
       JOIN clients c ON c.id=o.client_id
       LEFT JOIN devices d ON d.id=o.device_id
       UNION ALL
+      SELECT
+        -o.id AS id, o.id AS order_id, o.received_at AS starts_at,
+        datetime(o.received_at, '+' || o.warranty_days || ' days') AS ends_at,
+        o.warranty_days AS days,
+        'Garantía conforme a las condiciones registradas en el expediente.' AS terms,
+        CASE WHEN date(datetime(o.received_at, '+' || o.warranty_days || ' days')) >= date(?)
+          THEN 'VIGENTE' ELSE 'VENCIDA' END AS status,
+        COALESCE(o.warranty_type_id,'') AS type_id,
+        COALESCE(o.warranty_type_name,'') AS type_name,
+        COALESCE(o.warranty_coverage,'') AS coverage,
+        COALESCE(o.warranty_claim_process,'') AS claim_process,
+        COALESCE(o.warranty_resolution,'') AS resolution,
+        COALESCE(o.warranty_conditions,'') AS conditions,
+        o.folio, c.name client_name, d.brand, d.model,
+        0 AS was_order_deleted, '' AS deleted_at
+      FROM service_orders o
+      JOIN clients c ON c.id=o.client_id
+      LEFT JOIN devices d ON d.id=o.device_id
+      WHERE COALESCE(o.warranty_days,0)>0
+        AND COALESCE(o.is_demo,0)=0
+        AND NOT EXISTS (SELECT 1 FROM warranties existing WHERE existing.order_id=o.id)
+      UNION ALL
       SELECT h.id, h.original_order_id AS order_id, h.warranty_starts_at AS starts_at,
         h.warranty_ends_at AS ends_at, h.warranty_days AS days, h.warranty_terms AS terms,
-        CASE WHEN h.warranty_days>0 THEN 'VIGENTE' ELSE 'SIN_GARANTIA' END AS status,
+        CASE WHEN h.warranty_days>0 AND date(h.warranty_ends_at)>=date(?)
+          THEN 'VIGENTE' WHEN h.warranty_days>0 THEN 'VENCIDA' ELSE 'SIN_GARANTIA' END AS status,
         '' AS type_id, h.warranty_type_name AS type_name, h.warranty_coverage AS coverage,
         h.warranty_claim_process AS claim_process, h.warranty_resolution AS resolution,
         h.warranty_conditions AS conditions, h.folio, h.client_name, h.brand, h.model,
         1 AS was_order_deleted, h.deleted_at
       FROM deleted_order_history h WHERE h.purge_at>?
       ORDER BY id DESC
-    ''', [now]);
+    ''', [now, now, now, now]);
   }
   Future<List<Map<String, Object?>>> reportTechnicianSummary() async {
     if (!(canAccess('reports.orders.view') || canAccess('reports.view') || canAccess('reports.overview.view'))) {
