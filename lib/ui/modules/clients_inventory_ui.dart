@@ -91,8 +91,8 @@ class _ClientsPageState extends State<ClientsPage> {
                 child: GlassCard(child: Row(children: [
                   CircleAvatar(
                     radius: 23,
-                    backgroundColor: eShokPurpleLight.withValues(alpha: .35),
-                    foregroundColor: eShokPurple,
+                    backgroundColor: Theme.of(tileContext).colorScheme.secondaryContainer,
+                    foregroundColor: Theme.of(tileContext).colorScheme.secondary,
                     child: Text(_str(client['name'], '?').substring(0, 1).toUpperCase()),
                   ),
                   const SizedBox(width: 11),
@@ -248,7 +248,7 @@ class _ClientRecordPageState extends State<ClientRecordPage> {
               child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Container(width: 40, height: 40, decoration: BoxDecoration(
-                    color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(12)),
+                    color: Theme.of(context).colorScheme.secondaryContainer, borderRadius: BorderRadius.circular(12)),
                     child: Icon(Icons.smartphone_outlined, color: Theme.of(context).colorScheme.secondary)),
                   const SizedBox(width: 10),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
