@@ -53,6 +53,62 @@ Future<void> _recordInventoryMovement(
 }
 
 
+
+Future<void> _createDeviceCatalogTable(DatabaseExecutor db) async {
+  await db.execute('''CREATE TABLE IF NOT EXISTS device_catalog(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_type TEXT NOT NULL,
+    brand TEXT NOT NULL,
+    model TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(device_type, brand, model)
+  )''');
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_device_catalog_lookup ON device_catalog(device_type, brand, active, sort_order)');
+  const catalog = <String, List<String>>{
+    'Teléfono': [
+      'iPhone 17 Pro Max','iPhone 17 Pro','iPhone 17','iPhone Air',
+      'iPhone 16 Pro Max','iPhone 16 Pro','iPhone 16 Plus','iPhone 16','iPhone 16e',
+      'iPhone 15 Pro Max','iPhone 15 Pro','iPhone 15 Plus','iPhone 15',
+      'iPhone 14 Pro Max','iPhone 14 Pro','iPhone 14 Plus','iPhone 14',
+      'iPhone 13 Pro Max','iPhone 13 Pro','iPhone 13','iPhone 13 mini',
+      'iPhone 12 Pro Max','iPhone 12 Pro','iPhone 12','iPhone 12 mini',
+      'iPhone 11 Pro Max','iPhone 11 Pro','iPhone 11','iPhone XS Max','iPhone XS',
+      'iPhone XR','iPhone X','iPhone 8 Plus','iPhone 8','iPhone 7 Plus','iPhone 7',
+      'iPhone 6s Plus','iPhone 6s','iPhone SE (3.ª generación)',
+      'iPhone SE (2.ª generación)','iPhone SE (1.ª generación)',
+    ],
+    'Tablet': [
+      'iPad Pro 13 pulgadas (M4)','iPad Pro 11 pulgadas (M4)',
+      'iPad Pro 12.9 pulgadas (6.ª generación)','iPad Pro 11 pulgadas (4.ª generación)',
+      'iPad Pro 12.9 pulgadas (5.ª generación)','iPad Pro 11 pulgadas (3.ª generación)',
+      'iPad Air 13 pulgadas (M3)','iPad Air 11 pulgadas (M3)',
+      'iPad Air (5.ª generación)','iPad Air (4.ª generación)',
+      'iPad (A16)','iPad (10.ª generación)','iPad (9.ª generación)',
+      'iPad mini (A17 Pro)','iPad mini (6.ª generación)','iPad mini (5.ª generación)',
+    ],
+    'Computadora': [
+      'MacBook Air 13 pulgadas (M4)','MacBook Air 15 pulgadas (M4)',
+      'MacBook Air 13 pulgadas (M3)','MacBook Air 15 pulgadas (M3)',
+      'MacBook Pro 14 pulgadas (M4)','MacBook Pro 16 pulgadas (M4 Pro/Max)',
+      'MacBook Pro 14 pulgadas (M3)','MacBook Pro 16 pulgadas (M3 Pro/Max)',
+      'iMac 24 pulgadas (M4)','iMac 24 pulgadas (M3)',
+      'Mac mini (M4)','Mac mini (M4 Pro)','Mac Studio (M4 Max)',
+      'Mac Studio (M3 Ultra)','Mac Pro (M2 Ultra)',
+    ],
+  };
+  final batch = db.batch();
+  for (final entry in catalog.entries) {
+    for (var index = 0; index < entry.value.length; index++) {
+      batch.insert('device_catalog', {
+        'device_type': entry.key, 'brand': 'Apple',
+        'model': entry.value[index], 'sort_order': index,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+  }
+  await batch.commit(noResult: true);
+}
+
 Future<void> _createInventoryPriceHistoryTable(DatabaseExecutor db) async {
   await db.execute('''CREATE TABLE IF NOT EXISTS inventory_price_history(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -364,7 +420,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 28,
+      version: 29,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -539,8 +595,10 @@ class LocalStore {
         await _createPosDraftTicketsTable(db);
         await db.execute("CREATE INDEX IF NOT EXISTS idx_inventory_barcode ON inventory_items(barcode)");
         await _createLecturaTables(db);
+        await _createDeviceCatalogTable(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 29) await _createDeviceCatalogTable(db);
         if (oldVersion < 2) {
           await _createPurchaseTables(db);
         }
@@ -893,7 +951,7 @@ class LocalStore {
       if (check != 'ok') throw StateError('La copia no pasó la verificación de integridad de SQLite.');
       final versionRows = await verification.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
-      if (version < 1 || version > 28) {
+      if (version < 1 || version > 29) {
         throw StateError('La versión de la copia ($version) no es compatible con esta app.');
       }
       final requiredTables = await verification.rawQuery('''
