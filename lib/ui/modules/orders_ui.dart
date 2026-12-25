@@ -2913,7 +2913,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                     ...findingsSnap.data!.map((finding) => Container(
                       margin: const EdgeInsets.only(top: 7),
                       padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(color: eShokCanvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: eShokBorder)),
+                      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12), border: Border.all(color: Theme.of(context).dividerColor)),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(_str(finding['description']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                         Text('${_str(finding['status']) == 'APPROVED' ? 'Autorizada' : _str(finding['status']) == 'REJECTED' ? 'Rechazada' : 'Pendiente de autorización'} · ${_money(finding['quote_total'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
