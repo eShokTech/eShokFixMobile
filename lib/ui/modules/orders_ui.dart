@@ -1630,19 +1630,30 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: const Text('Evidencia de entrega'),
-        content: const Text('Registra una fotografía del equipo al momento de entregarlo. Si ya tomaste la foto fuera de eShokFix, puedes cargarla desde tu galería o archivos.'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Registra una fotografía del equipo al momento de entregarlo. Si ya tomaste la foto fuera de eShokFix, puedes cargarla desde tu galería o archivos.'),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(ctx, 'camera'),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Tomar foto ahora'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(ctx, 'gallery'),
+                icon: const Icon(Icons.upload_file_outlined),
+                label: const Text('Cargar imagen existente'),
+              ),
+            ],
+          ),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, null), child: const Text('Cancelar')),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.pop(ctx, 'gallery'),
-            icon: const Icon(Icons.upload_file_outlined),
-            label: const Text('Cargar imagen'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.pop(ctx, 'camera'),
-            icon: const Icon(Icons.photo_camera_outlined),
-            label: const Text('Tomar foto'),
-          ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, 'skip'),
             child: const Text('Continuar sin evidencia'),
@@ -1720,7 +1731,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(() => launchUrl(uri, mode: LaunchMode.externalApplication));
       if (mounted) {
         setState(_refresh);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(launched ? 'Evidencia de entrega guardada. Orden lista y WhatsApp abierto.' : 'Orden lista. No se pudo abrir WhatsApp.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          launched
+              ? (evidenceDecision == 'skip'
+                  ? 'Orden lista. Se registró que continuaste sin evidencia bajo tu responsabilidad; WhatsApp está abierto.'
+                  : 'Evidencia de entrega guardada. Orden lista y WhatsApp abierto.')
+              : (evidenceDecision == 'skip'
+                  ? 'Orden lista sin evidencia. La excepción quedó registrada.'
+                  : 'Orden lista. No se pudo abrir WhatsApp.'),
+        )));
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
