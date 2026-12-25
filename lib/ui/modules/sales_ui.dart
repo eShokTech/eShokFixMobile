@@ -1508,12 +1508,12 @@ class _SaleCartPageState extends State<SaleCartPage> with WidgetsBindingObserver
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 10,
-                                              color: line.hasWholesale ? eShokPurple : const Color(0xFF81778D),
+                                              color: line.hasWholesale ? eShokSelectedPalette.primary : const Color(0xFF81778D),
                                               fontWeight: line.hasWholesale ? FontWeight.w700 : FontWeight.normal,
                                             )),
                                           if (selected)
                                             const Text('Seleccionado para aplicar mayoreo',
-                                              style: TextStyle(fontSize: 9, color: eShokPurple, fontWeight: FontWeight.w700)),
+                                              style: TextStyle(fontSize: 9, color: eShokSelectedPalette.primary, fontWeight: FontWeight.w700)),
                                         ],
                                       ),
                                     ),
@@ -2472,7 +2472,7 @@ class _ScanProductBubble extends StatelessWidget {
               width: 62,
               height: 62,
               decoration: BoxDecoration(
-                color: eShokPurple,
+                color: eShokSelectedPalette.primary,
                 shape: BoxShape.circle,
                 border: Border.all(color: Colors.white, width: 2.5),
                 boxShadow: const [
