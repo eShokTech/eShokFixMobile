@@ -1056,43 +1056,94 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _themeSettings() => ValueListenableBuilder<String>(
     valueListenable: eShokThemePreference,
-    builder: (context, selected, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionHeading(
-          'Apariencia de eShokFix',
-          subtitle: 'Elige cómo se verá la aplicación. Aquí podremos incorporar más temas después.',
-        ),
-        const SizedBox(height: 12),
-        SegmentedButton<String>(
-          selected: {selected},
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: 'light', icon: Icon(Icons.light_mode_outlined), label: Text('Claro')),
-            ButtonSegment(value: 'dark', icon: Icon(Icons.dark_mode_outlined), label: Text('Oscuro')),
-            ButtonSegment(value: 'system', icon: Icon(Icons.brightness_auto_outlined), label: Text('Sistema')),
-          ],
-          onSelectionChanged: (values) async {
-            final value = values.first;
-            eShokThemePreference.value = value;
-            await widget.store.saveSetting('appearance.theme', value);
-          },
-        ),
-        const SizedBox(height: 12),
-        Text(
-          selected == 'dark'
-              ? 'Modo oscuro activado.'
-              : selected == 'system'
-                  ? 'eShokFix seguirá la apariencia del teléfono.'
-                  : 'Modo claro activado.',
-          style: const TextStyle(fontSize: 12, color: Color(0xFF81778D)),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Esta sección queda preparada para agregar nuevos temas en futuras versiones.',
-          style: TextStyle(fontSize: 11, color: Color(0xFF81778D)),
-        ),
-      ],
+    builder: (context, selectedMode, _) => ValueListenableBuilder<String>(
+      valueListenable: eShokColorThemePreference,
+      builder: (context, selectedColor, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeading(
+            'Apariencia de eShokFix',
+            subtitle: 'Personaliza la identidad visual de toda la aplicación.',
+          ),
+          const SizedBox(height: 14),
+          const Text('COLOR DE LA APLICACIÓN',
+            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .8, color: Color(0xFF81778D))),
+          const SizedBox(height: 9),
+          Wrap(
+            spacing: 9,
+            runSpacing: 9,
+            children: eShokThemePalettes.entries.map((entry) {
+              final palette = entry.value;
+              final selected = selectedColor == entry.key;
+              return SizedBox(
+                width: 142,
+                child: Material(
+                  color: selected ? palette.light.withValues(alpha: .20) : Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () async {
+                      eShokColorThemePreference.value = entry.key;
+                      await widget.store.saveSetting('appearance.color_theme', entry.key);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: selected ? palette.primary : const Color(0xFFE9E3F1),
+                          width: selected ? 1.8 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: palette.primary,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: palette.light, width: 4),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(palette.name,
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
+                              color: selected ? palette.primary : const Color(0xFF51495D)))),
+                          if (selected) Icon(Icons.check_circle, color: palette.primary, size: 17),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 20),
+          const Text('MODO DE VISUALIZACIÓN',
+            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .8, color: Color(0xFF81778D))),
+          const SizedBox(height: 9),
+          SegmentedButton<String>(
+            selected: {selectedMode},
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'light', icon: Icon(Icons.light_mode_outlined), label: Text('Claro')),
+              ButtonSegment(value: 'dark', icon: Icon(Icons.dark_mode_outlined), label: Text('Oscuro')),
+              ButtonSegment(value: 'system', icon: Icon(Icons.brightness_auto_outlined), label: Text('Sistema')),
+            ],
+            onSelectionChanged: (values) async {
+              final value = values.first;
+              eShokThemePreference.value = value;
+              await widget.store.saveSetting('appearance.theme', value);
+            },
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Tema ${eShokThemePalettes[selectedColor]?.name ?? 'Violeta'} · ${selectedMode == 'dark' ? 'Modo oscuro' : selectedMode == 'system' ? 'Apariencia del teléfono' : 'Modo claro'}.',
+            style: const TextStyle(fontSize: 12, color: Color(0xFF81778D)),
+          ),
+        ],
+      ),
     ),
   );
 
