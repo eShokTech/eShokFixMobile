@@ -97,7 +97,7 @@ ThemeData buildEShokFixTheme({String? colorTheme}) {
     canvasColor: Colors.white,
     fontFamily: 'Roboto',
     textTheme: textTheme,
-    iconTheme: const IconThemeData(color: textSecondary),
+    iconTheme: const IconThemeData(color: eShokPurpleLight),
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.white,
       foregroundColor: textPrimary,
