@@ -1549,11 +1549,17 @@ extension LocalStoreWorkshopOperations on LocalStore {
     if (diagnosticCharge > 0) requirePermission('orders.pay');
     final now = _now();
     await db.transaction((tx) async {
-      final rows = await tx.query('service_orders',
-        columns: ['folio', 'status'], where: 'id=?', whereArgs: [orderId], limit: 1);
+      final rows = await tx.rawQuery('''
+        SELECT o.folio, o.status,
+          EXISTS(SELECT 1 FROM diagnostic_reports dr
+            WHERE dr.order_id=o.id AND UPPER(dr.outcome)='UNREPAIRABLE') AS has_unrepairable_report
+        FROM service_orders o WHERE o.id=? LIMIT 1
+      ''', [orderId]);
       if (rows.isEmpty) throw StateError('Orden no encontrada.');
-      if (OrderWorkflow.normalizeStatus(rows.first['status']?.toString() ?? '') != 'NO_REPARABLE') {
-        throw StateError('Solo se pueden entregar equipos con diagnóstico no reparable.');
+      final currentStatus = OrderWorkflow.normalizeStatus(rows.first['status']?.toString() ?? '');
+      final hasUnrepairableReport = (rows.first['has_unrepairable_report'] as num?)?.toInt() == 1;
+      if (currentStatus != 'NO_REPARABLE' && !(currentStatus == 'LISTO' && hasUnrepairableReport)) {
+        throw StateError('Solo se pueden devolver equipos con diagnóstico no reparable.');
       }
       final evidence = await tx.query('evidences', columns: ['id'],
         where: 'order_id=? AND category=?', whereArgs: [orderId, 'ENTREGA'], limit: 1);
@@ -1578,7 +1584,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       await tx.update('service_orders', {'status': 'ENTREGADO', 'delivered_at': now,
         'total': amount, 'paid': amount, 'deposit': amount, 'warranty_days': 0},
         where: 'id=?', whereArgs: [orderId]);
-      await tx.insert('order_events', {'order_id': orderId, 'from_status': 'NO_REPARABLE',
+      await tx.insert('order_events', {'order_id': orderId, 'from_status': currentStatus,
         'to_status': 'ENTREGADO', 'description': amount > 0
           ? 'Equipo no reparable devuelto al cliente · diagnóstico cobrado ${amount.toStringAsFixed(2)}.'
           : 'Equipo no reparable devuelto al cliente · diagnóstico sin costo.',
