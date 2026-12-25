@@ -54,6 +54,43 @@ Future<void> _recordInventoryMovement(
 
 
 
+List<String> _sortedDeviceModels(String brand, List<String> models) {
+  final unique = models.toSet().toList();
+  if (brand == 'Apple') return unique;
+  int samsungGroup(String model) {
+    if (RegExp(r'Galaxy S\d+ Ultra', caseSensitive: false).hasMatch(model)) return 0;
+    if (RegExp(r'Galaxy Note', caseSensitive: false).hasMatch(model)) return 1;
+    if (RegExp(r'Galaxy S\d+', caseSensitive: false).hasMatch(model)) return 2;
+    if (RegExp(r'Galaxy Z', caseSensitive: false).hasMatch(model)) return 3;
+    if (RegExp(r'Galaxy A', caseSensitive: false).hasMatch(model)) return 4;
+    if (RegExp(r'Galaxy M', caseSensitive: false).hasMatch(model)) return 5;
+    if (RegExp(r'Galaxy F', caseSensitive: false).hasMatch(model)) return 6;
+    if (RegExp(r'Galaxy J', caseSensitive: false).hasMatch(model)) return 7;
+    return 8;
+  }
+  final tokens = RegExp(r'\d+|\D+');
+  int naturalCompare(String left, String right) {
+    final a = tokens.allMatches(left.toLowerCase()).map((m) => m.group(0)!).toList();
+    final b = tokens.allMatches(right.toLowerCase()).map((m) => m.group(0)!).toList();
+    for (var i = 0; i < a.length && i < b.length; i++) {
+      final an = int.tryParse(a[i]);
+      final bn = int.tryParse(b[i]);
+      final result = an != null && bn != null ? bn.compareTo(an) : a[i].compareTo(b[i]);
+      if (result != 0) return result;
+    }
+    return a.length.compareTo(b.length);
+  }
+  unique.sort((a, b) {
+    if (brand == 'Samsung') {
+      final group = samsungGroup(a).compareTo(samsungGroup(b));
+      if (group != 0) return group;
+    }
+    return naturalCompare(a, b);
+  });
+  return unique;
+}
+
+
 Future<void> _createDeviceCatalogTable(DatabaseExecutor db) async {
   await db.execute('''CREATE TABLE IF NOT EXISTS device_catalog(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -91,42 +128,6 @@ Future<void> _createDeviceCatalogTable(DatabaseExecutor db) async {
     'Teléfono|Sony': ['Sony Xperia 1 V','Sony Xperia 5 V','Sony Xperia 10 V','Sony Xperia 1 VI','Sony Xperia 1 VII','Sony Xperia 1 VIII','Sony Xperia 10 VI','Sony Xperia 10 VII','Sony Xperia 1 IV','Sony Xperia 5 IV','Sony Xperia 10 IV','Sony Xperia Ace III','Sony Xperia 1 III','Sony Xperia 5 III','Sony Xperia 10 III','Sony Xperia Pro-I','Sony Xperia 1 II','Sony Xperia 5 II','Sony Xperia 1','Sony Xperia 5','Sony Xperia 10 Plus','Sony Xperia 10','Sony Xperia XZ3','Sony Xperia XZ2 Premium','Sony Xperia XZ2 Compact','Sony Xperia XZ2','Sony Xperia XZ1','Sony Xperia XZ1 Compact','Sony Xperia XA2 Ultra','Sony Xperia XA2','Sony Xperia XA1 Plus','Sony Xperia XA1','Sony Xperia L3','Sony Xperia L2'],
     'Teléfono|TCL': ['TCL 40 NXTPAPER','TCL 40 XL','TCL 40 X 5G','TCL 40 XE 5G','TCL 40 SE','TCL 50 5G','TCL 50 Pro Nxtpaper','TCL 60 SE','TCL 60 NXTPAPER','TCL 60 XE NXTPAPER','TCL 30','TCL 30+','TCL 30 5G','TCL 30 SE','TCL 30E','TCL 30 XL','TCL 20 Pro 5G','TCL 20 5G','TCL 20 SE','TCL 20L+','TCL 20L','TCL 20S','TCL 20B','TCL 20Y','TCL 20E','TCL Plex','TCL 10 Pro','TCL 10L','TCL 10 SE'],
     'Teléfono|itel': ['itel S23+','itel S23','itel P55 5G','itel A70','itel A60s','itel P40+','itel S24','itel S25','itel S25 Ultra','itel A80','itel A90','itel City 100','itel P65','itel A60','itel A49','itel A27','itel A23S','itel P38','itel P38 Pro','itel S18','itel Vision 3','itel Vision 3 Turbo','itel S17','itel A58','itel A58 Pro','itel A56','itel A56 Pro','itel P37','itel P37 Pro','itel Vision 2','itel Vision 2s','itel A23 Pro','itel S15','itel S15 Pro','itel A55','itel A46','itel A44','itel A44 Pro','itel A32F','itel P33','itel P32','itel P31','itel A22','itel A15','itel A14','itel A11'],
-  List<String> _sortedDeviceModels(String brand, List<String> models) {
-    final unique = models.toSet().toList();
-    if (brand == 'Apple') return unique;
-    int samsungGroup(String model) {
-      if (RegExp(r'Galaxy S\d+ Ultra', caseSensitive: false).hasMatch(model)) return 0;
-      if (RegExp(r'Galaxy Note', caseSensitive: false).hasMatch(model)) return 1;
-      if (RegExp(r'Galaxy S\d+', caseSensitive: false).hasMatch(model)) return 2;
-      if (RegExp(r'Galaxy Z', caseSensitive: false).hasMatch(model)) return 3;
-      if (RegExp(r'Galaxy A', caseSensitive: false).hasMatch(model)) return 4;
-      if (RegExp(r'Galaxy M', caseSensitive: false).hasMatch(model)) return 5;
-      if (RegExp(r'Galaxy F', caseSensitive: false).hasMatch(model)) return 6;
-      if (RegExp(r'Galaxy J', caseSensitive: false).hasMatch(model)) return 7;
-      return 8;
-    }
-    final tokens = RegExp(r'\d+|\D+');
-    int naturalCompare(String left, String right) {
-      final a = tokens.allMatches(left.toLowerCase()).map((m) => m.group(0)!).toList();
-      final b = tokens.allMatches(right.toLowerCase()).map((m) => m.group(0)!).toList();
-      for (var i = 0; i < a.length && i < b.length; i++) {
-        final an = int.tryParse(a[i]);
-        final bn = int.tryParse(b[i]);
-        final result = an != null && bn != null ? bn.compareTo(an) : a[i].compareTo(b[i]);
-        if (result != 0) return result;
-      }
-      return a.length.compareTo(b.length);
-    }
-    unique.sort((a, b) {
-      if (brand == 'Samsung') {
-        final group = samsungGroup(a).compareTo(samsungGroup(b));
-        if (group != 0) return group;
-      }
-      return naturalCompare(a, b);
-    });
-    return unique;
-  }
-
   };
   final batch = db.batch();
   for (final entry in catalog.entries) {
