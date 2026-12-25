@@ -2631,7 +2631,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (status != 'ENTREGADO') ...[
             Row(
-              mainAxisAlignment: const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION'}.contains(status)
+              mainAxisAlignment: const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION', 'NO_REPARABLE'}.contains(status)
                   ? MainAxisAlignment.center : MainAxisAlignment.start,
               children: [
               AnimatedBuilder(
@@ -2640,11 +2640,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   final pulse = _statusGlowController.value;
                   final working = const {'DIAGNOSTICO', 'EN_REPARACION'}.contains(status);
                   final ready = status == 'LISTO';
+                  final unrepairable = status == 'NO_REPARABLE';
                   final cancelled = status == 'CANCELADO';
                   final completed = status == 'ENTREGADO';
                   final accent = cancelled
                       ? const Color(0xFFD34F61)
-                      : ready
+                      : unrepairable
+                          ? const Color(0xFF7A243E)
+                          : ready
                           ? const Color(0xFF299B68)
                           : completed
                               ? const Color(0xFF278C70)
@@ -2676,7 +2679,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                     child: Transform.scale(
                       scale: status == 'DIAGNOSTICO' ? 1 + pulse * .18 : 1,
                       child: Icon(
-                      status == 'DIAGNOSTICO'
+                      status == 'NO_REPARABLE'
+                          ? Icons.block_outlined
+                          : status == 'DIAGNOSTICO'
                           ? Icons.search
                           : status == 'EN_REPARACION'
                               ? Icons.build_circle_outlined
@@ -2721,11 +2726,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   'ESPERANDO_AUTORIZACION' => .42,
                   'EN_REPARACION' => .68,
                   'LISTO' => .88,
+                  'NO_REPARABLE' => .88,
                   'ENTREGADO' => 1,
                   _ => 0,
                 },
                 backgroundColor: eShokBorder,
-                color: status == 'DIAGNOSTICO' ? const Color(0xFF48A8E8) : status == 'ESPERANDO_AUTORIZACION' ? const Color(0xFF8D8798) : status == 'ENTREGADO' ? const Color(0xFF278C70) : status == 'CANCELADO' ? const Color(0xFFB65E69) : eShokPurple,
+                color: status == 'NO_REPARABLE' ? const Color(0xFF7A243E) : status == 'DIAGNOSTICO' ? const Color(0xFF48A8E8) : status == 'ESPERANDO_AUTORIZACION' ? const Color(0xFF8D8798) : status == 'ENTREGADO' ? const Color(0xFF278C70) : status == 'CANCELADO' ? const Color(0xFFB65E69) : eShokPurple,
               ),
             ),
             const SizedBox(height: 13),
@@ -2756,8 +2762,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                       Text(
                         _str(report['outcome']) == 'REPAIRABLE'
                             ? 'COTIZACIÓN  ${_money(report['quote_total'])}'
-                            : 'NO REPARABLE · LISTO PARA RECOGER',
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF48A8E8)),
+                            : 'NO REPARABLE · PENDIENTE DE ENTREGA',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF7A243E)),
                       ),
                       Text(_str(report['report_status']) == 'OPENED' ? 'WhatsApp abierto para enviar el informe.' : 'Informe guardado, pendiente de enviar.',
                         style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
@@ -2775,7 +2781,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 },
               ),
             ],
-            if (_str(o['service_name']) == 'Diagnóstico' && const {'ESPERANDO_AUTORIZACION', 'LISTO'}.contains(status)) ...[
+            if (_str(o['service_name']) == 'Diagnóstico' && const {'ESPERANDO_AUTORIZACION', 'LISTO', 'NO_REPARABLE'}.contains(status)) ...[
               const SizedBox(height: 8),
               FutureBuilder<Map<String, Object?>?>(
                 future: widget.store.latestDiagnosticReport(widget.orderId),
