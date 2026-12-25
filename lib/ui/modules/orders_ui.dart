@@ -1234,12 +1234,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                 ? 'Garantía vencida'
                 : 'Garantía vigente';
     final color = days <= 0
-        ? const Color(0xFF81778D)
+        ? const Color(0xFF7650B5)
         : start == null
-            ? const Color(0xFFB17A2B)
+            ? const Color(0xFF8D8798)
             : expired
-                ? const Color(0xFFB65E69)
-                : const Color(0xFF299B68);
+                ? const Color(0xFF7650B5)
+                : const Color(0xFF278C70);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1264,10 +1264,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: color.withValues(alpha: .35)),
                 ),
-                child: Row(children: [
-                  Icon(Icons.verified_user_outlined, color: color, size: 25),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(status, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 15))),
+                child: Stack(children: [
+                  Positioned.fill(child: IgnorePointer(child: ClipRRect(borderRadius: BorderRadius.circular(14), child: _WarrantyFireflies(color: color)))),
+                  Row(children: [
+                    Icon(Icons.verified_user_outlined, color: color, size: 25),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(status, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 15))),
+                  ]),
                 ]),
               ),
               const SizedBox(height: 14),
@@ -1306,9 +1309,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     final expired = expires != null && DateTime.now().isAfter(expires);
     final pending = days > 0 && start == null;
     final active = days > 0 && start != null && !expired;
-    final accent = days <= 0 ? const Color(0xFF81778D)
-        : pending ? const Color(0xFFB17A2B)
-        : expired ? const Color(0xFFB65E69) : const Color(0xFF278C70);
+    final accent = days <= 0 ? const Color(0xFF7650B5)
+        : pending ? const Color(0xFF8D8798)
+        : expired ? const Color(0xFF7650B5) : const Color(0xFF278C70);
+    final fireflyColor = active ? const Color(0xFF31A77D) : const Color(0xFF9568D8);
     final title = days <= 0 ? 'Sin garantía'
         : pending ? 'Garantía pendiente de inicio'
         : expired ? 'Garantía vencida' : 'Garantía vigente';
@@ -1327,7 +1331,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       child: Stack(children: [
         Positioned.fill(child: IgnorePointer(child: ClipRRect(
           borderRadius: BorderRadius.circular(15),
-          child: const _WarrantyFireflies(),
+          child: _WarrantyFireflies(color: fireflyColor),
         ))),
         Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
         Column(children: [
@@ -2715,10 +2719,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                       : ready
                           ? const Color(0xFF299B68)
                           : completed
-                              ? const Color(0xFF7650B5)
-                              : working
-                                  ? const Color(0xFFB56BFF)
-                                  : const Color(0xFF9A91A8);
+                              ? const Color(0xFF278C70)
+                              : status == 'DIAGNOSTICO'
+                                  ? const Color(0xFF48A8E8)
+                                  : status == 'ESPERANDO_AUTORIZACION'
+                                      ? const Color(0xFF8D8798)
+                                      : working
+                                          ? const Color(0xFFB56BFF)
+                                          : const Color(0xFF9A91A8);
                   return Container(
                     width: 48,
                     height: 48,
@@ -2737,7 +2745,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                         ),
                       ],
                     ),
-                    child: Icon(
+                    child: Transform.scale(
+                      scale: status == 'DIAGNOSTICO' ? 1 + pulse * .18 : 1,
+                      child: Icon(
                       status == 'DIAGNOSTICO'
                           ? Icons.search
                           : status == 'EN_REPARACION'
@@ -2753,19 +2763,21 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                                               : Icons.assignment_turned_in_outlined,
                       color: accent,
                       size: 25,
-                    ),
+                    )),
                   );
                 },
               ),
               const SizedBox(width: 11),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(OrderWorkflow.label(status), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: eShokInk)),
-                Text(
-                  status == 'EN_REPARACION' && _str(o['authorization_method']) == 'SERVICIO_PREAUTORIZADO'
-                      ? 'Servicio preautorizado desde la recepción. El técnico ya puede trabajar.'
-                      : OrderWorkflow.description(status),
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
-                ),
+                if (!const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION'}.contains(status))
+                  Text(OrderWorkflow.label(status), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: eShokInk)),
+                if (!const {'DIAGNOSTICO', 'ESPERANDO_AUTORIZACION'}.contains(status))
+                  Text(
+                    status == 'EN_REPARACION' && _str(o['authorization_method']) == 'SERVICIO_PREAUTORIZADO'
+                        ? 'Servicio preautorizado desde la recepción. El técnico ya puede trabajar.'
+                        : OrderWorkflow.description(status),
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF81778D)),
+                  ),
               ])),
               StatusChip(status: status),
             ]),
@@ -2784,7 +2796,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   _ => 0,
                 },
                 backgroundColor: eShokBorder,
-                color: status == 'CANCELADO' ? const Color(0xFFB65E69) : eShokPurple,
+                color: status == 'DIAGNOSTICO' ? const Color(0xFF48A8E8) : status == 'ESPERANDO_AUTORIZACION' ? const Color(0xFF8D8798) : status == 'ENTREGADO' ? const Color(0xFF278C70) : status == 'CANCELADO' ? const Color(0xFFB65E69) : eShokPurple,
               ),
             ),
             const SizedBox(height: 13),
@@ -2803,8 +2815,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             if (status == 'REGISTRADO' && _str(o['service_name']) != 'Diagnóstico')
               const Text('Activando automáticamente el trabajo preautorizado…', style: TextStyle(fontSize: 11, color: eShokPurple, fontWeight: FontWeight.w700)),
             if (status == 'DIAGNOSTICO' && _str(o['service_name']) == 'Diagnóstico' && _can('orders.manage')) ...[
-              const Text('El técnico registra las fallas y prepara el resultado para el cliente.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-              const SizedBox(height: 10),
+              const SizedBox(height: 2),
               FutureBuilder<Map<String, Object?>?>(
                 future: widget.store.latestDiagnosticReport(widget.orderId),
                 builder: (context, reportSnap) {
@@ -2815,9 +2826,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                       const SizedBox(height: 5),
                       Text(
                         _str(report['outcome']) == 'REPAIRABLE'
-                            ? 'Cotización propuesta: ${_money(report['quote_total'])}'
-                            : 'No reparable · equipo listo para recoger',
-                        style: const TextStyle(fontWeight: FontWeight.w800, color: eShokPurple),
+                            ? 'COTIZACIÓN  ${_money(report['quote_total'])}'
+                            : 'NO REPARABLE · LISTO PARA RECOGER',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF48A8E8)),
                       ),
                       Text(_str(report['report_status']) == 'OPENED' ? 'WhatsApp abierto para enviar el informe.' : 'Informe guardado, pendiente de enviar.',
                         style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
@@ -2846,14 +2857,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
                   return Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(color: eShokCanvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: eShokBorder)),
+                    decoration: BoxDecoration(color: const Color(0xFFF1F0F3), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFD6D2DC))),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(repairable ? 'Diagnóstico enviado para autorización' : 'Diagnóstico: reparación no viable',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: eShokPurple)),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF777180))),
                       const SizedBox(height: 5),
                       Text(_str(report['findings']), style: const TextStyle(fontSize: 11)),
                       if (_str(report['recommendation']).isNotEmpty) Text(_str(report['recommendation']), style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-                      if (repairable) Text('Cotización: ${_money(report['quote_total'])}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                      if (repairable) Padding(padding: const EdgeInsets.only(top: 7), child: Text('COTIZACIÓN  ${_money(report['quote_total'])}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF777180)))),
                       if (!repairable) const Text('El equipo está listo para recogerse. No se generó ningún cobro.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
                     ]),
                   );
@@ -5036,7 +5047,8 @@ Widget _settlementLine(String label, String value, {bool strong = false}) => Pad
 );
 
 class _WarrantyFireflies extends StatefulWidget {
-  const _WarrantyFireflies();
+  const _WarrantyFireflies({required this.color});
+  final Color color;
 
   @override
   State<_WarrantyFireflies> createState() => _WarrantyFirefliesState();
@@ -5059,15 +5071,16 @@ class _WarrantyFirefliesState extends State<_WarrantyFireflies>
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _controller,
     builder: (context, _) => CustomPaint(
-      painter: _WarrantyFireflyPainter(_controller.value),
+      painter: _WarrantyFireflyPainter(_controller.value, widget.color),
       size: Size.infinite,
     ),
   );
 }
 
 class _WarrantyFireflyPainter extends CustomPainter {
-  const _WarrantyFireflyPainter(this.progress);
+  const _WarrantyFireflyPainter(this.progress, this.color);
   final double progress;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -5086,15 +5099,15 @@ class _WarrantyFireflyPainter extends CustomPainter {
       final point = Offset(size.width * seed[0] + drift, size.height * seed[1]);
       final opacity = 0.22 + pulse * 0.58;
       canvas.drawCircle(point, 2.8 + pulse * 2.0, Paint()
-        ..color = const Color(0xFF9B72E8).withValues(alpha: opacity)
+        ..color = color.withValues(alpha: opacity)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7));
       canvas.drawCircle(point, 1.25, Paint()
-        ..color = const Color(0xFFD9C7FF).withValues(alpha: opacity + 0.12));
+        ..color = Color.lerp(color, Colors.white, .48)!.withValues(alpha: opacity + 0.12));
     }
   }
 
   @override
   bool shouldRepaint(covariant _WarrantyFireflyPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
