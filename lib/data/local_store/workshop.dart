@@ -1535,6 +1535,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
           'concept': 'Diagnóstico no reparable ${rows.first['folio']}',
           'reference': 'DIAGNOSTICO_NO_REPARABLE', 'payment_method': method,
           'related_order_id': orderId, 'created_at': now});
+        await tx.insert('sync_outbox', {
+          'entity': 'payment', 'entity_id': orderId, 'operation': 'CREATE',
+          'payload': jsonEncode({'amount': amount, 'method': method,
+            'reference': 'DIAGNOSTICO_NO_REPARABLE', 'folio': rows.first['folio']}),
+          'created_at': now,
+        });
       }
       await tx.update('service_orders', {'status': 'ENTREGADO', 'delivered_at': now,
         'total': amount, 'paid': amount, 'deposit': amount, 'warranty_days': 0},

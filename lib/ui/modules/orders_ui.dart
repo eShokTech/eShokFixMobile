@@ -1598,6 +1598,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     }
     if (!mounted) return;
 
+    final chargeEnabled = await widget.store.setting('orders.unrepairable_diagnostic_charge_enabled', fallback: '0') == '1';
+    final charge = double.tryParse((await widget.store.setting('orders.unrepairable_diagnostic_charge', fallback: '0')).replaceAll(',', '.')) ?? 0;
+    if (chargeEnabled && charge > 0 && !_can('orders.pay')) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No tienes permiso para cobrar el diagnóstico.')));
+      return;
+    }
     final order = await widget.store.order(widget.orderId);
     if (order == null || !mounted) return;
     final confirmed = await showDialog<bool>(
@@ -5307,14 +5313,15 @@ class _UnrepairableDeliveryPageState extends State<UnrepairableDeliveryPage> {
               const SizedBox(height: 12),
               const Text('Selecciona el medio de pago.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
               const SizedBox(height: 8),
-              SegmentedButton<String>(
-                selected: {_method},
-                segments: const [
-                  ButtonSegment(value: 'EFECTIVO', label: Text('Efectivo'), icon: Icon(Icons.payments_outlined)),
-                  ButtonSegment(value: 'TRANSFERENCIA', label: Text('Transferencia'), icon: Icon(Icons.account_balance_outlined)),
-                  ButtonSegment(value: 'TARJETA', label: Text('Tarjeta'), icon: Icon(Icons.credit_card_outlined)),
+              DropdownButtonFormField<String>(
+                initialValue: _method,
+                decoration: const InputDecoration(labelText: 'Medio de pago'),
+                items: const [
+                  DropdownMenuItem(value: 'EFECTIVO', child: Text('Efectivo')),
+                  DropdownMenuItem(value: 'TRANSFERENCIA', child: Text('Transferencia')),
+                  DropdownMenuItem(value: 'TARJETA', child: Text('Tarjeta')),
                 ],
-                onSelectionChanged: (values) => setState(() => _method = values.first),
+                onChanged: (value) { if (value != null) setState(() => _method = value); },
               ),
             ] else
               const Text('Este diagnóstico no genera ningún cobro. El equipo se entregará sin registrar un movimiento de caja.', style: TextStyle(fontSize: 12, color: Color(0xFF81778D), height: 1.4)),
