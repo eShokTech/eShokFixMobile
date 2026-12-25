@@ -1275,12 +1275,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         borderRadius: BorderRadius.circular(15),
         border: Border.all(color: accent.withValues(alpha: .24)),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
+      child: Stack(children: [
+        Positioned.fill(child: IgnorePointer(child: ClipRRect(
+          borderRadius: BorderRadius.circular(15),
+          child: const _WarrantyFireflies(),
+        ))),
+        Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(active ? Icons.verified_user_rounded : Icons.shield_outlined, color: accent, size: 23),
           const SizedBox(width: 9),
-          Expanded(child: Text('Garantía del equipo',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: accent))),
+          Text('Garantía del equipo',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: accent)),
+          const SizedBox(width: 9),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(color: accent.withValues(alpha: .10), borderRadius: BorderRadius.circular(18)),
@@ -1289,31 +1295,35 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         ]),
         const SizedBox(height: 10),
         if (days > 0) ...[
-          Text(type, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w800)),
+          Text(type, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: eShokInk, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(
             pending ? '$days días asignados. La vigencia inicia al liquidar el servicio.'
                 : '$days días de cobertura${start != null ? ' · Desde ${_date(start.toIso8601String())}' : ''}',
+            textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 11, color: Color(0xFF70677E)),
           ),
           if (expires != null)
             Padding(
               padding: const EdgeInsets.only(top: 3),
               child: Text('Vence: ${_date(expires.toIso8601String())}',
+                textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: accent)),
             ),
         ] else
           const Text('Esta orden no tiene una garantía asignada.',
+            textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11, color: Color(0xFF70677E))),
         if (_str(order['warranty_record_coverage'], _str(order['warranty_coverage'])).trim().isNotEmpty) ...[
           const SizedBox(height: 7),
           Text('Cobertura: ${_str(order['warranty_record_coverage'], _str(order['warranty_coverage']))}',
+            textAlign: TextAlign.center,
             maxLines: 3, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11, color: eShokInk)),
         ],
         const SizedBox(height: 6),
         Align(
-          alignment: Alignment.centerRight,
+          alignment: Alignment.center,
           child: TextButton.icon(
             onPressed: () => _showWarrantyRecord(order),
             icon: const Icon(Icons.open_in_new, size: 15),
@@ -1321,9 +1331,71 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             style: TextButton.styleFrom(foregroundColor: accent, visualDensity: VisualDensity.compact),
           ),
         ),
+        ]),
       ]),
     );
   }
+
+class _WarrantyFireflies extends StatefulWidget {
+  const _WarrantyFireflies();
+
+  @override
+  State<_WarrantyFireflies> createState() => _WarrantyFirefliesState();
+}
+
+class _WarrantyFirefliesState extends State<_WarrantyFireflies>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 7),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, _) => CustomPaint(
+      painter: _WarrantyFireflyPainter(_controller.value),
+      size: Size.infinite,
+    ),
+  );
+}
+
+class _WarrantyFireflyPainter extends CustomPainter {
+  const _WarrantyFireflyPainter(this.progress);
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    const seeds = <List<double>>[
+      [0.12, 0.24, 0.00], [0.31, 0.72, 0.19], [0.56, 0.18, 0.37],
+      [0.78, 0.63, 0.54], [0.91, 0.28, 0.71], [0.43, 0.88, 0.83],
+      [0.68, 0.43, 0.11], [0.20, 0.52, 0.63],
+    ];
+    for (final seed in seeds) {
+      final phase = (progress + seed[2]) % 1.0;
+      final pulse = (0.5 + 0.5 * math.sin(phase * math.pi * 2)).clamp(0.0, 1.0);
+      final drift = math.sin((phase + seed[2]) * math.pi * 2) * 5;
+      final point = Offset(size.width * seed[0] + drift, size.height * seed[1]);
+      final opacity = 0.08 + pulse * 0.34;
+      canvas.drawCircle(point, 2.0 + pulse * 1.2, Paint()
+        ..color = const Color(0xFF9B72E8).withValues(alpha: opacity)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+      canvas.drawCircle(point, 0.8, Paint()
+        ..color = const Color(0xFFD9C7FF).withValues(alpha: opacity + 0.12));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WarrantyFireflyPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
 
   Widget _warrantyBadge(Map<String, Object?> order) {
     final days = _num(order['warranty_days']).round();
@@ -1608,18 +1680,96 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     }
   }
 
+  Future<String?> _deliveryEvidenceFlow() async {
+    final existing = await widget.store.orderEvidence(widget.orderId);
+    if (existing.any((item) => _str(item['category']) == 'ENTREGA')) return 'saved';
+    if (!mounted) return null;
+    final choice = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Evidencia de entrega'),
+        content: const Text('Registra una fotografía del equipo al momento de entregarlo. Si ya tomaste la foto fuera de eShokFix, puedes cargarla desde tu galería o archivos.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, null), child: const Text('Cancelar')),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pop(ctx, 'gallery'),
+            icon: const Icon(Icons.upload_file_outlined),
+            label: const Text('Cargar imagen'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pop(ctx, 'camera'),
+            icon: const Icon(Icons.photo_camera_outlined),
+            label: const Text('Tomar foto'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'skip'),
+            child: const Text('Continuar sin evidencia'),
+          ),
+        ],
+      ),
+    );
+    if (choice == 'camera') {
+      final saved = await _evidence(requiredCategory: 'ENTREGA');
+      return saved ? 'saved' : null;
+    }
+    if (choice == 'gallery') {
+      final saved = await _evidence(requiredCategory: 'ENTREGA', fromGallery: true);
+      return saved ? 'saved' : null;
+    }
+    if (choice != 'skip' || !mounted) return null;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Continuar bajo tu responsabilidad'),
+        content: const Text('La orden se podrá finalizar sin fotografía de entrega. Esta excepción quedará registrada en la auditoría con el usuario que la autoriza y se sincronizará. ¿Confirmas que el equipo ya fue entregado y deseas continuar?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Volver')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB88945)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sí, continuar'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true ? 'skip' : null;
+  }
+
   Future<void> _status(String status) async {
+    var evidenceDecision = 'saved';
+    if (status == 'ENTREGADO') {
+      final decision = await _deliveryEvidenceFlow();
+      if (decision == null) return;
+      evidenceDecision = decision;
+    }
     final note = TextEditingController();
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: Text('Cambiar a ${OrderWorkflow.label(status)}'), content: TextField(controller: note, maxLines: 2, decoration: const InputDecoration(labelText: 'Nota del movimiento (opcional)')), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar'))]));
     if (ok != true) return;
-    try { await widget.store.setOrderStatus(widget.orderId, status, note: note.text); if (status == 'ENTREGADO') unawaited(AppSoundService.play(AppSound.orderDelivered)); if (mounted) setState(_refresh); }
-    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
-  }
-  Future<void> _notifyReady(Map<String, Object?> order) async {
-    final saved = await _evidence(requiredCategory: 'ENTREGA');
-    if (!saved || !mounted) return;
     try {
-      await widget.store.setOrderStatus(widget.orderId, 'LISTO');
+      await widget.store.setOrderStatus(
+        widget.orderId,
+        status,
+        note: note.text,
+        allowMissingDeliveryEvidence: evidenceDecision == 'skip',
+      );
+      if (status == 'ENTREGADO') unawaited(AppSoundService.play(AppSound.orderDelivered));
+      if (mounted) setState(_refresh);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _notifyReady(Map<String, Object?> order) async {
+    final evidenceDecision = await _deliveryEvidenceFlow();
+    if (evidenceDecision == null || !mounted) return;
+    try {
+      await widget.store.setOrderStatus(
+        widget.orderId,
+        'LISTO',
+        allowMissingDeliveryEvidence: evidenceDecision == 'skip',
+      );
       final refreshed = await widget.store.order(widget.orderId);
       final phone = _str(refreshed?['whatsapp']).isNotEmpty ? _str(refreshed?['whatsapp']) : _str(refreshed?['client_phone']);
       final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
@@ -2166,7 +2316,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     if (mounted) setState(_refresh);
   }
 
-  Future<bool> _evidence({String? requiredCategory}) async {
+  Future<bool> _evidence({String? requiredCategory, bool fromGallery = false}) async {
     if (_evidenceInProgress) return false;
     setState(() => _evidenceInProgress = true);
 
@@ -2175,18 +2325,34 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     try {
       // The camera is an in-app route. Leaving eShokFix from this route follows
       // the same logout rule as every other screen; no external-activity bypass.
-      final captured = await Navigator.of(context).push<List<XFile>>(
-        MaterialPageRoute(
-          builder: (_) => const OrderEvidenceCameraPage(),
-        ),
-      );
-      if (!mounted || captured == null || captured.isEmpty) return false;
+      final List<File> selectedFiles;
+      if (fromGallery) {
+        final picked = await FilePicker.platform.pickFiles(
+          type: FileType.image,
+          allowMultiple: true,
+          withData: false,
+        );
+        if (!mounted || picked == null || picked.files.isEmpty) return false;
+        selectedFiles = picked.files.map((item) {
+          final path = item.path;
+          if (path == null || path.isEmpty) {
+            throw StateError('No se pudo acceder a uno de los archivos seleccionados.');
+          }
+          return File(path);
+        }).toList();
+      } else {
+        final captured = await Navigator.of(context).push<List<XFile>>(
+          MaterialPageRoute(builder: (_) => const OrderEvidenceCameraPage()),
+        );
+        if (!mounted || captured == null || captured.isEmpty) return false;
+        selectedFiles = captured.map((item) => File(item.path)).toList();
+      }
 
       final docs = await getApplicationDocumentsDirectory();
       final evidenceDir = Directory(p.join(docs.path, 'evidence'));
       await evidenceDir.create(recursive: true);
-      for (var index = 0; index < captured.length; index++) {
-        final source = File(captured[index].path);
+      for (var index = 0; index < selectedFiles.length; index++) {
+        final source = selectedFiles[index];
         if (!await source.exists()) {
           throw StateError('La cámara no entregó una fotografía válida.');
         }
@@ -2844,7 +3010,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               label: const Text('Crear / imprimir etiqueta del equipo'),
             )),
             if (status == 'ENTREGADO') ...[
-              const Text('Esta orden ya fue entregada y está cerrada.', style: TextStyle(fontSize: 11, color: Color(0xFF258A62), fontWeight: FontWeight.w700)),
+              const Center(child: Text('Esta orden ya fue entregada y está cerrada.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, color: Color(0xFF258A62), fontWeight: FontWeight.w700))),
               if (balance <= 0.01 && _can('orders.view'))
                 Padding(
                   padding: const EdgeInsets.only(top: 10),

@@ -1540,7 +1540,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
     });
   }
 
-  Future<void> setOrderStatus(int id, String next, {String note = ''}) async {
+  Future<void> setOrderStatus(
+    int id,
+    String next, {
+    String note = '',
+    bool allowMissingDeliveryEvidence = false,
+  }) async {
     requirePermission('orders.manage');
     final canonicalNext = OrderWorkflow.normalizeStatus(next);
     if (canonicalNext == 'CANCELADO') {
@@ -1577,7 +1582,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         whereArgs: [id, 'ENTREGA'],
         limit: 1,
       );
-      if (deliveryEvidence.isEmpty) {
+      if (deliveryEvidence.isEmpty && !allowMissingDeliveryEvidence) {
         throw StateError('Antes de notificar al cliente, registra al menos una fotografía de cómo se entrega el equipo.');
       }
       final pendingFindings = await db.query(
@@ -1626,6 +1631,31 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       if (canonicalNext == 'LISTO') {
         await tx.insert('whatsapp_events', {'order_id': id, 'event_type': 'READY', 'message': 'Tu equipo está listo para recoger. Folio ${current['folio']}.', 'created_at': now});
+      }
+      if (allowMissingDeliveryEvidence) {
+        final operator = _authenticatedUser?.displayName ?? 'Usuario no identificado';
+        final detail = 'Continuó sin evidencia fotográfica de entrega bajo responsabilidad de $operator. Nota: ${note.trim().isEmpty ? 'Sin nota adicional.' : note.trim()}';
+        await tx.insert('audit_log', {
+          'entity': 'service_order',
+          'entity_id': id,
+          'action': 'DELIVERY_WITHOUT_EVIDENCE',
+          'detail': detail,
+          'created_at': now,
+        });
+        await tx.insert('sync_outbox', {
+          'entity': 'service_order',
+          'entity_id': id,
+          'operation': 'DELIVERY_WITHOUT_EVIDENCE',
+          'payload': jsonEncode({
+            'folio': current['folio'],
+            'operator': operator,
+            'status': canonicalNext,
+            'reason': note.trim(),
+            'evidence_missing': true,
+            'recorded_at': now,
+          }),
+          'created_at': now,
+        });
       }
       if (canonicalNext == 'ENTREGADO') {
         final evidenceRows = await tx.query(

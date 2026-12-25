@@ -105,6 +105,22 @@ class MainActivity : FlutterFragmentActivity() {
                 val mimeType = call.argument<String>("mimeType")
                     ?: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val existing = contentResolver.query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        arrayOf(MediaStore.Downloads._ID),
+                        "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?",
+                        arrayOf(fileName, Environment.DIRECTORY_DOWNLOADS + "/"),
+                        null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) Uri.withAppendedPath(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)).toString()
+                        ) else null
+                    }
+                    if (existing != null) {
+                        result.success(existing.toString())
+                        return@setMethodCallHandler
+                    }
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                         put(MediaStore.Downloads.MIME_TYPE, mimeType)
@@ -131,7 +147,7 @@ class MainActivity : FlutterFragmentActivity() {
                         throw IllegalStateException("No se pudo crear la carpeta Descargas.")
                     }
                     val destination = File(directory, fileName)
-                    destination.writeBytes(bytes)
+                    if (!destination.exists()) destination.writeBytes(bytes)
                     result.success(destination.absolutePath)
                 }
             } catch (error: Exception) {

@@ -723,14 +723,12 @@ class _DashboardPageState extends State<DashboardPage> {
             final quotes = quoteSnap.data ?? const [];
             return GlassCard(
               gradient: const LinearGradient(colors: [Color(0xFFF3ECFB), Color(0xFFFFFFFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Row(children: [
-                  Expanded(child: Text('Tu taller, bajo control', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: eShokInk))),
-                  SizedBox(width: 8),
-                  SizedBox(width: 106, height: 66, child: BrandLogo(fit: BoxFit.contain)),
-                ]),
-                const SizedBox(height: 10),
-                const SizedBox(height: 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                const SizedBox(width: 86, height: 48, child: BrandLogo(fit: BoxFit.contain)),
+                const SizedBox(height: 3),
+                const Text('Tu taller, bajo control', textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: eShokInk)),
+                const SizedBox(height: 9),
                 if (quoteSnap.hasError)
                   const Text('No se pudieron cargar las frases. Revisa la instalación de recursos.',
                     style: TextStyle(fontSize: 11, color: Color(0xFF9A3D50)))
@@ -740,17 +738,13 @@ class _DashboardPageState extends State<DashboardPage> {
                   const Text('No hay frases disponibles en el catálogo.',
                     style: TextStyle(fontSize: 11, color: Color(0xFF756A85)))
                 else ...[
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(width: 3, height: 54, decoration: BoxDecoration(
-                      color: eShokPurpleLight, borderRadius: BorderRadius.circular(4))),
-                    const SizedBox(width: 10),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('“${_str(quotes.first['text'])}”',
-                        style: const TextStyle(fontSize: 14, height: 1.4, color: eShokInk, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 5),
-                      Text('${_str(quotes.first['character'])} · ${_str(quotes.first['work'])}',
-                        style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
-                    ])),
+                  Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text('“${_str(quotes.first['text'])}”', textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13, height: 1.35, color: eShokInk, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Text('${_str(quotes.first['character'])} · ${_str(quotes.first['work'])}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 9, color: Color(0xFF81778D))),
                   ]),
                 ],
                 if (_activeDashboardAnnouncement != null) ...[
@@ -2058,13 +2052,12 @@ class MorePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PageFrame(child: ListView(children: [
-    const SectionHeading('Más módulos', subtitle: 'Herramientas de uso ocasional y administración'),
-    const SizedBox(height: 14),
+    const SizedBox(height: 2),
     GridView.count(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       crossAxisCount: 2,
-      childAspectRatio: 1.28,
+      childAspectRatio: 1.48,
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
       children: [
@@ -2102,8 +2095,8 @@ Widget _moduleTile(BuildContext context, String title, String sub, IconData icon
   onTap: () => open(view),
   borderRadius: BorderRadius.circular(18),
   child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Container(width: 40, height: 40, decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: eShokPurple)),
-    const Spacer(),
+    Container(width: 38, height: 38, decoration: BoxDecoration(color: eShokPurpleLight.withValues(alpha: .3), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: eShokPurple, size: 21)),
+    const SizedBox(height: 14),
     Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
     const SizedBox(height: 3),
     Text(sub, style: const TextStyle(fontSize: 9, color: Color(0xFF8B8296))),
