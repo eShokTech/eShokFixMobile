@@ -618,7 +618,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
                 icon: Badge(
                   isLabelVisible: count > 0,
                   label: Text(count > 99 ? '99+' : '$count'),
-                  child: Icon(Icons.notifications_outlined, color: Theme.of(context).colorScheme.primary),
+                  child: Icon(Icons.notifications_outlined, color: Theme.of(context).colorScheme.secondary),
                 ),
               );
             },
@@ -1948,7 +1948,7 @@ class _DashboardAnnouncementCard extends StatelessWidget {
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(14), border: Border.all(color: Theme.of(context).dividerColor)),
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Icon(Icons.campaign_outlined, color: Theme.of(context).colorScheme.primary),
+      Icon(Icons.campaign_outlined, color: Theme.of(context).colorScheme.secondary),
       const SizedBox(width: 9),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(_str(announcement['title']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
