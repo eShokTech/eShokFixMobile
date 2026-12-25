@@ -500,7 +500,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final normalizedContactType = const {'DIRECT', 'PICKUP', 'FAMILY'}.contains(contactType) ? contactType : 'DIRECT';
     final normalizedContactPhone = contactPhone.trim();
     if (normalizedContactType == 'PICKUP' && pickupTime.trim().isEmpty) throw ArgumentError('Indica la hora exacta en que el cliente pasará por el equipo.');
-    if ((normalizedContactType == 'FAMILY' || (normalizedContactType == 'DIRECT' && '${clientExists.first['phone'] ?? ''}'.trim().isEmpty && '${clientExists.first['whatsapp'] ?? ''}'.trim().isEmpty)) && normalizedContactPhone.isEmpty) throw ArgumentError('Registra el número de contacto para esta orden.');
+    if (normalizedContactType == 'FAMILY' && normalizedContactPhone.isEmpty) throw ArgumentError('Registra el número de contacto para esta orden.');
     for (final evidence in receptionEvidence) {
       final path = evidence['path']?.trim() ?? '';
       if (path.isEmpty) throw ArgumentError('La evidencia de recepción no tiene una ruta válida.');
