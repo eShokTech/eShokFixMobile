@@ -1233,6 +1233,9 @@ class _SettingsPageState extends State<SettingsPage> {
     _settingsRow(context, Icons.palette_outlined, 'Temas', 'Modo claro, oscuro y apariencia del sistema', () {
       _openSection('Temas', _themeSettings());
     }),
+    _settingsRow(context, Icons.school_outlined, 'Tutorial de inicio', 'Activar, desactivar o repetir el recorrido guiado', () {
+      _openSection('Tutorial de inicio', TutorialSettingsSection(store: widget.store));
+    }),
     _settingsRow(context, Icons.storefront_outlined, 'Datos del taller', 'Nombre, teléfonos, Facebook y dirección', () {
       _openSection('Datos del taller', _shopSettings());
     }),
@@ -1294,6 +1297,67 @@ class _SettingsPageState extends State<SettingsPage> {
 
 }
 
+
+class TutorialSettingsSection extends StatefulWidget {
+  const TutorialSettingsSection({super.key, required this.store});
+  final LocalStore store;
+  @override
+  State<TutorialSettingsSection> createState() => _TutorialSettingsSectionState();
+}
+
+class _TutorialSettingsSectionState extends State<TutorialSettingsSection> {
+  bool _enabled = true;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final value = await widget.store.setting('tutorial.enabled', fallback: '1');
+    if (mounted) setState(() { _enabled = value == '1'; _loaded = true; });
+  }
+
+  Future<void> _setEnabled(bool value) async {
+    setState(() => _enabled = value);
+    await widget.store.saveSetting('tutorial.enabled', value ? '1' : '0');
+  }
+
+  Future<void> _replay() async {
+    await widget.store.saveSetting('tutorial.completed', '0');
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => OnboardingTutorialPage(onFinished: () async {
+        await widget.store.saveSetting('tutorial.completed', '1');
+      }),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        value: _enabled,
+        onChanged: _loaded ? _setEnabled : null,
+        title: const Text('Mostrar tutorial al iniciar por primera vez', style: TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: const Text('Puedes desactivarlo cuando quieras. Si lo vuelves a activar y aún no se ha completado, aparecerá al entrar.', style: TextStyle(fontSize: 11)),
+      ),
+      const SizedBox(height: 12),
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: _loaded ? _replay : null,
+          icon: const Icon(Icons.replay_rounded),
+          label: const Text('Repetir tutorial ahora'),
+        ),
+      ),
+    ],
+  );
+}
 
 class PrinterTicketSettingsPage extends StatefulWidget {
   const PrinterTicketSettingsPage({super.key, required this.store});
