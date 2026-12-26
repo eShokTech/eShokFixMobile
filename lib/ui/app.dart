@@ -368,6 +368,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
   Timer? _updateCheckTimer;
   bool _updateCheckInProgress = false;
   int? _dismissedUpdateVersionCode;
+  final int _launchQuoteSeed = math.Random().nextInt(1 << 31);
   bool _interfaceTourActive = false;
   int _interfaceTourIndex = 0;
   Rect? _interfaceTourRect;
@@ -667,7 +668,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
   @override
   Widget build(BuildContext context) {
     Widget page = switch (_view) {
-      'inicio' => DashboardPage(store: widget.store, open: _open),
+      'inicio' => DashboardPage(store: widget.store, open: _open, launchQuoteSeed: _launchQuoteSeed),
       'cotizacion' => CotizacionPage(store: widget.store),
       'ordenes' => OrdersPage(store: widget.store, open: _open),
       'nueva_orden' => NewOrderPage(store: widget.store, onBack: _goBack, onCreated: _goBack),
@@ -985,9 +986,10 @@ class MetricCard extends StatelessWidget {
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key, required this.store, required this.open});
+  const DashboardPage({super.key, required this.store, required this.open, required this.launchQuoteSeed});
   final LocalStore store;
   final ValueChanged<String> open;
+  final int launchQuoteSeed;
   @override
   State<DashboardPage> createState() => _DashboardPageState();
 }
@@ -1007,14 +1009,10 @@ class _DashboardPageState extends State<DashboardPage> {
       final catalog = (jsonDecode(raw) as List<dynamic>)
           .cast<Map<String, Object?>>();
       if (catalog.isEmpty) return const [];
-      final storage = appSecureStorage;
-      final selectedId = await storage.read(
-        key: 'eshokfix.dashboard.quote.id',
-      );
-      final selected = catalog.where(
-        (quote) => '${quote['id']}' == selectedId,
-      ).toList();
-      return [selected.isEmpty ? catalog.first : selected.first];
+      // A new seed is created once per app session. Returning to Inicio
+      // keeps the same quote; a fresh app launch selects another one.
+      final selectedIndex = widget.launchQuoteSeed % catalog.length;
+      return [catalog[selectedIndex]];
     } catch (error) { throw StateError('No se pudo cargar el catálogo de frases: $error'); }
   }
   void _onStoreDataChanged() { if (mounted) setState(_refresh); }
