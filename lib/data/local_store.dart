@@ -999,8 +999,8 @@ class LocalStore {
       if (check != 'ok') throw StateError('La copia no pasó la verificación de integridad de SQLite.');
       final versionRows = await verification.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
-      if (version < 1 || version > 30) {
-        throw StateError('La versión de la copia ($version) no es compatible con esta app.');
+      if (version < 1 || version > 35) {
+        throw StateError('La versión de la copia ($version) no es compatible con esta app. La versión máxima admitida es 35.');
       }
       final requiredTables = await verification.rawQuery('''
         SELECT COUNT(*) total FROM sqlite_master
