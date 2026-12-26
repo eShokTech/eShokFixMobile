@@ -52,39 +52,88 @@ jobs:
           flutter-version: '3.50.1'
           cache: true
 
-      - name: Restore and validate official eShokFix logo
+      - name: Restore and prepare official eShokFix brand assets
         shell: bash
         run: |
           set -euo pipefail
           python -m pip install --disable-pip-version-check Pillow
           python - <<'PY'
-          import base64
+          import base64, math
           from io import BytesIO
           from pathlib import Path
-          from PIL import Image
+          from PIL import Image, ImageDraw, ImageFilter
 
           encoded = Path("assets/branding/eshokfix_user_master_256.png.b64").read_text(encoding="ascii").strip()
           raw = base64.b64decode(encoded, validate=True)
           with Image.open(BytesIO(raw)) as source:
               source.load()
               if source.format != "PNG" or source.size != (256, 256):
-                  raise SystemExit("User supplied master logo is not a valid 256x256 PNG.")
-              logo = source.convert("RGBA")
-              alpha = logo.getchannel("A")
-              bounds = alpha.getbbox()
-              if bounds is None:
-                  raise SystemExit("User supplied master logo is fully transparent.")
-              logo = logo.crop(bounds)
-              logo.thumbnail((940, 800), Image.Resampling.LANCZOS)
-              master = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
-              master.alpha_composite(logo, ((1024-logo.width)//2, (1024-logo.height)//2))
-              output = Path("assets/branding/eshokfix_logo.png")
-              master.save(output, format="PNG", optimize=True)
-          with Image.open(output) as check:
-              check.load()
-              if check.format != "PNG" or check.size != (1024, 1024) or check.mode != "RGBA":
-                  raise SystemExit("Transparent eShokFix master logo failed validation.")
-          print("User supplied eShokFix logo restored: transparent 1024x1024 PNG.")
+                  raise SystemExit("La imagen maestra de eShokFix no es un PNG 256x256 válido.")
+              rgba = source.convert("RGBA")
+
+          # El archivo original tiene fondo gris opaco. Separar el logo por
+          # diferencia cromática respecto al fondo, no por canal alfa.
+          pixels = rgba.load()
+          corners = [pixels[2,2][:3], pixels[253,2][:3], pixels[2,253][:3], pixels[253,253][:3]]
+          bg = tuple(sorted(c[i] for c in corners)[len(corners)//2] for i in range(3))
+          mask = Image.new("L", rgba.size, 0)
+          mp = mask.load()
+          for y in range(rgba.height):
+              for x in range(rgba.width):
+                  r,g,b,_ = pixels[x,y]
+                  distance = math.sqrt((r-bg[0])**2 + (g-bg[1])**2 + (b-bg[2])**2)
+                  mp[x,y] = max(0, min(255, int((distance-13)*12)))
+          mask = mask.filter(ImageFilter.GaussianBlur(0.35))
+          bounds = mask.point(lambda v: 255 if v > 12 else 0).getbbox()
+          if not bounds:
+              raise SystemExit("No se pudo detectar el contorno del logotipo sobre el fondo gris.")
+          left,top,right,bottom = bounds
+          pad = max(3, int(max(right-left,bottom-top)*0.025))
+          bounds = (max(0,left-pad), max(0,top-pad), min(256,right+pad), min(256,bottom+pad))
+          logo = rgba.crop(bounds)
+          logo.putalpha(mask.crop(bounds))
+          logo.thumbnail((1120, 520), Image.Resampling.LANCZOS)
+          master = Image.new("RGBA", (1200, 600), (0,0,0,0))
+          master.alpha_composite(logo, ((1200-logo.width)//2, (600-logo.height)//2))
+          branding = Path("assets/branding")
+          branding.mkdir(parents=True, exist_ok=True)
+          master.save(branding/"eshokfix_logo.png", format="PNG", optimize=True)
+
+          # Icono de aplicación: fondo tecnológico oscuro violeta, contorno
+          # blanco visible y logotipo grande centrado en zona segura adaptativa.
+          size = 1024
+          bg_img = Image.new("RGB", (size,size))
+          bp = bg_img.load()
+          for y in range(size):
+              for x in range(size):
+                  glow = max(0, 1-math.sqrt(((x-820)/700)**2+((y-160)/650)**2))
+                  bp[x,y] = (int(8+28*glow), int(13+5*glow), int(34+55*glow))
+          draw = ImageDraw.Draw(bg_img, "RGBA")
+          for offset in range(-160, 1200, 115):
+              draw.line((offset,0,offset+360,1024), fill=(135,72,190,35), width=2)
+          for x in range(40,1024,150):
+              for y in range(60,1024,150):
+                  draw.ellipse((x-3,y-3,x+3,y+3), fill=(118,185,255,75))
+          # Mantener el arte completo dentro de la máscara adaptativa circular.
+          mark = master.copy()
+          mark.thumbnail((820, 500), Image.Resampling.LANCZOS)
+          # Halo blanco suave y placa central para legibilidad del logotipo.
+          halo = Image.new("RGBA", mark.size, (255,255,255,0))
+          alpha = mark.getchannel("A").filter(ImageFilter.GaussianBlur(10))
+          halo.putalpha(alpha.point(lambda v: int(v*0.55)))
+          x0=(size-mark.width)//2; y0=(size-mark.height)//2
+          overlay=Image.new("RGBA",(size,size),(0,0,0,0))
+          overlay.alpha_composite(halo,(x0,y0))
+          overlay.alpha_composite(mark,(x0,y0))
+          final=Image.alpha_composite(bg_img.convert("RGBA"),overlay).convert("RGB")
+          final.save(branding/"eshokfix_app_icon.png",format="PNG",optimize=True)
+
+          for path, expected in [(branding/"eshokfix_logo.png",(1200,600)),(branding/"eshokfix_app_icon.png",(1024,1024))]:
+              with Image.open(path) as check:
+                  check.load()
+                  if check.format!="PNG" or check.size!=expected:
+                      raise SystemExit(f"Recurso de marca inválido: {path}")
+          print("Logotipo recortado y transparente; icono tecnológico 1024x1024 validado.")
           PY
 
       - name: Validate Flutter package version
@@ -156,37 +205,34 @@ jobs:
           EOF
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - name: Apply centered white eShokFix launcher icon
+      - name: Apply centered eShokFix launcher icon and splash
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_LOGO="assets/branding/eshokfix_logo.png"
-          ICON="/tmp/eshokfix_launcher.png"
           RES="android/app/src/main/res"
-          python - "$SOURCE_LOGO" "$ICON" <<'PY'
+          python - <<'PY'
+          from pathlib import Path
           from PIL import Image
-          import sys
-          with Image.open(sys.argv[1]) as source:
-              source.load()
-              if source.format != "PNG" or source.size != (1024, 1024) or source.mode != "RGBA":
-                  raise SystemExit("Transparent master logo is invalid.")
-              canvas = Image.new("RGBA", (1024, 1024), "white")
-              canvas.alpha_composite(source)
-              canvas.convert("RGB").save(sys.argv[2], format="PNG", optimize=True)
-          with Image.open(sys.argv[2]) as check:
-              check.load()
-              if check.format != "PNG" or check.size != (1024, 1024) or check.mode != "RGB":
-                  raise SystemExit("Launcher icon must be a valid 1024x1024 RGB PNG.")
-          print("Launcher icon generated from user supplied master logo.")
+          root=Path("assets/branding")
+          res=Path("android/app/src/main/res")
+          with Image.open(root/"eshokfix_logo.png") as im:
+              im.load()
+              if im.size!=(1200,600) or im.mode!="RGBA":
+                  raise SystemExit("El logotipo compartido debe ser PNG RGBA 1200x600.")
+              im.save(res/"drawable-nodpi/eshokfix_logo_foreground.png", optimize=True)
+          with Image.open(root/"eshokfix_app_icon.png") as im:
+              im.load()
+              if im.size!=(1024,1024) or im.mode!="RGB":
+                  raise SystemExit("El icono debe ser PNG RGB 1024x1024.")
+              for density in ("mdpi","hdpi","xhdpi","xxhdpi","xxxhdpi"):
+                  target=res/f"mipmap-{density}"
+                  target.mkdir(parents=True,exist_ok=True)
+                  im.save(target/"ic_launcher.png",optimize=True)
+                  im.save(target/"ic_launcher_round.png",optimize=True)
+          print("Icono y logotipo aplicados a recursos Android.")
           PY
           mkdir -p "$RES/drawable-nodpi"
-          cp "$ICON" "$RES/drawable-nodpi/eshokfix_logo_foreground.png"
-          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            mkdir -p "$RES/mipmap-$density"
-            cp "$ICON" "$RES/mipmap-$density/ic_launcher.png"
-            cp "$ICON" "$RES/mipmap-$density/ic_launcher_round.png"
-          done
-          echo "Applied user supplied eShokFix logo to Android launcher resources."
+          echo "Recursos Android actualizados desde los artes de marca validados."
 
       - name: Build signed update APK
         if: steps.signing.outputs.ready == 'true'
