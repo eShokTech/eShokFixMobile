@@ -896,9 +896,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
 }
 
 
-Widget _field(TextEditingController c, String label, {bool required = false, bool number = false, int lines = 1, ValueChanged<String>? onChanged}) => TextFormField(
+Widget _field(TextEditingController c, String label, {bool required = false, bool number = false, int lines = 1, String? hint, ValueChanged<String>? onChanged}) => TextFormField(
   controller: c, maxLines: lines, onChanged: onChanged, keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-  decoration: InputDecoration(labelText: label, isDense: true), validator: required ? (v) => (v == null || v.trim().isEmpty) ? 'Campo requerido' : null : null,
+  decoration: InputDecoration(labelText: label, hintText: hint, isDense: true), validator: required ? (v) => (v == null || v.trim().isEmpty) ? 'Campo requerido' : null : null,
 );
 
  
