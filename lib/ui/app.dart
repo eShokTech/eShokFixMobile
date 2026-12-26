@@ -377,13 +377,15 @@ class _EShokFixShellState extends State<EShokFixShell> {
     (view: 'inicio', target: 'home_shortcuts', title: 'Accesos rápidos', description: 'Abre cotizaciones, consulta precios, registra equipos o inicia una venta.'),
     (view: 'inicio', target: 'home_reports', title: 'Reportes del taller', description: 'Revisa los acumulados y entra a los reportes detallados.'),
     (view: 'ordenes', target: 'orders_search', title: 'Buscar órdenes', description: 'Localiza una orden por folio, cliente, teléfono o modelo.'),
+    (view: 'ordenes', target: 'orders_new', title: 'Registrar una orden', description: 'Usa Nueva para recibir un equipo y crear su expediente de servicio.'),
     (view: 'ordenes', target: 'orders_filters', title: 'Filtrar por estado', description: 'Muestra únicamente las órdenes que estén en el estado seleccionado.'),
     (view: 'ordenes', target: 'orders_list', title: 'Órdenes registradas', description: 'Toca una tarjeta para consultar el expediente y continuar el servicio.'),
     (view: 'ordenes', target: 'orders_qr', title: 'Lector QR', description: 'Escanea la etiqueta de una orden para abrirla rápidamente.'),
     (view: 'clientes', target: 'clients_search', title: 'Buscar clientes', description: 'Encuentra personas por nombre o número telefónico.'),
+    (view: 'clientes', target: 'clients_new', title: 'Registrar un cliente', description: 'Usa Nuevo para guardar sus datos y relacionar sus equipos.'),
     (view: 'clientes', target: 'clients_list', title: 'Directorio de clientes', description: 'Abre una ficha para consultar sus equipos y órdenes relacionadas.'),
     (view: 'caja', target: 'sales_new', title: 'Nueva venta', description: 'Busca o escanea productos, agrégalos y continúa al cobro.'),
-    (view: 'caja', target: 'sales_recent', title: 'Ventas recientes', description: 'Consulta los tickets y abre una operación para ver sus detalles.'),
+    (view: 'caja', target: 'sales_history', title: 'Historial de ventas', description: 'Consulta los tickets y abre una operación para ver sus detalles.'),
     (view: 'mas', target: 'more_modules', title: 'Más módulos', description: 'Accede a inventario, cortes, proveedores, garantías, reportes, licencia y configuración.'),
   ];
 
