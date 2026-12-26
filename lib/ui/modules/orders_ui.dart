@@ -5318,7 +5318,7 @@ class _DiagnosticReportPageState extends State<_DiagnosticReportPage> {
               title: const Text('Aplicar descuento', style: TextStyle(fontWeight: FontWeight.w800)),
               subtitle: const Text('Si está desactivado, no aparecerá en el mensaje al cliente.'),
               value: _discountEnabled,
-              activeColor: eShokPurple,
+              activeThumbColor: eShokPurple,
               onChanged: (value) => setState(() => _discountEnabled = value),
             ),
             if (_discountEnabled) ...[
