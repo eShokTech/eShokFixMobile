@@ -870,7 +870,7 @@ class _InterfaceTourOverlay extends StatelessWidget {
     final cardAtTop = rect != null && rect!.center.dy > constraints.maxHeight * .58;
     return Stack(children: [
       Positioned.fill(child: CustomPaint(painter: _SpotlightPainter(rect?.inflate(8)))),
-      Positioned(top: MediaQuery.of(context).padding.top + (index == 1 ? 68 : 5), right: 10, child: Material(
+      Positioned(top: MediaQuery.of(context).padding.top + (index == 0 ? 68 : 5), right: 10, child: Material(
         color: Theme.of(context).colorScheme.surface, shape: const CircleBorder(), elevation: 5,
         child: IconButton(tooltip: 'Cerrar tutorial', onPressed: onClose, icon: const Icon(Icons.close_rounded)),
       )),
