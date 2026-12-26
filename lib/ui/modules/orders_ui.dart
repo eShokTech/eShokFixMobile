@@ -460,7 +460,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
 
   @override
   void dispose() {
-    for (final c in [_brand,_model,_failure,_condition,_accessories,_technician,_imei,
+    for (final c in [_brand,_model,_modelCode,_failure,_condition,_accessories,_technician,_imei,
       _serial,_labor,_parts,_discount,_deposit,_notes,_accessValue,_orderContactPhone]) {
       c.dispose();
     }
@@ -3129,6 +3129,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
         const SizedBox(height: 8),
         GlassCard(child: Column(children: [
           _detail('Servicio', _str(o['service_name'], 'Diagnóstico')),
+          _detail('Modelo numérico', _str(o['model_code'])),
           _detail('Falla reportada', _str(o['failure_description'])), _detail('Diagnóstico', _str(o['diagnosis'], 'Pendiente')), _detail('IMEI', _str(o['imei'], 'No registrado')), _detail('Serie', _str(o['serial'], 'No registrada')), _detail('Color', _str(o['color'], 'No registrado')), _detail('Accesorios', _str(o['accessories'], 'No registrados')), _detail('Estado físico', _str(o['condition_note'], 'No registrado')), _detail('Técnico', _str(o['technician'], 'Sin asignar')),
         ])),
         const SizedBox(height: 12),
