@@ -40,6 +40,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/1000003537.png
-    - assets/branding/eshokfix_app_icon.png
+    - assets/branding/1798279786669.jpg
     - assets/sounds/
     - assets/data/daily_quotes.json
