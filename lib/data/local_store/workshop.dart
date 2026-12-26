@@ -487,6 +487,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
           'warranty_ends_at': warrantyEnd,
           'client_id': clientId,
           'device_id': deviceId,
+          'model_code': modelCode.trim(),
           'total': nextTotal,
           'paid': nextPaid,
           'updated_at': now,
@@ -634,7 +635,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       await tx.insert('sync_outbox', {
         'entity': 'service_order', 'entity_id': orderId, 'operation': 'CREATE',
-        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED', 'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado', 'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO', 'authorized_at': isDiagnosticService ? null : now, 'total': computedTotal, 'contact_type': normalizedContactType, 'contact_phone': normalizedContactPhone, 'pickup_time': pickupTime.trim()}),
+        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED', 'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado', 'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO', 'authorized_at': isDiagnosticService ? null : now, 'total': computedTotal, 'model_code': modelCode.trim(), 'contact_type': normalizedContactType, 'contact_phone': normalizedContactPhone, 'pickup_time': pickupTime.trim()}),
         'created_at': now,
       });
       for (final evidence in receptionEvidence) {
