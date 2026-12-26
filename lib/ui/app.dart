@@ -372,6 +372,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
   int _interfaceTourIndex = 0;
   Rect? _interfaceTourRect;
   static const _interfaceTourSteps = <({String view, String target, String title, String description})>[
+    (view: 'inicio', target: 'home_admin', title: 'Administrar usuarios', description: 'Abre este icono para cambiar de usuario o cerrar la sesión del taller.'),
     (view: 'inicio', target: 'home_search', title: 'Búsqueda del taller', description: 'Encuentra clientes, equipos y órdenes desde un solo lugar.'),
     (view: 'inicio', target: 'home_notifications', title: 'Notificaciones', description: 'Consulta avisos y actividades pendientes del taller.'),
     (view: 'inicio', target: 'home_shortcuts', title: 'Accesos rápidos', description: 'Abre cotizaciones, consulta precios, registra equipos o inicia una venta.'),
@@ -712,6 +713,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
             : Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: PopupMenuButton<String>(
+                  key: _interfaceTourKey('home_admin'),
                   tooltip: 'Cuenta de usuario',
                   onSelected: (value) {
                     if (value == 'switch' || value == 'logout') widget.onLogout();
@@ -868,7 +870,7 @@ class _InterfaceTourOverlay extends StatelessWidget {
     final cardAtTop = rect != null && rect!.center.dy > constraints.maxHeight * .58;
     return Stack(children: [
       Positioned.fill(child: CustomPaint(painter: _SpotlightPainter(rect?.inflate(8)))),
-      Positioned(top: MediaQuery.of(context).padding.top + 5, right: 10, child: Material(
+      Positioned(top: MediaQuery.of(context).padding.top + (index == 1 ? 68 : 5), right: 10, child: Material(
         color: Theme.of(context).colorScheme.surface, shape: const CircleBorder(), elevation: 5,
         child: IconButton(tooltip: 'Cerrar tutorial', onPressed: onClose, icon: const Icon(Icons.close_rounded)),
       )),
