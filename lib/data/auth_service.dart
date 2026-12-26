@@ -599,11 +599,18 @@ class AuthService {
     final role = (user['role'] as String? ?? '').toUpperCase();
     if (role == 'ADMIN') return true;
     final raw = user['permissions_json'] as String? ?? '';
-    if (raw.isNotEmpty) {
+    // An explicit permission set is authoritative, including an empty set.
+    // Legacy role defaults apply only to rows that predate permissions_json.
+    if (raw.trim().isNotEmpty) {
       try {
         final decoded = jsonDecode(raw);
-        if (decoded is List) return decoded.whereType<String>().contains(permission);
-      } catch (_) {}
+        if (decoded is List) {
+          return decoded.whereType<String>().contains(permission);
+        }
+      } catch (_) {
+        // Corrupt explicit permissions must fail closed, never grant role defaults.
+      }
+      return false;
     }
     return can(role, permission);
   }
