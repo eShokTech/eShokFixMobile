@@ -1923,9 +1923,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
       final international = digits.length == 10 ? '52$digits' : digits;
       final folio = _str(refreshed?['folio'], _str(order['folio']));
       final device = '${_str(refreshed?['brand'], _str(order['brand']))} ${_str(refreshed?['model'], _str(order['model']))}'.trim();
+      final discountAmount = _num(result['discount']);
+      final discountLine = result['discount_enabled'] == true && discountAmount > 0
+          ? '\\nDescuento aplicado: -${_money(discountAmount)}'
+          : '';
       final message = isRepairable
-          ? 'Hola ${_str(refreshed?['client_name'], _str(order['client_name']))}. Te compartimos el resultado del diagnóstico de tu equipo $device, folio $folio.\n\nFalla(s) encontrada(s):\n${_str(result['findings'])}\n\nReparación propuesta: ${_str(result['service'])}\n${_str(result['recommendation'])}\n\nCotización: ${_money(_num(result['labor']) + _num(result['parts']) - _num(result['discount']))}\n\n¿Nos autorizas realizar esta reparación? Responde a este mensaje para registrar tu autorización.'
-          : 'Hola ${_str(refreshed?['client_name'], _str(order['client_name']))}. Terminamos el diagnóstico de tu equipo $device, folio $folio.\n\nFalla(s) encontrada(s):\n${_str(result['findings'])}\n\nResultado: No es posible realizar una reparación viable.\nMotivo: ${_str(result['recommendation'])}\n\nTu equipo está disponible para recogerlo en el taller.';
+          ? 'Hola ${_str(refreshed?['client_name'], _str(order['client_name']))}. Te compartimos el resultado del diagnóstico de tu equipo $device, folio $folio.\\n\\nFalla(s) encontrada(s):\\n${_str(result['findings'])}\\n\\nReparación propuesta: ${_str(result['service'])}\\n${_str(result['recommendation'])}\\n\\nCosto de reparación: ${_money(_num(result['labor']))}$discountLine\\nTotal a pagar: ${_money(_num(result['labor']) - discountAmount)}\\n\\n¿Nos autorizas realizar esta reparación? Responde a este mensaje para registrar tu autorización.'
+          : 'Hola ${_str(refreshed?['client_name'], _str(order['client_name']))}. Terminamos el diagnóstico de tu equipo $device, folio $folio.\\n\\nFalla(s) encontrada(s):\\n${_str(result['findings'])}\\n\\nResultado: No es posible realizar una reparación viable.\\nMotivo: ${_str(result['recommendation'])}\\n\\nTu equipo está disponible para recogerlo en el taller.';
       final uri = Uri.https('wa.me', '/${international.isEmpty ? '' : international}', {'text': message});
       final launched = await ExternalActivitySessionGuard.launchAndWaitForResume(
         () => launchUrl(uri, mode: LaunchMode.externalApplication),
@@ -5216,16 +5220,27 @@ class _DiagnosticReportPage extends StatefulWidget {
 
 class _DiagnosticReportPageState extends State<_DiagnosticReportPage> {
   bool _repairable = true;
+  bool _discountEnabled = false;
+  bool _discountIsPercent = false;
   late String _selectedService = _str(widget.services.first['name']);
+
+  double get _repairCost => _num(widget.labor.text);
+  double get _discountInput => _num(widget.discount.text);
+  double get _discountAmount => !_discountEnabled ? 0 : FinancialRules.money(
+      _discountIsPercent
+          ? _repairCost * (_discountInput.clamp(0, 100) / 100)
+          : _discountInput.clamp(0, _repairCost));
+  double get _quoteTotal => FinancialRules.money((_repairCost - _discountAmount).clamp(0, double.infinity));
 
   Map<String, Object?> _result() => {
     'repairable': _repairable,
     'findings': widget.findings.text,
     'recommendation': widget.recommendation.text,
     'service': _selectedService,
-    'labor': _num(widget.labor.text),
-    'parts': _num(widget.parts.text),
-    'discount': _num(widget.discount.text),
+    'labor': _repairCost,
+    'parts': 0.0,
+    'discount': _discountAmount,
+    'discount_enabled': _discountEnabled,
   };
 
   @override
@@ -5296,20 +5311,47 @@ class _DiagnosticReportPageState extends State<_DiagnosticReportPage> {
             TextField(
               controller: widget.labor,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Mano de obra / servicio'),
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Costo de la reparación total',
+                hintText: 'Incluye mano de obra y refacciones',
+                prefixText: r'$ ',
+              ),
             ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: widget.parts,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Refacciones'),
+            const SizedBox(height: 12),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Aplicar descuento', style: TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: const Text('Si está desactivado, no aparecerá en el mensaje al cliente.'),
+              value: _discountEnabled,
+              activeColor: eShokPurple,
+              onChanged: (value) => setState(() => _discountEnabled = value),
             ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: widget.discount,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Descuento'),
-            ),
+            if (_discountEnabled) ...[
+              const SizedBox(height: 8),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Monto fijo'), icon: Icon(Icons.attach_money)),
+                  ButtonSegment(value: true, label: Text('Porcentaje'), icon: Icon(Icons.percent)),
+                ],
+                selected: {_discountIsPercent},
+                onSelectionChanged: (value) => setState(() => _discountIsPercent = value.first),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: widget.discount,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: _discountIsPercent ? 'Porcentaje de descuento' : 'Monto del descuento',
+                  suffixText: _discountIsPercent ? '%' : null,
+                  prefixText: _discountIsPercent ? null : r'$ ',
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text('Descuento aplicado: ${_money(_discountAmount)}',
+                style: const TextStyle(fontSize: 12, color: eShokPurple, fontWeight: FontWeight.w700)),
+            ],
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(17),
@@ -5322,10 +5364,8 @@ class _DiagnosticReportPageState extends State<_DiagnosticReportPage> {
                   const Expanded(
                     child: Text('Total de cotización', style: TextStyle(fontWeight: FontWeight.w800)),
                   ),
-                  Text(
-                    _money(_num(widget.labor.text) + _num(widget.parts.text) - _num(widget.discount.text)),
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: eShokPurple),
-                  ),
+                  Text(_money(_quoteTotal),
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: eShokPurple)),
                 ],
               ),
             ),
