@@ -52,6 +52,7 @@ class _ClientsPageState extends State<ClientsPage> {
       if (_can('clients.manage')) ...[
         const SizedBox(width: 8),
         FilledButton.icon(
+          key: _interfaceTourKey('clients_new'),
           onPressed: () => _edit(),
           icon: const Icon(Icons.person_add_alt_1, size: 17),
           label: const Text('Nuevo'),
