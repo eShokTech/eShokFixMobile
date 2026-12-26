@@ -7,7 +7,7 @@ class BrandLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Image.asset(
-    'assets/branding/eshokfix_logo.png',
+    'assets/branding/1000003537.png',
     fit: fit,
     alignment: Alignment.center,
     semanticLabel: 'eShokFix',
