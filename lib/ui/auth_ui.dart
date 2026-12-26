@@ -347,7 +347,7 @@ class _AuthScaffold extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const SizedBox(width: 220, height: 114, child: BrandLogo(fit: BoxFit.contain)),
+              const SizedBox(width: 250, height: 144, child: BrandLogo(fit: BoxFit.contain)),
               const SizedBox(height: 22),
               Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
               const SizedBox(height: 8),
