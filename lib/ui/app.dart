@@ -234,6 +234,116 @@ List<pw.Widget> _ticketBusinessHeader(Map<String, String> business) => [
     ),
 ];
 
+class OnboardingTutorialPage extends StatefulWidget {
+  const OnboardingTutorialPage({super.key, required this.onFinished});
+  final Future<void> Function() onFinished;
+
+  @override
+  State<OnboardingTutorialPage> createState() => _OnboardingTutorialPageState();
+}
+
+class _OnboardingTutorialPageState extends State<OnboardingTutorialPage> {
+  final PageController _controller = PageController();
+  int _index = 0;
+  bool _closing = false;
+
+  static const _steps = <({IconData icon, String title, String description})>[
+    (icon: Icons.waving_hand_rounded, title: 'Bienvenido a eShokFix', description: 'Tu centro de operaciones para administrar el taller, atender clientes y dar seguimiento a cada servicio. Este recorrido te mostrará dónde está cada herramienta.'),
+    (icon: Icons.dashboard_rounded, title: 'Inicio', description: 'Consulta el resumen del taller, indicadores y accesos rápidos. Es el punto de partida para revisar cómo marcha la operación.'),
+    (icon: Icons.assignment_rounded, title: 'Órdenes de servicio', description: 'Registra equipos, documenta fallas, realiza diagnósticos y avanza cada orden por sus estados hasta la entrega.'),
+    (icon: Icons.people_alt_rounded, title: 'Clientes', description: 'Conserva los datos de tus clientes y consulta su historial para dar continuidad a sus servicios.'),
+    (icon: Icons.point_of_sale_rounded, title: 'Caja y ventas', description: 'Registra ventas, agrega productos, aplica precios de mayoreo y consulta los movimientos de caja según los permisos de tu usuario.'),
+    (icon: Icons.inventory_2_rounded, title: 'Inventario', description: 'Administra piezas y productos disponibles. Los artículos pueden venderse desde caja o utilizarse como refacciones en los servicios.'),
+    (icon: Icons.tune_rounded, title: 'Configura tu taller', description: 'Personaliza los datos del negocio, temas, servicios, garantías, impresoras, usuarios y demás reglas desde Configuración.'),
+  ];
+
+  Future<void> _finish() async {
+    if (_closing) return;
+    setState(() => _closing = true);
+    await widget.onFinished();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final last = _index == _steps.length - 1;
+    final step = _steps[_index];
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Tutorial de inicio'),
+        centerTitle: true,
+        automaticallyImplyLeading: false,
+        actions: [TextButton(onPressed: _closing ? null : _finish, child: const Text('Omitir'))],
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
+          child: Column(children: [
+            Row(children: List.generate(_steps.length, (i) => Expanded(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                height: 4,
+                margin: EdgeInsets.only(right: i == _steps.length - 1 ? 0 : 5),
+                decoration: BoxDecoration(
+                  color: i <= _index ? scheme.primary : scheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ))),
+            const SizedBox(height: 12),
+            Align(alignment: Alignment.centerRight, child: Text('${_index + 1} de ${_steps.length}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w700))),
+            Expanded(
+              child: PageView.builder(
+                controller: _controller,
+                itemCount: _steps.length,
+                onPageChanged: (value) => setState(() => _index = value),
+                itemBuilder: (context, index) {
+                  final item = _steps[index];
+                  return Center(child: SingleChildScrollView(child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 112, height: 112,
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(34),
+                        ),
+                        child: Icon(item.icon, size: 54, color: scheme.primary),
+                      ),
+                      const SizedBox(height: 30),
+                      Text(item.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 14),
+                      Text(item.description, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, height: 1.55, color: scheme.onSurfaceVariant)),
+                    ],
+                  )));
+                },
+              ),
+            ),
+            Row(children: [
+              Expanded(child: OutlinedButton(
+                onPressed: _index == 0 || _closing ? null : () => _controller.previousPage(duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic),
+                child: const Text('Anterior'),
+              )),
+              const SizedBox(width: 10),
+              Expanded(child: FilledButton(
+                onPressed: _closing ? null : last ? _finish : () => _controller.nextPage(duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic),
+                child: Text(last ? 'Comenzar a usar eShokFix' : 'Siguiente'),
+              )),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class EShokFixShell extends StatefulWidget {
   const EShokFixShell({super.key, required this.store, required this.authUser, required this.onLogout});
   final LocalStore store;
@@ -261,13 +371,31 @@ class _EShokFixShellState extends State<EShokFixShell> {
   void initState() {
     super.initState();
     _notificationCountFuture = _loadNotificationCount();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkForNewVersionAfterLogin();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _maybeShowStartupTutorial();
+      if (mounted) await _checkForNewVersionAfterLogin();
     });
     // Check releases while the app remains open on either the primary or a branch.
     _updateCheckTimer = Timer.periodic(const Duration(minutes: 5), (_) {
       if (mounted) unawaited(_checkForNewVersionAfterLogin());
     });
+  }
+
+  Future<void> _maybeShowStartupTutorial() async {
+    try {
+      final enabled = await widget.store.setting('tutorial.enabled', fallback: '1');
+      final completed = await widget.store.setting('tutorial.completed', fallback: '0');
+      if (enabled != '1' || completed == '1' || !mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => OnboardingTutorialPage(
+          onFinished: () async {
+            await widget.store.saveSetting('tutorial.completed', '1');
+          },
+        )),
+      );
+    } catch (_) {
+      // El tutorial nunca debe impedir el acceso al taller.
+    }
   }
 
   Future<void> _checkForNewVersionAfterLogin() async {
