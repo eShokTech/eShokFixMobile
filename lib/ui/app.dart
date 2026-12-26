@@ -49,6 +49,9 @@ part 'modules/orders_part_ui.dart';
 part 'modules/search_notifications_ui.dart';
 part 'modules/multibranch_ui.dart';
 
+final Map<String, GlobalKey> _interfaceTourKeys = <String, GlobalKey>{};
+GlobalKey _interfaceTourKey(String name) => _interfaceTourKeys.putIfAbsent(name, () => GlobalKey(debugLabel: 'tutorial_$name'));
+
 
 String _str(Object? v, [String fallback = '']) => v == null ? fallback : '$v';
 double _num(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
@@ -365,6 +368,24 @@ class _EShokFixShellState extends State<EShokFixShell> {
   Timer? _updateCheckTimer;
   bool _updateCheckInProgress = false;
   int? _dismissedUpdateVersionCode;
+  bool _interfaceTourActive = false;
+  int _interfaceTourIndex = 0;
+  Rect? _interfaceTourRect;
+  static const _interfaceTourSteps = <({String view, String target, String title, String description})>[
+    (view: 'inicio', target: 'home_search', title: 'Búsqueda del taller', description: 'Encuentra clientes, equipos y órdenes desde un solo lugar.'),
+    (view: 'inicio', target: 'home_notifications', title: 'Notificaciones', description: 'Consulta avisos y actividades pendientes del taller.'),
+    (view: 'inicio', target: 'home_shortcuts', title: 'Accesos rápidos', description: 'Abre cotizaciones, consulta precios, registra equipos o inicia una venta.'),
+    (view: 'inicio', target: 'home_reports', title: 'Reportes del taller', description: 'Revisa los acumulados y entra a los reportes detallados.'),
+    (view: 'ordenes', target: 'orders_search', title: 'Buscar órdenes', description: 'Localiza una orden por folio, cliente, teléfono o modelo.'),
+    (view: 'ordenes', target: 'orders_filters', title: 'Filtrar por estado', description: 'Muestra únicamente las órdenes que estén en el estado seleccionado.'),
+    (view: 'ordenes', target: 'orders_list', title: 'Órdenes registradas', description: 'Toca una tarjeta para consultar el expediente y continuar el servicio.'),
+    (view: 'ordenes', target: 'orders_qr', title: 'Lector QR', description: 'Escanea la etiqueta de una orden para abrirla rápidamente.'),
+    (view: 'clientes', target: 'clients_search', title: 'Buscar clientes', description: 'Encuentra personas por nombre o número telefónico.'),
+    (view: 'clientes', target: 'clients_list', title: 'Directorio de clientes', description: 'Abre una ficha para consultar sus equipos y órdenes relacionadas.'),
+    (view: 'caja', target: 'sales_new', title: 'Nueva venta', description: 'Busca o escanea productos, agrégalos y continúa al cobro.'),
+    (view: 'caja', target: 'sales_recent', title: 'Ventas recientes', description: 'Consulta los tickets y abre una operación para ver sus detalles.'),
+    (view: 'mas', target: 'more_modules', title: 'Más módulos', description: 'Accede a inventario, cortes, proveedores, garantías, reportes, licencia y configuración.'),
+  ];
 
   @override
   void initState() {
@@ -385,16 +406,63 @@ class _EShokFixShellState extends State<EShokFixShell> {
       final enabled = await widget.store.setting('tutorial.enabled', fallback: '1');
       final completed = await widget.store.setting('tutorial.completed', fallback: '0');
       if (enabled != '1' || completed == '1' || !mounted) return;
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => OnboardingTutorialPage(
-          onFinished: () async {
-            await widget.store.saveSetting('tutorial.completed', '1');
-          },
-        )),
-      );
-    } catch (_) {
-      // El tutorial nunca debe impedir el acceso al taller.
-    }
+      _startInterfaceTour();
+    } catch (_) {}
+  }
+
+  void _startInterfaceTour() {
+    if (!mounted) return;
+    setState(() { _interfaceTourActive = true; _interfaceTourIndex = 0; });
+    _showInterfaceTourTarget();
+  }
+
+  void _showInterfaceTourTarget() {
+    final step = _interfaceTourSteps[_interfaceTourIndex];
+    if (_view != step.view) setState(() => _view = step.view);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_interfaceTourActive) return;
+      final targetContext = _interfaceTourKey(step.target).currentContext;
+      final render = targetContext?.findRenderObject();
+      if (render is RenderBox && render.hasSize) {
+        final origin = render.localToGlobal(Offset.zero);
+        setState(() => _interfaceTourRect = origin & render.size);
+      } else {
+        setState(() => _interfaceTourRect = null);
+      }
+    });
+  }
+
+  void _nextInterfaceTourStep() {
+    if (_interfaceTourIndex >= _interfaceTourSteps.length - 1) { _finishInterfaceTour(); return; }
+    setState(() { _interfaceTourIndex++; _interfaceTourRect = null; });
+    _showInterfaceTourTarget();
+  }
+
+  void _previousInterfaceTourStep() {
+    if (_interfaceTourIndex == 0) return;
+    setState(() { _interfaceTourIndex--; _interfaceTourRect = null; });
+    _showInterfaceTourTarget();
+  }
+
+  Future<void> _finishInterfaceTour() async {
+    await widget.store.saveSetting('tutorial.completed', '1');
+    if (!mounted) return;
+    setState(() { _interfaceTourActive = false; _interfaceTourRect = null; });
+  }
+
+  Future<void> _confirmCloseInterfaceTour() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('¿Estás seguro?'),
+        content: const Text('El tutorial puede volver a habilitarse desde Configuración. ¿Quieres salir del tutorial?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('No, continuar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Sí, salir')),
+        ],
+      ),
+    );
+    if (leave == true) await _finishInterfaceTour();
   }
 
   Future<void> _checkForNewVersionAfterLogin() async {
@@ -624,11 +692,12 @@ class _EShokFixShellState extends State<EShokFixShell> {
       _ => MorePage(open: _open, role: widget.authUser.role),
     };
     return PopScope<Object?>(
-      canPop: !_canGoBack,
+      canPop: !_canGoBack && !_interfaceTourActive,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _goBack();
+        if (!didPop) { if (_interfaceTourActive) { _confirmCloseInterfaceTour(); } else { _goBack(); } }
       },
-      child: Scaffold(
+      child: Stack(children: [
+        Scaffold(
       appBar: AppBar(
         centerTitle: true,
         leadingWidth: 52,
@@ -683,6 +752,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
             ? SizedBox(
           height: 42,
           child: TextField(
+            key: _interfaceTourKey('home_search'),
             controller: _globalSearchController,
             textInputAction: TextInputAction.search,
             onTap: () {
@@ -740,6 +810,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
             builder: (context, snapshot) {
               final count = snapshot.data ?? 0;
               return IconButton(
+                key: _interfaceTourKey('home_notifications'),
                 tooltip: count > 0 ? '$count notificaciones pendientes' : 'Notificaciones',
                 onPressed: () => _open('notificaciones'),
                 icon: Badge(
@@ -767,9 +838,76 @@ class _EShokFixShellState extends State<EShokFixShell> {
           NavigationDestination(icon: Icon(Icons.apps_outlined), selectedIcon: Icon(Icons.apps), label: 'Más'),
         ],
       ),
-      ),
+        ),
+        if (_interfaceTourActive)
+          Positioned.fill(child: _InterfaceTourOverlay(
+            rect: _interfaceTourRect,
+            step: _interfaceTourSteps[_interfaceTourIndex],
+            index: _interfaceTourIndex,
+            total: _interfaceTourSteps.length,
+            onPrevious: _previousInterfaceTourStep,
+            onNext: _nextInterfaceTourStep,
+            onClose: _confirmCloseInterfaceTour,
+          )),
+      ]),
     );
   }
+}
+
+class _InterfaceTourOverlay extends StatelessWidget {
+  const _InterfaceTourOverlay({required this.rect, required this.step, required this.index, required this.total, required this.onPrevious, required this.onNext, required this.onClose});
+  final Rect? rect;
+  final ({String view, String target, String title, String description}) step;
+  final int index, total;
+  final VoidCallback onPrevious, onNext, onClose;
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+    Positioned.fill(child: CustomPaint(painter: _SpotlightPainter(rect?.inflate(8)))),
+    Positioned(top: MediaQuery.of(context).padding.top + 5, right: 10, child: Material(
+      color: Theme.of(context).colorScheme.surface, shape: const CircleBorder(), elevation: 5,
+      child: IconButton(tooltip: 'Cerrar tutorial', onPressed: onClose, icon: const Icon(Icons.close_rounded)),
+    )),
+    Positioned(left: 16, right: 16, bottom: MediaQuery.of(context).padding.bottom + 16, child: Material(
+      color: Theme.of(context).colorScheme.surface, elevation: 16, borderRadius: BorderRadius.circular(22),
+      child: Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 14), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('PASO ${index + 1} DE $total', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1)),
+        const SizedBox(height: 6),
+        Text(step.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 5),
+        Text(step.description, style: TextStyle(fontSize: 13, height: 1.35, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(child: OutlinedButton(onPressed: index == 0 ? null : onPrevious, child: const Text('Atrás'))),
+          const SizedBox(width: 10),
+          Expanded(child: FilledButton(onPressed: onNext, child: Text(index == total - 1 ? 'Finalizar' : 'Siguiente'))),
+        ]),
+      ])),
+    )),
+  ]);
+}
+
+class _SpotlightPainter extends CustomPainter {
+  const _SpotlightPainter(this.rect);
+  final Rect? rect;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    canvas.saveLayer(bounds, Paint());
+    canvas.drawRect(bounds, Paint()..color = Colors.black.withValues(alpha: .68));
+    if (rect != null) {
+      final l = rect!.left.clamp(8.0, size.width - 8);
+      final t = rect!.top.clamp(8.0, size.height - 8);
+      final r = rect!.right.clamp(8.0, size.width - 8);
+      final b = rect!.bottom.clamp(8.0, size.height - 8);
+      final hole = RRect.fromRectAndRadius(Rect.fromLTRB(l, t, r, b), const Radius.circular(17));
+      canvas.drawRRect(hole, Paint()..blendMode = BlendMode.clear);
+      canvas.drawRRect(hole, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 2);
+    }
+    canvas.restore();
+  }
+  @override
+  bool shouldRepaint(covariant _SpotlightPainter oldDelegate) => oldDelegate.rect != rect;
 }
 
 class PageFrame extends StatelessWidget {
