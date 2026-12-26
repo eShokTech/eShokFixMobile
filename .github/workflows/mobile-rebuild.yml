@@ -215,6 +215,7 @@ jobs:
           from PIL import Image
           root=Path("assets/branding")
           res=Path("android/app/src/main/res")
+          (res/"drawable-nodpi").mkdir(parents=True,exist_ok=True)
           with Image.open(root/"eshokfix_logo.png") as im:
               im.load()
               if im.size!=(1200,600) or im.mode!="RGBA":
