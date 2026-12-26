@@ -1225,7 +1225,7 @@ class _DashboardPageState extends State<DashboardPage> {
             return GlassCard(
               gradient: LinearGradient(colors: [Theme.of(context).colorScheme.surfaceContainerHighest, Theme.of(context).cardColor], begin: Alignment.topLeft, end: Alignment.bottomRight),
               child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                const SizedBox(width: 150, height: 86, child: BrandLogo(fit: BoxFit.contain)),
+                const SizedBox(width: 210, height: 120, child: BrandLogo(fit: BoxFit.contain)),
                 const SizedBox(height: 3),
                 Text('Tu taller, bajo control', textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
