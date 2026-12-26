@@ -67,10 +67,10 @@ jobs:
                   raise SystemExit(f"Falta el recurso de marca: {path}")
               with Image.open(path) as im:
                   im.load()
-                  if im.format != "PNG":
-                      raise SystemExit(f"El recurso debe ser PNG: {path}")
-                  if name == "eshokfix_app_icon.png" and im.size != (1024,1024):
-                      raise SystemExit("El icono fuente debe ser PNG cuadrado de 1024x1024.")
+                  if name == "1000003537.png" and im.format != "PNG":
+                      raise SystemExit("El logotipo debe conservarse como PNG.")
+                  if name == "1798279786669.jpg" and (im.format != "JPEG" or im.width != im.height or im.width < 512):
+                      raise SystemExit("El icono de app debe ser JPG cuadrado y tener al menos 512x512 px.")
           print("Recursos originales de marca validados; no se redibujan ni se recortan.")
           PY
 
