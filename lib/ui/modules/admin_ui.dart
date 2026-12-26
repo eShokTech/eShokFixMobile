@@ -704,7 +704,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     ),
   );
 }
-class SettingsPage extends StatefulWidget { const SettingsPage({super.key, required this.store, required this.open}); final LocalStore store; final ValueChanged<String> open; @override State<SettingsPage> createState() => _SettingsPageState(); }
+class SettingsPage extends StatefulWidget { const SettingsPage({super.key, required this.store, required this.open, required this.onReplayTutorial}); final LocalStore store; final ValueChanged<String> open; final VoidCallback onReplayTutorial; @override State<SettingsPage> createState() => _SettingsPageState(); }
 class _SettingsPageState extends State<SettingsPage> {
   final shop = TextEditingController();
   final businessPhone = TextEditingController();
@@ -1234,7 +1234,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _openSection('Temas', _themeSettings());
     }),
     _settingsRow(context, Icons.school_outlined, 'Tutorial de inicio', 'Activar, desactivar o repetir el recorrido guiado', () {
-      _openSection('Tutorial de inicio', TutorialSettingsSection(store: widget.store));
+      _openSection('Tutorial de inicio', TutorialSettingsSection(store: widget.store, onReplay: widget.onReplayTutorial));
     }),
     _settingsRow(context, Icons.storefront_outlined, 'Datos del taller', 'Nombre, teléfonos, Facebook y dirección', () {
       _openSection('Datos del taller', _shopSettings());
@@ -1299,8 +1299,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
 
 class TutorialSettingsSection extends StatefulWidget {
-  const TutorialSettingsSection({super.key, required this.store});
+  const TutorialSettingsSection({super.key, required this.store, required this.onReplay});
   final LocalStore store;
+  final VoidCallback onReplay;
   @override
   State<TutorialSettingsSection> createState() => _TutorialSettingsSectionState();
 }
@@ -1329,11 +1330,8 @@ class _TutorialSettingsSectionState extends State<TutorialSettingsSection> {
   Future<void> _replay() async {
     await widget.store.saveSetting('tutorial.completed', '0');
     if (!mounted) return;
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => OnboardingTutorialPage(onFinished: () async {
-        await widget.store.saveSetting('tutorial.completed', '1');
-      }),
-    ));
+    Navigator.of(context).pop();
+    widget.onReplay();
   }
 
   @override
