@@ -1323,6 +1323,7 @@ class _TutorialSettingsSectionState extends State<TutorialSettingsSection> {
   Future<void> _setEnabled(bool value) async {
     setState(() => _enabled = value);
     await widget.store.saveSetting('tutorial.enabled', value ? '1' : '0');
+    if (value) await widget.store.saveSetting('tutorial.completed', '0');
   }
 
   Future<void> _replay() async {
