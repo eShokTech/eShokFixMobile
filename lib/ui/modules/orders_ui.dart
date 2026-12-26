@@ -76,6 +76,7 @@ class _OrdersPageState extends State<OrdersPage> {
         if (_can('orders.manage')) ...[
           const SizedBox(width: 8),
           FilledButton.icon(
+            key: _interfaceTourKey('orders_new'),
             onPressed: _newOrder,
             icon: const Icon(Icons.add, size: 17),
             label: const Text('Nueva'),
