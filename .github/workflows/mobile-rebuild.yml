@@ -129,20 +129,29 @@ jobs:
           ICON="/tmp/eshokfix_launcher.png"
           RES="android/app/src/main/res"
           test -s "$SOURCE_LOGO"
-          # Build a real square PNG from the checked-in master logo. Do not
-          # decode the legacy .b64 launcher asset, which may be truncated.
-          if command -v magick >/dev/null 2>&1; then
-            magick "$SOURCE_LOGO" -background white -alpha remove -alpha off \
-              -resize 900x650 -gravity center -extent 1024x1024 PNG24:"$ICON"
-          elif command -v convert >/dev/null 2>&1; then
-            convert "$SOURCE_LOGO" -background white -alpha remove -alpha off \
-              -resize 900x650 -gravity center -extent 1024x1024 PNG24:"$ICON"
-          else
-            echo "::error::ImageMagick is required to prepare the launcher icon."
-            exit 1
-          fi
+          # Pillow is installed explicitly because GitHub runners do not
+          # guarantee ImageMagick is present.
+          python -m pip install --disable-pip-version-check Pillow
+          python - "$SOURCE_LOGO" "$ICON" <<'PY'
+          from PIL import Image
+          import sys
+
+          source, destination = sys.argv[1:3]
+          with Image.open(source) as original:
+              logo = original.convert("RGBA")
+              logo.thumbnail((900, 650), Image.Resampling.LANCZOS)
+              canvas = Image.new("RGB", (1024, 1024), "white")
+              x = (1024 - logo.width) // 2
+              y = (1024 - logo.height) // 2
+              canvas.paste(logo, (x, y), logo)
+              canvas.save(destination, format="PNG", optimize=True)
+          with Image.open(destination) as check:
+              if check.size != (1024, 1024) or check.mode != "RGB":
+                  raise SystemExit("Launcher icon must be a 1024x1024 RGB PNG.")
+              check.verify()
+          print("Launcher icon generated and validated: 1024x1024 RGB PNG.")
+          PY
           test -s "$ICON"
-          identify "$ICON" | grep -Eq '1024x1024'
           mkdir -p "$RES/drawable-nodpi"
           cp "$ICON" "$RES/drawable-nodpi/eshokfix_logo_foreground.png"
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
