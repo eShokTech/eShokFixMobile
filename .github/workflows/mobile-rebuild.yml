@@ -61,7 +61,7 @@ jobs:
           from pathlib import Path
           from PIL import Image
           root=Path("assets/branding")
-          for name in ("1000003537.png","eshokfix_app_icon.png"):
+          for name in ("1000003537.png","1798279786669.jpg"):
               path=root/name
               if not path.is_file():
                   raise SystemExit(f"Falta el recurso de marca: {path}")
@@ -156,10 +156,10 @@ jobs:
           with Image.open(root/"1000003537.png") as im:
               im.load()
               im.save(res/"drawable-nodpi/eshokfix_logo_foreground.png", format="PNG")
-          with Image.open(root/"eshokfix_app_icon.png") as im:
+          with Image.open(root/"1798279786669.jpg") as im:
               im.load()
-              if im.size != (1024,1024):
-                  raise SystemExit("El icono fuente debe ser 1024x1024.")
+              if im.width != im.height or im.width < 512:
+                  raise SystemExit("El icono de app debe ser cuadrado y tener al menos 512x512 px.")
               icon=im.convert("RGB")
               for density,px in (("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)):
                   target=res/f"mipmap-{density}"
