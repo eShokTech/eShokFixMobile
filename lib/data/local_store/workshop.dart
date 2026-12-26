@@ -250,6 +250,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     required String clientWhatsapp,
     required String brand,
     required String model,
+    String modelCode = '',
     required String equipmentType,
     required String serviceName,
     required String failure,
@@ -365,6 +366,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       await tx.update('devices', {
         'brand': brand.trim(),
         'model': model.trim(),
+        'model_code': modelCode.trim(),
         'device_type': equipmentType.trim(),
         'imei': imei.trim(),
         'serial': serial.trim(),
@@ -502,6 +504,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     String equipmentType = 'Teléfono',
     required String brand,
     required String model,
+    String modelCode = '',
     required String failure,
     required String condition,
     required String accessories,
@@ -576,7 +579,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final now = _now();
     return db.transaction((tx) async {
       final deviceId = await tx.insert('devices', {
-        'client_id': clientId, 'brand': brand.trim(), 'model': model.trim(), 'device_type': equipmentType.trim(),
+        'client_id': clientId, 'brand': brand.trim(), 'model': model.trim(), 'model_code': modelCode.trim(), 'device_type': equipmentType.trim(),
         'color': '', 'imei': imei.trim(), 'serial': serial.trim(),
         'accessories': accessories.trim(), 'condition_note': condition.trim(),
         'notes': '', 'created_at': now,
