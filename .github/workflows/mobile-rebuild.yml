@@ -71,20 +71,24 @@ jobs:
                   raise SystemExit("La imagen maestra de eShokFix no es un PNG 256x256 válido.")
               rgba = source.convert("RGBA")
 
-          # El archivo original tiene fondo gris opaco. Separar el logo por
-          # diferencia cromática respecto al fondo, no por canal alfa.
+          # Fondo original gris texturizado: no usar diferencia respecto a
+          # las esquinas porque el ruido del fondo puede ocupar todo el lienzo.
+          # El arte del logo se distingue por tinta negra y violeta saturado.
           pixels = rgba.load()
-          corners = [pixels[2,2][:3], pixels[253,2][:3], pixels[2,253][:3], pixels[253,253][:3]]
-          bg = tuple(sorted(c[i] for c in corners)[len(corners)//2] for i in range(3))
-          mask = Image.new("L", rgba.size, 0)
-          mp = mask.load()
+          core = Image.new("L", rgba.size, 0)
+          cp = core.load()
           for y in range(rgba.height):
               for x in range(rgba.width):
                   r,g,b,_ = pixels[x,y]
-                  distance = math.sqrt((r-bg[0])**2 + (g-bg[1])**2 + (b-bg[2])**2)
-                  mp[x,y] = max(0, min(255, int((distance-13)*12)))
-          mask = mask.filter(ImageFilter.GaussianBlur(0.35))
-          bounds = mask.point(lambda v: 255 if v > 12 else 0).getbbox()
+                  mx, mn = max(r,g,b), min(r,g,b)
+                  chroma = mx-mn
+                  luminance = (r*299 + g*587 + b*114)//1000
+                  if chroma >= 38 or luminance <= 92:
+                      cp[x,y] = 255
+          # Expandir el núcleo para conservar los filetes blancos del logo,
+          # sin arrastrar el fondo gris a la máscara.
+          mask = core.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(0.65))
+          bounds = mask.point(lambda v: 255 if v > 24 else 0).getbbox()
           if not bounds:
               raise SystemExit("No se pudo detectar el contorno del logotipo sobre el fondo gris.")
           left,top,right,bottom = bounds
