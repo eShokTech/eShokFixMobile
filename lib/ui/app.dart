@@ -393,7 +393,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
     _notificationCountFuture = _loadNotificationCount();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _maybeShowStartupTutorial();
-      if (mounted) await _checkForNewVersionAfterLogin();
+      if (mounted && !_interfaceTourActive) await _checkForNewVersionAfterLogin();
     });
     // Check releases while the app remains open on either the primary or a branch.
     _updateCheckTimer = Timer.periodic(const Duration(minutes: 5), (_) {
@@ -1104,8 +1104,12 @@ class _DashboardPageState extends State<DashboardPage> {
           ],
         ),
         const SizedBox(height: 16),
-        if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'reports.view'))
-          KeyedSubtree(key: _interfaceTourKey('home_reports'), child: DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes'))),
+        KeyedSubtree(
+          key: _interfaceTourKey('home_reports'),
+          child: AuthService.can(widget.store.authenticatedUser?.role ?? '', 'reports.view')
+              ? DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes'))
+              : const SizedBox.shrink(),
+        ),
         const SizedBox(height: 12),
       ]));
     },
