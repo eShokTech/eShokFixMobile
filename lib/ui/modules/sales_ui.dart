@@ -454,15 +454,15 @@ class _SalesPageState extends State<SalesPage> {
           subtitle: 'Ventas rápidas y herramientas de mostrador',
         ),
         const SizedBox(height: 12),
-        _actionCard(
+        KeyedSubtree(key: _interfaceTourKey('sales_new'), child: _actionCard(
           title: 'Nueva venta',
           subtitle: 'Buscar productos, escanear y cobrar',
           icon: Icons.point_of_sale_outlined,
           onTap: _newSale,
           primary: true,
-        ),
+        )),
         const SizedBox(height: 17),
-        const SectionHeading('Ventas recientes', subtitle: 'Tickets y operaciones registradas'),
+        KeyedSubtree(key: _interfaceTourKey('sales_recent'), child: const SectionHeading('Ventas recientes', subtitle: 'Tickets y operaciones registradas')),
         const SizedBox(height: 7),
         FutureBuilder<List<Map<String, Object?>>>(
           future: _sales,
