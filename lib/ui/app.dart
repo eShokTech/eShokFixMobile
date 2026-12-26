@@ -919,11 +919,17 @@ class _EShokFixShellState extends State<EShokFixShell> with SingleTickerProvider
         if (_activeNotification != null)
           Positioned(
             top: MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+            left: 12,
             right: 12,
-            child: _OperationalNotificationToast(
-              notification: _activeNotification!,
-              onTap: _openNotificationCenter,
-              onDismiss: () { _notificationDismissTimer?.cancel(); setState(() => _activeNotification = null); },
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: math.min(340, MediaQuery.of(context).size.width - 24)),
+                child: _OperationalNotificationToast(
+                  notification: _activeNotification!,
+                  onTap: _openNotificationCenter,
+                  onDismiss: () { _notificationDismissTimer?.cancel(); setState(() => _activeNotification = null); },
+                ),
+              ),
             ),
           ),
         if (_interfaceTourActive)
