@@ -273,7 +273,6 @@ class _OnboardingTutorialPageState extends State<OnboardingTutorialPage> {
   @override
   Widget build(BuildContext context) {
     final last = _index == _steps.length - 1;
-    final step = _steps[_index];
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
