@@ -41,6 +41,7 @@ class _ClientsPageState extends State<ClientsPage> {
   Widget build(BuildContext context) => PageFrame(child: Column(children: [
     Row(children: [
       Expanded(child: TextField(
+        key: _interfaceTourKey('clients_search'),
         controller: _query,
         decoration: const InputDecoration(
           prefixIcon: Icon(Icons.search),
@@ -58,7 +59,7 @@ class _ClientsPageState extends State<ClientsPage> {
       ],
     ]),
     const SizedBox(height: 10),
-    Expanded(child: FutureBuilder<List<Map<String, Object?>>>(
+    Expanded(child: KeyedSubtree(key: _interfaceTourKey('clients_list'), child: FutureBuilder<List<Map<String, Object?>>>(
       future: _future,
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
@@ -155,7 +156,7 @@ class _ClientsPageState extends State<ClientsPage> {
           },
         );
       },
-    )),
+    ))),
   ]));
 
   Widget _clientCount(BuildContext context, IconData icon, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
