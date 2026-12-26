@@ -468,7 +468,7 @@ class _EShokFixShellState extends State<EShokFixShell> {
   }
 
   Future<void> _checkForNewVersionAfterLogin() async {
-    if (_updateCheckInProgress) return;
+    if (_updateCheckInProgress || _interfaceTourActive) return;
     _updateCheckInProgress = true;
     try {
       final service = AppUpdateService();
@@ -864,29 +864,37 @@ class _InterfaceTourOverlay extends StatelessWidget {
   final VoidCallback onPrevious, onNext, onClose;
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
-    Positioned.fill(child: CustomPaint(painter: _SpotlightPainter(rect?.inflate(8)))),
-    Positioned(top: MediaQuery.of(context).padding.top + 5, right: 10, child: Material(
-      color: Theme.of(context).colorScheme.surface, shape: const CircleBorder(), elevation: 5,
-      child: IconButton(tooltip: 'Cerrar tutorial', onPressed: onClose, icon: const Icon(Icons.close_rounded)),
-    )),
-    Positioned(left: 16, right: 16, bottom: MediaQuery.of(context).padding.bottom + 16, child: Material(
-      color: Theme.of(context).colorScheme.surface, elevation: 16, borderRadius: BorderRadius.circular(22),
-      child: Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 14), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('PASO ${index + 1} DE $total', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1)),
-        const SizedBox(height: 6),
-        Text(step.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 5),
-        Text(step.description, style: TextStyle(fontSize: 13, height: 1.35, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        const SizedBox(height: 14),
-        Row(children: [
-          Expanded(child: OutlinedButton(onPressed: index == 0 ? null : onPrevious, child: const Text('Atrás'))),
-          const SizedBox(width: 10),
-          Expanded(child: FilledButton(onPressed: onNext, child: Text(index == total - 1 ? 'Finalizar' : 'Siguiente'))),
-        ]),
-      ])),
-    )),
-  ]);
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
+    final cardAtTop = rect != null && rect!.center.dy > constraints.maxHeight * .58;
+    return Stack(children: [
+      Positioned.fill(child: CustomPaint(painter: _SpotlightPainter(rect?.inflate(8)))),
+      Positioned(top: MediaQuery.of(context).padding.top + 5, right: 10, child: Material(
+        color: Theme.of(context).colorScheme.surface, shape: const CircleBorder(), elevation: 5,
+        child: IconButton(tooltip: 'Cerrar tutorial', onPressed: onClose, icon: const Icon(Icons.close_rounded)),
+      )),
+      Positioned(
+        left: 16, right: 16,
+        top: cardAtTop ? MediaQuery.of(context).padding.top + 58 : null,
+        bottom: cardAtTop ? null : MediaQuery.of(context).padding.bottom + 16,
+        child: Material(
+          color: Theme.of(context).colorScheme.surface, elevation: 16, borderRadius: BorderRadius.circular(22),
+          child: Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 14), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('PASO ${index + 1} DE $total', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1)),
+            const SizedBox(height: 6),
+            Text(step.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 5),
+            Text(step.description, style: TextStyle(fontSize: 13, height: 1.35, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(child: OutlinedButton(onPressed: index == 0 ? null : onPrevious, child: const Text('Atrás'))),
+              const SizedBox(width: 10),
+              Expanded(child: FilledButton(onPressed: onNext, child: Text(index == total - 1 ? 'Finalizar' : 'Siguiente'))),
+            ]),
+          ])),
+        ),
+      ),
+    ]);
+  });
 }
 
 class _SpotlightPainter extends CustomPainter {
