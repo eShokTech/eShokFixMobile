@@ -5298,13 +5298,7 @@ class _DiagnosticReportPageState extends State<_DiagnosticReportPage> {
               )).toList(),
               onChanged: (value) {
                 if (value == null) return;
-                final next = widget.services.firstWhere((service) => service['name'] == value);
-                setState(() {
-                  _selectedService = value;
-                  widget.labor.text = _str(next['charge']) == 'FIXED'
-                      ? _num(next['fixed']).toStringAsFixed(2)
-                      : '0';
-                });
+                setState(() => _selectedService = value);
               },
             ),
             const SizedBox(height: 14),
