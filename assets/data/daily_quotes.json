@@ -1,1 +1,662 @@
-[{"id":1,"text":"Hazlo o no lo hagas. Pero no lo intentes.","character":"Yoda","work":"Star Wars: The Empire Strikes Back","category":"Ciencia ficción","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":2,"text":"Encuentro inquietante tu falta de fe.","character":"Darth Vader","work":"Star Wars","category":"Villanos","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":3,"text":"Todos esos momentos se perderán en el tiempo, como lágrimas en la lluvia.","character":"Roy Batty","work":"Blade Runner","category":"Ciencia ficción","source_url":"https://es.wikipedia.org/wiki/Blade_Runner","language":"Español","translation":"Traducción al español"},{"id":4,"text":"¿Por qué tan serio?","character":"The Joker","work":"The Dark Knight","category":"Villanos","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":5,"text":"¡Hasta el infinito y más allá!","character":"Buzz Lightyear","work":"Toy Story","category":"Héroes","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":6,"text":"Un gran poder conlleva una gran responsabilidad.","character":"Uncle Ben","work":"Spider-Man","category":"Cómics","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":7,"text":"La resistencia es inútil.","character":"The Borg","work":"Star Trek: First Contact","category":"Ciencia ficción","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":8,"text":"Vive mucho y prospera.","character":"Spock","work":"Star Trek","category":"Ciencia ficción","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":9,"text":"Lo siento, Dave. Me temo que no puedo hacer eso.","character":"HAL 9000","work":"2001: A Space Odyssey","category":"Ciencia ficción","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":10,"text":"Bienvenido al mundo real.","character":"Morpheus","work":"The Matrix","category":"Ciencia ficción","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":11,"text":"Volveré.","character":"The Terminator","work":"The Terminator","category":"Ciencia ficción","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":12,"text":"Que la Fuerza te acompañe.","character":"Han Solo","work":"Star Wars","category":"Ciencia ficción","source_url":"https://www.linefind.top/","language":"Español","translation":"Traducción al español"},{"id":13,"text":"¡Todos los días!","character":"Saitama","work":"One-Punch Man","category":"Anime","source_url":"https://ozzo.tv/quotes/","language":"Español","translation":"Traducción al español"},{"id":14,"text":"Solo yo puedo llamar estúpido a mi sueño.","character":"Roronoa Zoro","work":"One Piece","category":"Anime","source_url":"https://www.dekuswisdom.com/","language":"Español","translation":"Traducción al español"},{"id":15,"text":"No tengo enemigos.","character":"Thorfinn","work":"Vinland Saga","category":"Anime","source_url":"https://www.dekuswisdom.com/fake-anime-quotes","language":"Español","translation":"Traducción al español"},{"id":16,"text":"¡Qué emoción!","character":"Anya Forger","work":"Spy x Family","category":"Anime","source_url":"https://ozzo.tv/quotes/","language":"Español","translation":"Traducción al español"}]
+[
+  {
+    "id": 1,
+    "text": "Hazlo o no lo hagas. Pero no lo intentes.",
+    "character": "Yoda",
+    "work": "Star Wars: The Empire Strikes Back",
+    "category": "Ciencia ficción",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 2,
+    "text": "Encuentro inquietante tu falta de fe.",
+    "character": "Darth Vader",
+    "work": "Star Wars",
+    "category": "Villanos",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 3,
+    "text": "Todos esos momentos se perderán en el tiempo, como lágrimas en la lluvia.",
+    "character": "Roy Batty",
+    "work": "Blade Runner",
+    "category": "Ciencia ficción",
+    "source_url": "https://es.wikipedia.org/wiki/Blade_Runner",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 4,
+    "text": "¿Por qué tan serio?",
+    "character": "The Joker",
+    "work": "The Dark Knight",
+    "category": "Villanos",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 5,
+    "text": "¡Hasta el infinito y más allá!",
+    "character": "Buzz Lightyear",
+    "work": "Toy Story",
+    "category": "Héroes",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 6,
+    "text": "Un gran poder conlleva una gran responsabilidad.",
+    "character": "Uncle Ben",
+    "work": "Spider-Man",
+    "category": "Cómics",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 7,
+    "text": "La resistencia es inútil.",
+    "character": "The Borg",
+    "work": "Star Trek: First Contact",
+    "category": "Ciencia ficción",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 8,
+    "text": "Vive mucho y prospera.",
+    "character": "Spock",
+    "work": "Star Trek",
+    "category": "Ciencia ficción",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 9,
+    "text": "Lo siento, Dave. Me temo que no puedo hacer eso.",
+    "character": "HAL 9000",
+    "work": "2001: A Space Odyssey",
+    "category": "Ciencia ficción",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 10,
+    "text": "Bienvenido al mundo real.",
+    "character": "Morpheus",
+    "work": "The Matrix",
+    "category": "Ciencia ficción",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 11,
+    "text": "Volveré.",
+    "character": "The Terminator",
+    "work": "The Terminator",
+    "category": "Ciencia ficción",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 12,
+    "text": "Que la Fuerza te acompañe.",
+    "character": "Han Solo",
+    "work": "Star Wars",
+    "category": "Ciencia ficción",
+    "source_url": "https://www.linefind.top/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 13,
+    "text": "¡Todos los días!",
+    "character": "Saitama",
+    "work": "One-Punch Man",
+    "category": "Anime",
+    "source_url": "https://ozzo.tv/quotes/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 14,
+    "text": "Solo yo puedo llamar estúpido a mi sueño.",
+    "character": "Roronoa Zoro",
+    "work": "One Piece",
+    "category": "Anime",
+    "source_url": "https://www.dekuswisdom.com/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 15,
+    "text": "No tengo enemigos.",
+    "character": "Thorfinn",
+    "work": "Vinland Saga",
+    "category": "Anime",
+    "source_url": "https://www.dekuswisdom.com/fake-anime-quotes",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 16,
+    "text": "¡Qué emoción!",
+    "character": "Anya Forger",
+    "work": "Spy x Family",
+    "category": "Anime",
+    "source_url": "https://ozzo.tv/quotes/",
+    "language": "Español",
+    "translation": "Traducción al español"
+  },
+  {
+    "id": 17,
+    "text": "El progreso empieza cuando decides no abandonar hoy.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 18,
+    "text": "Cada equipo que reparas también fortalece tu experiencia.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 19,
+    "text": "No necesitas saberlo todo; necesitas estar dispuesto a aprender.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 20,
+    "text": "Un problema bien entendido ya tiene medio camino resuelto.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 21,
+    "text": "La paciencia también es una herramienta de trabajo.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 22,
+    "text": "Tu mejor herramienta sigue siendo una mente curiosa.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 23,
+    "text": "Los errores enseñan cuando tienes el valor de corregirlos.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 24,
+    "text": "Avanza con calma, pero no pierdas de vista tu objetivo.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 25,
+    "text": "Lo que hoy practicas mañana se convierte en experiencia.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 26,
+    "text": "Un buen técnico no adivina: observa, mide y comprueba.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 27,
+    "text": "Cada pequeño avance cuenta cuando construyes algo grande.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 28,
+    "text": "La constancia convierte los intentos en resultados.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 29,
+    "text": "Aprender algo nuevo también es una forma de avanzar.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 30,
+    "text": "Tu trabajo habla por ti incluso cuando no dices nada.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 31,
+    "text": "Detrás de cada reparación bien hecha hay paciencia y método.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 32,
+    "text": "Que un desafío sea difícil no significa que sea imposible.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 33,
+    "text": "Las grandes mejoras nacen de corregir pequeños detalles.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 34,
+    "text": "No compitas con otros; supera la versión de ayer.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 35,
+    "text": "El conocimiento crece cuando compartes lo que sabes.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 36,
+    "text": "Una pausa para pensar puede ahorrar horas de trabajo.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 37,
+    "text": "Cuida los detalles: ahí se distingue un trabajo excelente.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 38,
+    "text": "Un día complicado no define todo lo que eres capaz de hacer.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 39,
+    "text": "Cada cliente merece atención, honestidad y un trabajo responsable.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 40,
+    "text": "La disciplina te acerca incluso cuando la motivación descansa.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 41,
+    "text": "Primero comprende el problema; después elige la solución.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 42,
+    "text": "El talento ayuda, pero la práctica construye confianza.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 43,
+    "text": "Si algo no funciona, cambia el método, no tu determinación.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 44,
+    "text": "El éxito también está en hacer bien lo que nadie ve.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 45,
+    "text": "Una buena decisión empieza con información clara.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 46,
+    "text": "Construye confianza con hechos, no con promesas.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 47,
+    "text": "Cada reparación es una oportunidad para aprender algo distinto.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 48,
+    "text": "Los resultados duraderos se construyen paso a paso.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 49,
+    "text": "No tengas miedo de empezar de nuevo con más conocimiento.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 50,
+    "text": "El orden en tu espacio también ordena tus ideas.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 51,
+    "text": "Un negocio crece cuando mejora la experiencia de cada cliente.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 52,
+    "text": "La calidad no se improvisa: se prepara y se comprueba.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 53,
+    "text": "Escuchar con atención es parte de encontrar la falla.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 54,
+    "text": "Tu esfuerzo de hoy puede abrir una puerta mañana.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 55,
+    "text": "Las metas grandes necesitan hábitos pequeños y constantes.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 56,
+    "text": "Ser profesional también significa reconocer lo que aún falta aprender.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 57,
+    "text": "Un diagnóstico honesto vale más que una promesa apresurada.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 58,
+    "text": "El mejor momento para mejorar un proceso es cuando lo detectas.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 59,
+    "text": "Trabaja con precisión y deja que la confianza llegue después.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 60,
+    "text": "Cada obstáculo puede enseñarte una manera mejor de hacer las cosas.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 61,
+    "text": "El conocimiento que aplicas se convierte en experiencia real.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 62,
+    "text": "Un taller fuerte se construye con paciencia, respeto y constancia.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 63,
+    "text": "No subestimes el poder de terminar una tarea pendiente.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 64,
+    "text": "El futuro cambia cuando tus acciones acompañan tus ideas.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 65,
+    "text": "Que tu siguiente paso sea mejor que el anterior.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  },
+  {
+    "id": 66,
+    "text": "El trabajo bien hecho deja tranquilidad en quien lo entrega y en quien lo recibe.",
+    "character": "eShokFix",
+    "work": "Colección original",
+    "category": "Motivación",
+    "source_url": "",
+    "language": "Español",
+    "translation": "Frase original"
+  }
+]
