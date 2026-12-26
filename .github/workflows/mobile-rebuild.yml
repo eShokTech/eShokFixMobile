@@ -125,12 +125,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_B64="assets/branding/eshokfix_launcher.png.b64"
+          SOURCE_LOGO="assets/branding/eshokfix_logo.png"
           ICON="/tmp/eshokfix_launcher.png"
           RES="android/app/src/main/res"
-          test -s "$SOURCE_B64"
-          base64 --decode "$SOURCE_B64" > "$ICON"
+          test -s "$SOURCE_LOGO"
+          # Build a real square PNG from the checked-in master logo. Do not
+          # decode the legacy .b64 launcher asset, which may be truncated.
+          if command -v magick >/dev/null 2>&1; then
+            magick "$SOURCE_LOGO" -background white -alpha remove -alpha off \
+              -resize 900x650 -gravity center -extent 1024x1024 PNG24:"$ICON"
+          elif command -v convert >/dev/null 2>&1; then
+            convert "$SOURCE_LOGO" -background white -alpha remove -alpha off \
+              -resize 900x650 -gravity center -extent 1024x1024 PNG24:"$ICON"
+          else
+            echo "::error::ImageMagick is required to prepare the launcher icon."
+            exit 1
+          fi
           test -s "$ICON"
+          identify "$ICON" | grep -Eq '1024x1024'
           mkdir -p "$RES/drawable-nodpi"
           cp "$ICON" "$RES/drawable-nodpi/eshokfix_logo_foreground.png"
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
@@ -138,7 +150,7 @@ jobs:
             cp "$ICON" "$RES/mipmap-$density/ic_launcher.png"
             cp "$ICON" "$RES/mipmap-$density/ic_launcher_round.png"
           done
-          echo "Applied the approved eShokFix logo centered on a pure white square canvas."
+          echo "Applied the checked-in master eShokFix logo on a validated 1024x1024 white canvas."
       - name: Build signed update APK
         if: steps.signing.outputs.ready == 'true'
         shell: bash
