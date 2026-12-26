@@ -304,6 +304,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     _loadDeviceCatalog();
   }
   final _model = TextEditingController();
+  final _modelCode = TextEditingController();
   final _failure = TextEditingController();
   final _condition = TextEditingController();
   final _accessories = TextEditingController(text: 'Equipo solamente');
@@ -584,6 +585,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         clientId: _clientId!, serviceName: _serviceName,
         initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : 'EN_REPARACION',
         equipmentType: _equipmentType, brand: _brand.text, model: _model.text,
+        modelCode: _modelCode.text,
         failure: _failure.text, condition: _condition.text, accessories: _accessories.text,
         technician: _techniciansEnabled ? _technician.text : (widget.store.authenticatedUser?.displayName ?? 'Administrador'),
         labor: _isDiagnosis ? 0 : _v(_labor), parts: 0,
@@ -739,6 +741,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
             )
           else
             _field(_model, 'Modelo', required: true),
+          _gap(6),
+          _field(_modelCode, 'Modelo numérico (opcional)', hint: 'Ej. SM-G991B, XT... o código del fabricante'),
           if ((_equipmentType == 'Consola' && _consoleModelOptions.isNotEmpty) ||
               (_usesDeviceCatalog && _modelChoice == 'Otro modelo')) ...[
             _gap(4),
@@ -3371,6 +3375,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
   final _clientWhatsapp = TextEditingController();
   final _brand = TextEditingController();
   final _model = TextEditingController();
+  final _modelCode = TextEditingController();
   final _equipmentType = TextEditingController();
   final _service = TextEditingController();
   final _failure = TextEditingController();
@@ -3397,7 +3402,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
   @override
   void dispose() {
     for (final controller in [
-      _clientName, _clientPhone, _clientWhatsapp, _brand, _model,
+      _clientName, _clientPhone, _clientWhatsapp, _brand, _model, _modelCode,
       _equipmentType, _service, _failure, _condition, _accessories,
       _imei, _serial, _labor, _parts, _discount, _paid, _warrantyDays,
     ]) {
@@ -3430,6 +3435,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
       _clientWhatsapp.text = _str(order['whatsapp']);
       _brand.text = _str(order['brand']);
       _model.text = _str(order['model']);
+      _modelCode.text = _str(order['model_code']);
       _equipmentType.text = _str(order['device_type'], 'Teléfono');
       _service.text = _str(order['service_name']);
       _failure.text = _str(order['failure_description']);
@@ -3603,6 +3609,7 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
         clientWhatsapp: _clientWhatsapp.text,
         brand: _brand.text,
         model: _model.text,
+        modelCode: _modelCode.text,
         equipmentType: _equipmentType.text,
         serviceName: _service.text,
         failure: _failure.text,
@@ -3700,6 +3707,8 @@ class _InternalOrderEditorPageState extends State<InternalOrderEditorPage> {
                             _field(_brand, 'Marca', required: true),
                             _field(_model, 'Modelo', required: true),
                           ),
+                          const SizedBox(height: 12),
+                          _field(_modelCode, 'Modelo numérico (opcional)', hint: 'Ej. SM-G991B, XT... o código del fabricante'),
                           const SizedBox(height: 12),
                           _field(_equipmentType, 'Tipo de equipo'),
                           const SizedBox(height: 12),
