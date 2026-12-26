@@ -1060,6 +1060,7 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
         const SizedBox(height: 16),
         GridView.count(
+          key: _interfaceTourKey('home_shortcuts'),
           crossAxisCount: 2,
           crossAxisSpacing: 10,
           mainAxisSpacing: 10,
@@ -1104,7 +1105,7 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
         const SizedBox(height: 16),
         if (AuthService.can(widget.store.authenticatedUser?.role ?? '', 'reports.view'))
-          DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes')),
+          KeyedSubtree(key: _interfaceTourKey('home_reports'), child: DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes'))),
         const SizedBox(height: 12),
       ]));
     },
@@ -2399,6 +2400,7 @@ class MorePage extends StatelessWidget {
   Widget build(BuildContext context) => PageFrame(child: ListView(children: [
     const SizedBox(height: 2),
     GridView.count(
+      key: _interfaceTourKey('more_modules'),
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       crossAxisCount: 2,
