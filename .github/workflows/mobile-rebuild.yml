@@ -63,10 +63,12 @@ jobs:
           from pathlib import Path
           from PIL import Image
 
-          encoded = Path("assets/branding/eshokfix_logo_128.png.b64").read_text(encoding="ascii").strip()
+          encoded = Path("assets/branding/eshokfix_logo_verified_256.b64").read_text(encoding="ascii").strip()
           raw = base64.b64decode(encoded, validate=True)
           with Image.open(BytesIO(raw)) as source:
               source.load()
+              if source.format != "PNG" or source.size != (256, 256):
+                  raise SystemExit("Verified source logo must be a valid 256x256 PNG.")
               logo = source.convert("RGBA")
               logo.thumbnail((900, 650), Image.Resampling.LANCZOS)
               canvas = Image.new("RGBA", (1024, 1024), "white")
@@ -75,10 +77,10 @@ jobs:
               canvas.convert("RGB").save(output, format="PNG", optimize=True)
           with Image.open(output) as check:
               check.load()
-              if check.size != (1024, 1024):
-                  raise SystemExit("Official logo output has unexpected dimensions.")
+              if check.format != "PNG" or check.size != (1024, 1024) or check.mode != "RGB":
+                  raise SystemExit("Official logo output is not a valid 1024x1024 RGB PNG.")
               check.verify()
-          print("Official eShokFix logo restored and verified as 1024x1024 PNG.")
+          print("Official eShokFix logo restored from verified PNG bytes and validated as 1024x1024 PNG.")
           PY
 
       - name: Validate Flutter package version
