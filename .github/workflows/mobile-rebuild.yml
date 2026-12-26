@@ -79,7 +79,8 @@ jobs:
               check.load()
               if check.format != "PNG" or check.size != (1024, 1024) or check.mode != "RGB":
                   raise SystemExit("Official logo output is not a valid 1024x1024 RGB PNG.")
-              check.verify()
+              # load() fully decodes the image. Pillow's verify() must run
+              # before load(), so do not call it on an already-decoded image.
           print("Official eShokFix logo restored from verified PNG bytes and validated as 1024x1024 PNG.")
           PY
 
