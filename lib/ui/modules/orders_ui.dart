@@ -65,6 +65,7 @@ class _OrdersPageState extends State<OrdersPage> {
     Column(children: [
       Row(children: [
         Expanded(child: TextField(
+          key: _interfaceTourKey('orders_search'),
           controller: _search,
           decoration: const InputDecoration(
             prefixIcon: Icon(Icons.search),
@@ -88,11 +89,11 @@ class _OrdersPageState extends State<OrdersPage> {
         style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700)),
     ]),
     const SizedBox(height: 6),
-    SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: [
+    SizedBox(key: _interfaceTourKey('orders_filters'), height: 38, child: ListView(scrollDirection: Axis.horizontal, children: [
       _filterChip('Todas', ''), ...OrderWorkflow.statuses.map((s) => _filterChip(OrderWorkflow.label(s), s)),
     ])),
     const SizedBox(height: 7),
-    Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) {
+    Expanded(child: KeyedSubtree(key: _interfaceTourKey('orders_list'), child: FutureBuilder<List<Map<String, Object?>>>(future: _future, builder: (context, snap) {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final rows = snap.data!;
       if (rows.isEmpty) return const EmptyState(title: 'No hay órdenes', message: 'Prueba otra búsqueda o registra una nueva orden.');
@@ -112,12 +113,13 @@ class _OrdersPageState extends State<OrdersPage> {
           });
         },
       ));
-    })),
+    }))),
     ]),
     Positioned(
       right: 12,
       bottom: 12,
       child: FloatingActionButton(
+        key: _interfaceTourKey('orders_qr'),
         heroTag: 'orders_qr_scanner',
         tooltip: 'Escanear etiqueta QR',
         onPressed: _scanOrderLabel,
