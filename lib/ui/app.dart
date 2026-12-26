@@ -355,7 +355,7 @@ class EShokFixShell extends StatefulWidget {
   State<EShokFixShell> createState() => _EShokFixShellState();
 }
 
-class _EShokFixShellState extends State<EShokFixShell> {
+class _EShokFixShellState extends State<EShokFixShell> with SingleTickerProviderStateMixin {
   static const Set<String> _mainViews = {
     'inicio', 'ordenes', 'clientes', 'caja', 'pos', 'mas',
   };
@@ -365,6 +365,11 @@ class _EShokFixShellState extends State<EShokFixShell> {
   final TextEditingController _globalSearchController = TextEditingController();
   String _globalSearchQuery = '';
   late Future<int> _notificationCountFuture;
+  final Set<int> _knownNotificationIds = <int>{};
+  Map<String, Object?>? _activeNotification;
+  Timer? _notificationPollTimer;
+  Timer? _notificationDismissTimer;
+  late final AnimationController _notificationPulseController;
   Timer? _updateCheckTimer;
   bool _updateCheckInProgress = false;
   int? _dismissedUpdateVersionCode;
@@ -394,7 +399,9 @@ class _EShokFixShellState extends State<EShokFixShell> {
   @override
   void initState() {
     super.initState();
+    _notificationPulseController = AnimationController(vsync: this, duration: const Duration(milliseconds: 850))..repeat(reverse: true);
     _notificationCountFuture = _loadNotificationCount();
+    _notificationPollTimer = Timer.periodic(const Duration(seconds: 12), (_) => unawaited(_pollOperationalNotifications()));
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _maybeShowStartupTutorial();
       if (mounted && !_interfaceTourActive) await _checkForNewVersionAfterLogin();
@@ -578,15 +585,51 @@ class _EShokFixShellState extends State<EShokFixShell> {
   Future<int> _loadNotificationCount() async {
     try {
       await widget.store.refreshOperationalNotifications();
-      return await widget.store.unreadNotificationCount();
+      final rows = await widget.store.notifications(unreadOnly: true);
+      _knownNotificationIds.addAll(rows.map((row) => row['id']).whereType<int>());
+      return rows.length;
     } catch (_) {
       return 0;
     }
   }
 
+  Future<void> _pollOperationalNotifications() async {
+    if (!mounted || _interfaceTourActive) return;
+    try {
+      await widget.store.refreshOperationalNotifications();
+      final rows = await widget.store.notifications(unreadOnly: true);
+      final fresh = rows.where((row) {
+        final id = row['id'];
+        return id is int && !_knownNotificationIds.contains(id);
+      }).toList(growable: false);
+      _knownNotificationIds.addAll(rows.map((row) => row['id']).whereType<int>());
+      if (fresh.isNotEmpty) _showOperationalNotification(fresh.first);
+      if (mounted) setState(() => _notificationCountFuture = Future.value(rows.length));
+    } catch (_) {
+      // Notification polling is best-effort and never blocks workshop work.
+    }
+  }
+
+  void _showOperationalNotification(Map<String, Object?> notification) {
+    if (!mounted) return;
+    _notificationDismissTimer?.cancel();
+    setState(() => _activeNotification = notification);
+    unawaited(AppSoundService.play(AppSound.notification));
+    _notificationDismissTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _activeNotification = null);
+    });
+  }
+
+  void _openNotificationCenter() {
+    _notificationDismissTimer?.cancel();
+    if (_activeNotification != null) setState(() => _activeNotification = null);
+    _open('notificaciones');
+  }
+
   void _refreshNotificationCount() {
     if (!mounted) return;
     setState(() => _notificationCountFuture = _loadNotificationCount());
+    unawaited(_pollOperationalNotifications());
   }
 
   void _onGlobalSearchChanged(String value) {
@@ -603,6 +646,9 @@ class _EShokFixShellState extends State<EShokFixShell> {
   @override
   void dispose() {
     _updateCheckTimer?.cancel();
+    _notificationPollTimer?.cancel();
+    _notificationDismissTimer?.cancel();
+    _notificationPulseController.dispose();
     _globalSearchController.dispose();
     super.dispose();
   }
@@ -816,12 +862,38 @@ class _EShokFixShellState extends State<EShokFixShell> {
               final count = snapshot.data ?? 0;
               return IconButton(
                 key: _interfaceTourKey('home_notifications'),
-                tooltip: count > 0 ? '$count notificaciones pendientes' : 'Notificaciones',
-                onPressed: () => _open('notificaciones'),
-                icon: Badge(
-                  isLabelVisible: count > 0,
-                  label: Text(count > 99 ? '99+' : '$count'),
-                  child: Icon(Icons.notifications_outlined, color: Theme.of(context).colorScheme.secondary),
+                tooltip: count > 0 ? '$count notificaciones sin leer' : 'Notificaciones',
+                onPressed: _openNotificationCenter,
+                icon: AnimatedBuilder(
+                  animation: _notificationPulseController,
+                  builder: (context, child) => Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(Icons.notifications_outlined, color: Theme.of(context).colorScheme.secondary),
+                      if (count > 0)
+                        Positioned(
+                          right: -9,
+                          top: -8,
+                          child: Transform.scale(
+                            scale: 0.94 + (_notificationPulseController.value * 0.10),
+                            child: Container(
+                              constraints: const BoxConstraints(minWidth: 19, minHeight: 19),
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Color.lerp(const Color(0xFFD92345), const Color(0xFFFF526B), _notificationPulseController.value),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: Theme.of(context).colorScheme.surface, width: 1.6),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                count > 99 ? '99+' : '$count',
+                                style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900, height: 1),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -844,6 +916,16 @@ class _EShokFixShellState extends State<EShokFixShell> {
         ],
       ),
         ),
+        if (_activeNotification != null)
+          Positioned(
+            top: MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+            right: 12,
+            child: _OperationalNotificationToast(
+              notification: _activeNotification!,
+              onTap: _openNotificationCenter,
+              onDismiss: () { _notificationDismissTimer?.cancel(); setState(() => _activeNotification = null); },
+            ),
+          ),
         if (_interfaceTourActive)
           Positioned.fill(child: _InterfaceTourOverlay(
             rect: _interfaceTourRect,
@@ -855,6 +937,106 @@ class _EShokFixShellState extends State<EShokFixShell> {
             onClose: _confirmCloseInterfaceTour,
           )),
       ]),
+    );
+  }
+}
+
+
+class _OperationalNotificationToast extends StatefulWidget {
+  const _OperationalNotificationToast({
+    required this.notification,
+    required this.onTap,
+    required this.onDismiss,
+  });
+  final Map<String, Object?> notification;
+  final VoidCallback onTap;
+  final VoidCallback onDismiss;
+
+  @override
+  State<_OperationalNotificationToast> createState() => _OperationalNotificationToastState();
+}
+
+class _OperationalNotificationToastState extends State<_OperationalNotificationToast> {
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _visible = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final severity = _str(widget.notification['severity'], 'INFO');
+    final color = switch (severity) {
+      'CRITICAL' => const Color(0xFFC62845),
+      'WARNING' => const Color(0xFFB87927),
+      _ => Theme.of(context).colorScheme.primary,
+    };
+    final title = _str(widget.notification['title'], 'Aviso del taller');
+    final message = _str(widget.notification['message']);
+    return AnimatedSlide(
+      offset: _visible ? Offset.zero : const Offset(1.15, 0),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      child: AnimatedOpacity(
+        opacity: _visible ? 1 : 0,
+        duration: const Duration(milliseconds: 260),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: widget.onTap,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              width: math.min(MediaQuery.of(context).size.width - 24, 340),
+              padding: const EdgeInsets.fromLTRB(13, 12, 10, 12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: color.withValues(alpha: .22)),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withValues(alpha: .13), blurRadius: 24, offset: const Offset(0, 9)),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 39,
+                    height: 39,
+                    decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(13)),
+                    child: Icon(Icons.notifications_active_rounded, color: color, size: 21),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+                        if (message.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(message, maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10, height: 1.25, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                        ],
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                    padding: EdgeInsets.zero,
+                    onPressed: widget.onDismiss,
+                    icon: Icon(Icons.close_rounded, size: 17, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
