@@ -462,9 +462,9 @@ class _SalesPageState extends State<SalesPage> {
           primary: true,
         )),
         const SizedBox(height: 17),
-        KeyedSubtree(key: _interfaceTourKey('sales_recent'), child: const SectionHeading('Ventas recientes', subtitle: 'Tickets y operaciones registradas')),
+        const SectionHeading('Ventas recientes', subtitle: 'Tickets y operaciones registradas'),
         const SizedBox(height: 7),
-        FutureBuilder<List<Map<String, Object?>>>(
+        KeyedSubtree(key: _interfaceTourKey('sales_history'), child: FutureBuilder<List<Map<String, Object?>>>(
           future: _sales,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
@@ -508,7 +508,7 @@ class _SalesPageState extends State<SalesPage> {
               )).toList(),
             );
           },
-        ),
+        )),
       ],
     ),
   );
