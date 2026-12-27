@@ -41,5 +41,6 @@ flutter:
   assets:
     - assets/branding/1000003537.png
     - assets/branding/1798279786669.jpg
+    - assets/branding/login_background.jpg
     - assets/sounds/
     - assets/data/daily_quotes.json
