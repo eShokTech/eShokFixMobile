@@ -61,7 +61,7 @@ jobs:
           from pathlib import Path
           from PIL import Image
           root=Path("assets/branding")
-          for name in ("1000003537.png","1798279786669.jpg"):
+          for name in ("1000003537.png","eshokfix_launcher_icon.jpg"):
               path=root/name
               if not path.is_file():
                   raise SystemExit(f"Falta el recurso de marca: {path}")
@@ -69,7 +69,7 @@ jobs:
                   im.load()
                   if name == "1000003537.png" and im.format != "PNG":
                       raise SystemExit("El logotipo debe conservarse como PNG.")
-                  if name == "1798279786669.jpg" and (im.format != "JPEG" or im.width != im.height or im.width < 512):
+                  if name == "eshokfix_launcher_icon.jpg" and (im.format != "JPEG" or im.width != im.height or im.width < 512):
                       raise SystemExit("El icono de app debe ser JPG cuadrado y tener al menos 512x512 px.")
           print("Recursos originales de marca validados; no se redibujan ni se recortan.")
           PY
@@ -156,7 +156,7 @@ jobs:
           with Image.open(root/"1000003537.png") as im:
               im.load()
               im.save(res/"drawable-nodpi/eshokfix_logo_foreground.png", format="PNG")
-          with Image.open(root/"1798279786669.jpg") as im:
+          with Image.open(root/"eshokfix_launcher_icon.jpg") as im:
               im.load()
               if im.width != im.height or im.width < 512:
                   raise SystemExit("El icono de app debe ser cuadrado y tener al menos 512x512 px.")
