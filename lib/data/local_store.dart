@@ -467,7 +467,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 35,
+      version: 36,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -565,7 +565,7 @@ class LocalStore {
         batch.execute('''CREATE TABLE sale_items(
           id INTEGER PRIMARY KEY AUTOINCREMENT, sale_id INTEGER NOT NULL,
           item_id INTEGER, description TEXT NOT NULL, quantity REAL NOT NULL,
-          unit_price REAL NOT NULL, line_total REAL NOT NULL, returned_quantity REAL NOT NULL DEFAULT 0,
+          unit_price REAL NOT NULL, unit_cost REAL NOT NULL DEFAULT 0, line_total REAL NOT NULL, returned_quantity REAL NOT NULL DEFAULT 0,
           FOREIGN KEY(sale_id) REFERENCES sales(id) ON DELETE CASCADE,
           FOREIGN KEY(item_id) REFERENCES inventory_items(id))''');
         batch.execute('''CREATE TABLE cash_movements(
@@ -647,6 +647,7 @@ class LocalStore {
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 34) await _createDeviceCatalogTable(db);
         if (oldVersion < 35) await db.execute("ALTER TABLE devices ADD COLUMN model_code TEXT DEFAULT ''");
+        if (oldVersion < 36) await db.execute("ALTER TABLE sale_items ADD COLUMN unit_cost REAL NOT NULL DEFAULT 0");
         if (oldVersion < 2) {
           await _createPurchaseTables(db);
         }
@@ -999,8 +1000,8 @@ class LocalStore {
       if (check != 'ok') throw StateError('La copia no pasó la verificación de integridad de SQLite.');
       final versionRows = await verification.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
-      if (version < 1 || version > 35) {
-        throw StateError('La versión de la copia ($version) no es compatible con esta app. La versión máxima admitida es 35.');
+      if (version < 1 || version > 36) {
+        throw StateError('La versión de la copia ($version) no es compatible con esta app. La versión máxima admitida es 36.');
       }
       final requiredTables = await verification.rawQuery('''
         SELECT COUNT(*) total FROM sqlite_master
