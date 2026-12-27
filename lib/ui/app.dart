@@ -662,6 +662,7 @@ class _EShokFixShellState extends State<EShokFixShell> with SingleTickerProvider
       'proveedores' => 'purchases.view',
       'garantias' => 'warranties.view',
       'reportes' => 'reports.view',
+      'anuncios' => 'settings.manage',
       'usuarios' => 'users.manage',
       'configuracion' => 'settings.view',
       'whatsapp' || 'licencias' || 'politica' => 'settings.read',
@@ -725,6 +726,7 @@ class _EShokFixShellState extends State<EShokFixShell> with SingleTickerProvider
       'cortes' => CashPage(store: widget.store),
       'garantias' => WarrantiesPage(store: widget.store),
       'reportes' => ReportsPage(store: widget.store),
+      'anuncios' => DashboardAdsAdminPage(store: widget.store),
       'usuarios' => UsersPage(store: widget.store, currentUser: widget.authUser),
       'configuracion' => SettingsPage(store: widget.store, open: _open, onReplayTutorial: _startInterfaceTour),
       'whatsapp' => WhatsAppEventsPage(store: widget.store),
@@ -1301,7 +1303,7 @@ class _DashboardPageState extends State<DashboardPage> {
           ],
         ),
         const SizedBox(height: 14),
-        const _DashboardPromotionSection(),
+        _DashboardPromotionSection(store: widget.store),
         const SizedBox(height: 12),
       ]));
     },
@@ -1309,43 +1311,242 @@ class _DashboardPageState extends State<DashboardPage> {
 }
 
 
-class _DashboardPromotionSection extends StatelessWidget {
-  const _DashboardPromotionSection();
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [Icon(Icons.campaign_outlined, color: scheme.primary, size: 19), const SizedBox(width: 7), const Text('Novedades y promociones', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900))]),
-      const SizedBox(height: 9),
-      ClipRRect(borderRadius: BorderRadius.circular(20), child: Container(
-        width: double.infinity, padding: const EdgeInsets.all(15),
-        decoration: BoxDecoration(gradient: LinearGradient(colors: [scheme.primary, Color.lerp(scheme.primary, Colors.black, .16)!], begin: Alignment.topLeft, end: Alignment.bottomRight)),
-        child: Row(children: [
-          Container(width: 46, height: 46, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .17), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.devices_other_rounded, color: Colors.white, size: 25)),
-          const SizedBox(width: 12),
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('El ecosistema eShok', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
-            SizedBox(height: 3),
-            Text('Muy pronto: conoce más herramientas y soluciones para tu negocio.', style: TextStyle(color: Colors.white70, fontSize: 10, height: 1.35)),
-          ])),
-          const Icon(Icons.auto_awesome_rounded, color: Colors.white70, size: 21),
-        ]),
-      )),
-      const SizedBox(height: 9),
-      Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: scheme.surfaceContainerHighest.withValues(alpha: .62), borderRadius: BorderRadius.circular(17), border: Border.all(color: scheme.outlineVariant)),
-        child: Row(children: [
-          Icon(Icons.storefront_outlined, color: scheme.primary, size: 22), const SizedBox(width: 10),
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Espacio para patrocinadores', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
-            SizedBox(height: 2),
-            Text('¿Quieres promocionar tu marca aquí? Próximamente habilitaremos este espacio.', style: TextStyle(fontSize: 9, height: 1.35, color: Color(0xFF81778D))),
-          ])),
-          const Text('PATROCINIO', style: TextStyle(fontSize: 8, letterSpacing: .5, fontWeight: FontWeight.w900, color: Color(0xFF81778D))),
-        ]),
-      ),
-    ]);
+class _DashboardPromotionSection extends StatefulWidget {
+  const _DashboardPromotionSection({required this.store});
+  final LocalStore store;
+  @override State<_DashboardPromotionSection> createState() => _DashboardPromotionSectionState();
+}
+class _DashboardPromotionSectionState extends State<_DashboardPromotionSection> {
+  late Future<List<Map<String, Object?>>> _adsFuture;
+  @override void initState() { super.initState(); _load(); }
+  void _load() => _adsFuture = _readAds();
+  Future<List<Map<String, Object?>>> _readAds() async {
+    try {
+      final raw = await widget.store.setting('dashboard.ads', fallback: '[]');
+      final now = DateTime.now();
+      return (jsonDecode(raw) as List).map((e) => Map<String, Object?>.from(e as Map)).where((ad) {
+        if (ad['active'] != true) return false;
+        final start = DateTime.tryParse(_str(ad['startDate']));
+        final end = DateTime.tryParse(_str(ad['endDate']));
+        return (start == null || !now.isBefore(start)) && (end == null || !now.isAfter(end.add(const Duration(days: 1))));
+      }).toList();
+    } catch (_) { return []; }
   }
+  @override Widget build(BuildContext context) => FutureBuilder<List<Map<String, Object?>>>(future: _adsFuture, builder: (context, snap) {
+    final ads = snap.data ?? const <Map<String, Object?>>[];
+    if (snap.connectionState == ConnectionState.waiting) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [Icon(Icons.campaign_outlined, color: Theme.of(context).colorScheme.primary, size: 19), const SizedBox(width: 7), const Text('Novedades y promociones', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900))]),
+      const SizedBox(height: 9),
+      if (ads.isEmpty)
+        _DashboardSponsorPlaceholder()
+      else
+        ...ads.map((ad) => Padding(
+          padding: const EdgeInsets.only(bottom: 9),
+          child: _DashboardAdCard(ad: ad),
+        )),
+    ]);
+  });
+}
+class _DashboardAdCard extends StatelessWidget {
+  const _DashboardAdCard({required this.ad});
+  final Map<String, Object?> ad;
+  @override Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final sponsored = _str(ad['kind']) == 'SPONSOR';
+    final imageUrl = _str(ad['imageUrl']).trim();
+    final target = _str(ad['targetUrl']).trim();
+    final uri = Uri.tryParse(target);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: uri != null && const ['https','http'].contains(uri.scheme) ? () => launchUrl(uri, mode: LaunchMode.externalApplication) : null,
+        child: ClipRRect(borderRadius: BorderRadius.circular(20), child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [scheme.primary, Color.lerp(scheme.primary, Colors.black, .18)!], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            border: Border.all(color: scheme.primary.withValues(alpha: .12)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (imageUrl.isNotEmpty)
+              Image.network(imageUrl, width: double.infinity, height: 132, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(height: 8)),
+            Padding(padding: const EdgeInsets.all(15), child: Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(sponsored ? 'PATROCINADO · ${_str(ad['sponsorName'])}' : 'ES HOK · PROMOCIÓN', style: const TextStyle(color: Colors.white70, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .6)),
+                const SizedBox(height: 4),
+                Text(_str(ad['title']), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
+                if (_str(ad['description']).isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(_str(ad['description']), style: const TextStyle(color: Colors.white, fontSize: 10, height: 1.4)),
+                ],
+              ])),
+              if (target.isNotEmpty) const Icon(Icons.open_in_new_rounded, color: Colors.white, size: 20),
+            ])),
+          ]),
+        )),
+      ),
+    );
+  }
+}
+class _DashboardSponsorPlaceholder extends StatelessWidget {
+  @override Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(width: double.infinity, padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: scheme.surfaceContainerHighest.withValues(alpha: .62), borderRadius: BorderRadius.circular(18), border: Border.all(color: scheme.outlineVariant)),
+      child: Row(children: [
+        Icon(Icons.storefront_outlined, color: scheme.primary, size: 25),
+        const SizedBox(width: 11),
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Tu marca puede aparecer aquí', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+          SizedBox(height: 3),
+          Text('Espacio disponible para promociones y patrocinadores.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.35)),
+        ])),
+        const Text('ANÚNCIATE', style: TextStyle(fontSize: 8, fontWeight: FontWeight.w900, color: Color(0xFF81778D))),
+      ]),
+    );
+  }
+}
+
+class DashboardAdsAdminPage extends StatefulWidget {
+  const DashboardAdsAdminPage({super.key, required this.store});
+  final LocalStore store;
+  @override State<DashboardAdsAdminPage> createState() => _DashboardAdsAdminPageState();
+}
+class _DashboardAdsAdminPageState extends State<DashboardAdsAdminPage> {
+  List<Map<String, Object?>> _ads = [];
+  bool _loading = true, _saving = false;
+  @override void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    try {
+      final raw = await widget.store.setting('dashboard.ads', fallback: '[]');
+      _ads = (jsonDecode(raw) as List).map((e) => Map<String, Object?>.from(e as Map)).toList();
+    } catch (_) { _ads = []; }
+    if (mounted) setState(() => _loading = false);
+  }
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await widget.store.saveSetting('dashboard.ads', jsonEncode(_ads));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Anuncios guardados. Inicio se actualizará al volver.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+    } finally { if (mounted) setState(() => _saving = false); }
+  }
+  Future<void> _edit([Map<String, Object?>? current]) async {
+    final title = TextEditingController(text: _str(current?['title']));
+    final description = TextEditingController(text: _str(current?['description']));
+    final sponsor = TextEditingController(text: _str(current?['sponsorName']));
+    final image = TextEditingController(text: _str(current?['imageUrl']));
+    final target = TextEditingController(text: _str(current?['targetUrl']));
+    final start = TextEditingController(text: _str(current?['startDate']));
+    final end = TextEditingController(text: _str(current?['endDate']));
+    String kind = _str(current?['kind'], 'OWN');
+    bool active = current?['active'] != false;
+    final result = await showDialog<Map<String, Object?>>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+      title: Text(current == null ? 'Nuevo anuncio' : 'Editar anuncio'),
+      content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        DropdownButtonFormField<String>(value: kind, decoration: const InputDecoration(labelText: 'Tipo de anuncio'), items: const [
+          DropdownMenuItem(value: 'OWN', child: Text('Promoción propia de eShok')),
+          DropdownMenuItem(value: 'SPONSOR', child: Text('Patrocinador externo')),
+        ], onChanged: (v) => setDialog(() => kind = v ?? kind)),
+        const SizedBox(height: 9),
+        TextField(controller: title, decoration: const InputDecoration(labelText: 'Título *')),
+        const SizedBox(height: 8),
+        TextField(controller: description, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: 'Descripción')),
+        if (kind == 'SPONSOR') ...[
+          const SizedBox(height: 8),
+          TextField(controller: sponsor, decoration: const InputDecoration(labelText: 'Nombre del patrocinador *')),
+        ],
+        const SizedBox(height: 8),
+        TextField(controller: image, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'URL de imagen (opcional)', hintText: 'https://...')),
+        const SizedBox(height: 8),
+        TextField(controller: target, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Enlace al abrir (opcional)', hintText: 'https://...')),
+        const SizedBox(height: 8),
+        TextField(controller: start, decoration: const InputDecoration(labelText: 'Inicio (AAAA-MM-DD, opcional)')),
+        const SizedBox(height: 8),
+        TextField(controller: end, decoration: const InputDecoration(labelText: 'Fin (AAAA-MM-DD, opcional)')),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: active, title: const Text('Anuncio activo'), onChanged: (v) => setDialog(() => active = v)),
+        const Text('Los anuncios activos solo aparecen dentro de su periodo. Las imágenes y enlaces deben usar direcciones HTTPS.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+      ]))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, {
+          'id': _str(current?['id'], DateTime.now().microsecondsSinceEpoch.toString()),
+          'kind': kind, 'title': title.text.trim(), 'description': description.text.trim(),
+          'sponsorName': sponsor.text.trim(), 'imageUrl': image.text.trim(), 'targetUrl': target.text.trim(),
+          'startDate': start.text.trim(), 'endDate': end.text.trim(), 'active': active,
+        }), child: const Text('Guardar')),
+      ],
+    )));
+    title.dispose(); description.dispose(); sponsor.dispose(); image.dispose(); target.dispose(); start.dispose(); end.dispose();
+    if (result == null) return;
+    if (_str(result['title']).isEmpty || (result['kind'] == 'SPONSOR' && _str(result['sponsorName']).isEmpty)) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Completa el título y el nombre del patrocinador.')));
+      return;
+    }
+    for (final key in ['imageUrl','targetUrl']) {
+      final value = _str(result[key]);
+      if (value.isNotEmpty) {
+        final uri = Uri.tryParse(value);
+        if (uri == null || !const ['https','http'].contains(uri.scheme) || uri.host.isEmpty) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('La dirección de ${key == 'imageUrl' ? 'imagen' : 'destino'} no es válida.')));
+          return;
+        }
+      }
+    }
+    for (final key in ['startDate','endDate']) {
+      final value = _str(result[key]);
+      if (value.isNotEmpty && DateTime.tryParse(value) == null) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Usa fechas válidas con formato AAAA-MM-DD.')));
+        return;
+      }
+    }
+    final from = DateTime.tryParse(_str(result['startDate']));
+    final until = DateTime.tryParse(_str(result['endDate']));
+    if (from != null && until != null && until.isBefore(from)) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La fecha final no puede ser anterior a la inicial.')));
+      return;
+    }
+    setState(() {
+      final index = _ads.indexWhere((ad) => ad['id'] == result['id']);
+      if (index >= 0) _ads[index] = result; else _ads.insert(0, result);
+    });
+  }
+  Future<void> _delete(Map<String, Object?> ad) async {
+    final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Eliminar anuncio'),
+      content: Text('¿Eliminar "${_str(ad['title'])}"?'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Eliminar'))],
+    ));
+    if (yes == true) setState(() => _ads.removeWhere((item) => item['id'] == ad['id']));
+  }
+  @override Widget build(BuildContext context) => PageFrame(child: Column(children: [
+    const SectionHeading('Anuncios y patrocinadores', subtitle: 'Administra las promociones que aparecen en Inicio.'),
+    const SizedBox(height: 12),
+    Expanded(child: _loading ? const Center(child: CircularProgressIndicator()) : _ads.isEmpty
+      ? const Center(child: Text('Todavía no hay anuncios. Agrega una promoción propia o registra un patrocinador.'))
+      : ListView.separated(itemCount: _ads.length, separatorBuilder: (_, __) => const SizedBox(height: 8), itemBuilder: (context, index) {
+        final ad = _ads[index]; final sponsor = ad['kind'] == 'SPONSOR';
+        return GlassCard(child: Row(children: [
+          Icon(sponsor ? Icons.storefront_outlined : Icons.campaign_outlined, color: eShokPurple, size: 25),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_str(ad['title']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+            Text(sponsor ? 'Patrocinador · ${_str(ad['sponsorName'])}' : 'Promoción eShok', style: const TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+            Text(ad['active'] == true ? 'Activo' : 'Pausado', style: TextStyle(fontSize: 9, color: ad['active'] == true ? const Color(0xFF258A62) : const Color(0xFFB65E69))),
+          ])),
+          IconButton(tooltip: 'Editar', onPressed: _saving ? null : () => _edit(ad), icon: const Icon(Icons.edit_outlined)),
+          IconButton(tooltip: 'Eliminar', onPressed: _saving ? null : () => _delete(ad), icon: const Icon(Icons.delete_outline)),
+        ]));
+      })),
+    const SizedBox(height: 10),
+    Row(children: [
+      Expanded(child: OutlinedButton.icon(onPressed: _loading || _saving ? null : () => _edit(), icon: const Icon(Icons.add), label: const Text('Nuevo anuncio'))),
+      const SizedBox(width: 8),
+      Expanded(child: FilledButton.icon(onPressed: _loading || _saving ? null : _save, icon: const Icon(Icons.save_outlined), label: Text(_saving ? 'Guardando…' : 'Guardar cambios'))),
+    ]),
+  ]));
 }
 
 class _SpecialShortcutCard extends StatelessWidget {
@@ -2658,6 +2859,8 @@ class MorePage extends StatelessWidget {
           _moduleTile(context, 'Reportes', 'Resumen del negocio', Icons.query_stats_outlined, 'reportes', open),
         if (AuthService.can(role, 'settings.read'))
           _moduleTile(context, 'Mi licencia', 'Clave, vigencia y recuperación', Icons.vpn_key_outlined, 'licencias', open),
+        if (AuthService.can(role, 'settings.manage'))
+          _moduleTile(context, 'Anuncios', 'Promociones y patrocinadores', Icons.campaign_outlined, 'anuncios', open),
         if (AuthService.can(role, 'settings.view'))
           _moduleTile(context, 'Configuración', 'Taller, usuarios y sistema', Icons.tune_outlined, 'configuracion', open),
       ],
