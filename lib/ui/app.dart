@@ -1370,7 +1370,7 @@ class _DashboardAdCard extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (imageUrl.isNotEmpty)
               Image.network(imageUrl, width: double.infinity, height: 132, fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox(height: 8)),
+                errorBuilder: (context, error, stackTrace) => const SizedBox(height: 8)),
             Padding(padding: const EdgeInsets.all(15), child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(sponsored ? 'PATROCINADO · ${_str(ad['sponsorName'])}' : 'ESHOK · PROMOCIÓN', style: const TextStyle(color: Colors.white70, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .6)),
@@ -1505,7 +1505,9 @@ class _DashboardAdsAdminPageState extends State<DashboardAdsAdminPage> {
     final from = DateTime.tryParse(_str(result['startDate']));
     final until = DateTime.tryParse(_str(result['endDate']));
     if (from != null && until != null && until.isBefore(from)) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La fecha final no puede ser anterior a la inicial.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La fecha final no puede ser anterior a la inicial.')));
+      }
       return;
     }
     setState(() {
@@ -1519,14 +1521,16 @@ class _DashboardAdsAdminPageState extends State<DashboardAdsAdminPage> {
       content: Text('¿Eliminar "${_str(ad['title'])}"?'),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Eliminar'))],
     ));
-    if (yes == true) setState(() => _ads.removeWhere((item) => item['id'] == ad['id']));
+    if (yes == true) {
+      setState(() => _ads.removeWhere((item) => item['id'] == ad['id']));
+    }
   }
   @override Widget build(BuildContext context) => PageFrame(child: Column(children: [
     const SectionHeading('Anuncios y patrocinadores', subtitle: 'Administra las promociones que aparecen en Inicio.'),
     const SizedBox(height: 12),
     Expanded(child: _loading ? const Center(child: CircularProgressIndicator()) : _ads.isEmpty
       ? const Center(child: Text('Todavía no hay anuncios. Agrega una promoción propia o registra un patrocinador.'))
-      : ListView.separated(itemCount: _ads.length, separatorBuilder: (_, __) => const SizedBox(height: 8), itemBuilder: (context, index) {
+      : ListView.separated(itemCount: _ads.length, separatorBuilder: (_, _) => const SizedBox(height: 8), itemBuilder: (context, index) {
         final ad = _ads[index]; final sponsor = ad['kind'] == 'SPONSOR';
         return GlassCard(child: Row(children: [
           Icon(sponsor ? Icons.storefront_outlined : Icons.campaign_outlined, color: eShokPurple, size: 25),
