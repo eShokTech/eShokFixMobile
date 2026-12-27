@@ -558,7 +558,6 @@ extension LocalStoreInventoryDeletionOperations on LocalStore {
         'inventory_movements': 'movimientos de inventario',
         'sale_items': 'ventas registradas',
         'order_parts': 'órdenes de servicio',
-        'order_external_parts': 'refacciones externas',
         'purchase_items': 'compras a proveedores',
       };
       for (final entry in references.entries) {
