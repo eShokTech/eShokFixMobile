@@ -1512,7 +1512,11 @@ class _DashboardAdsAdminPageState extends State<DashboardAdsAdminPage> {
     }
     setState(() {
       final index = _ads.indexWhere((ad) => ad['id'] == result['id']);
-      if (index >= 0) _ads[index] = result; else _ads.insert(0, result);
+      if (index >= 0) {
+        _ads[index] = result;
+      } else {
+        _ads.insert(0, result);
+      }
     });
   }
   Future<void> _delete(Map<String, Object?> ad) async {
