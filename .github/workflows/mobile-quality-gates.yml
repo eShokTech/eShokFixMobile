@@ -1,0 +1,31 @@
+name: eShokFix Mobile quality gates
+
+on:
+  push:
+    branches: [feature/toolchain-modernization]
+  pull_request:
+    branches: [feature/toolchain-modernization]
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --fatal-infos
+      - name: Tests
+        run: flutter test
