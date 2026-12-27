@@ -346,6 +346,7 @@ class _AuthScaffold extends StatefulWidget {
 class _AuthScaffoldState extends State<_AuthScaffold>
     with SingleTickerProviderStateMixin {
   final GlobalKey _chipKey = GlobalKey();
+  final GlobalKey _canvasKey = GlobalKey();
   late final AnimationController _circuitController;
 
   @override
@@ -366,7 +367,10 @@ class _AuthScaffoldState extends State<_AuthScaffold>
   Rect? _chipRect() {
     final renderObject = _chipKey.currentContext?.findRenderObject();
     if (renderObject is! RenderBox || !renderObject.hasSize) return null;
-    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+    final canvasObject = _canvasKey.currentContext?.findRenderObject();
+    if (canvasObject is! RenderBox || !canvasObject.hasSize) return null;
+    final topLeft = canvasObject.globalToLocal(renderObject.localToGlobal(Offset.zero));
+    return topLeft & renderObject.size;
   }
 
   @override
@@ -374,6 +378,7 @@ class _AuthScaffoldState extends State<_AuthScaffold>
     body: LayoutBuilder(
       builder: (context, constraints) => Stack(
         fit: StackFit.expand,
+        key: _canvasKey,
         children: [
           AnimatedBuilder(
             animation: _circuitController,
@@ -481,7 +486,7 @@ class _LoginCircuitPainter extends CustomPainter {
       final metric = path.computeMetrics().first;
       final distance = metric.length * progress.clamp(0.0, 1.0);
       if (distance > 0) {
-        final pulse = Path()..addPath(metric.extractPath(math.max(0, distance - 34), distance), Offset.zero);
+        final pulse = Path()..addPath(metric.extractPath((distance - 34).clamp(0.0, distance), distance), Offset.zero);
         canvas.drawPath(pulse, pulsePaint);
         final point = metric.getTangentForOffset(distance)?.position;
         if (point != null) {
@@ -492,7 +497,7 @@ class _LoginCircuitPainter extends CustomPainter {
 
     final glowStrength = ((progress - .72) / .28).clamp(0.0, 1.0);
     if (glowStrength > 0) {
-      final border = RRect.fromRectAndRadius(chip, const Radius.circular(22));
+      final border = RRect.fromRectAndRadius(chip.inflate(3), const Radius.circular(25));
       canvas.drawRRect(
         border,
         Paint()
