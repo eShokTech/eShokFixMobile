@@ -542,7 +542,7 @@ class LocalStore {
           category TEXT DEFAULT 'General', stock REAL NOT NULL DEFAULT 0,
           min_stock REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0,
           price REAL NOT NULL DEFAULT 0, location TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-          is_demo INTEGER NOT NULL DEFAULT 0)''');
+          is_demo INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)''');
         batch.execute('''CREATE TABLE IF NOT EXISTS supplier_catalog_items(
           id INTEGER PRIMARY KEY AUTOINCREMENT, supplier_id INTEGER NOT NULL,
           sku TEXT DEFAULT '', barcode TEXT DEFAULT '', name TEXT NOT NULL,
