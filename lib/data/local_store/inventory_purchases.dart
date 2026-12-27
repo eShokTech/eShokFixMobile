@@ -78,7 +78,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
         (SELECT MAX(m.created_at) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS') AS last_sale_at,
         (SELECT COALESCE(SUM(m.quantity),0) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS' AND m.created_at >= datetime('now','-7 days')) AS sold_7d,
         (SELECT COALESCE(SUM(m.quantity),0) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS' AND m.created_at >= datetime('now','-30 days')) AS sold_30d
-        FROM inventory_items i WHERE COALESCE(i.is_demo,0)=0 ORDER BY i.name COLLATE NOCASE''');
+        FROM inventory_items i WHERE COALESCE(i.is_demo,0)=0 AND COALESCE(i.active,1)=1 ORDER BY i.name COLLATE NOCASE''');
     }
     final q = '%$term%';
     final compact = term.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
@@ -89,10 +89,12 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
         (SELECT COALESCE(SUM(m.quantity),0) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS' AND m.created_at >= datetime('now','-7 days')) AS sold_7d,
         (SELECT COALESCE(SUM(m.quantity),0) FROM inventory_movements m WHERE m.item_id=i.id AND m.movement_type='OUT' AND m.reason='Venta POS' AND m.created_at >= datetime('now','-30 days')) AS sold_30d
       FROM inventory_items i
-      WHERE COALESCE(i.is_demo,0)=0 AND i.name LIKE ? COLLATE NOCASE
+      WHERE COALESCE(i.is_demo,0)=0 AND COALESCE(i.active,1)=1 AND (
+        i.name LIKE ? COLLATE NOCASE
         OR COALESCE(sku,'') LIKE ? COLLATE NOCASE
         OR COALESCE(barcode,'') LIKE ?
         OR REPLACE(REPLACE(REPLACE(UPPER(COALESCE(barcode,'')), '-', ''), ' ', ''), '.', '') LIKE ?
+      )
       ORDER BY name COLLATE NOCASE
     ''', [q, q, q, compactQ]);
   }
@@ -111,7 +113,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
     if (normalized.isEmpty) return null;
     final rows = await db.rawQuery('''
       SELECT * FROM inventory_items
-      WHERE barcode=? COLLATE NOCASE OR sku=? COLLATE NOCASE
+      WHERE COALESCE(active,1)=1 AND (barcode=? COLLATE NOCASE OR sku=? COLLATE NOCASE)
       ORDER BY CASE WHEN barcode=? THEN 0 ELSE 1 END
       LIMIT 1
     ''', [normalized, normalized, normalized]);
@@ -542,49 +544,46 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
 
 
 extension LocalStoreInventoryDeletionOperations on LocalStore {
-  Future<void> deleteInventoryItem(int itemId) async {
+  /// Deletes unused items; items referenced by business history are archived.
+  Future<bool> deleteInventoryItem(int itemId) async {
     requirePermission('inventory.manage');
     final now = _now();
-    await db.transaction((tx) async {
-      final rows = await tx.query(
-        'inventory_items',
-        columns: ['id', 'name'],
-        where: 'id=?',
-        whereArgs: [itemId],
-        limit: 1,
-      );
+    final archived = await db.transaction((tx) async {
+      final rows = await tx.query('inventory_items', columns: ['id', 'name', 'active'], where: 'id=?', whereArgs: [itemId], limit: 1);
       if (rows.isEmpty) throw StateError('El artículo ya no existe en inventario.');
+      if ((rows.first['active'] as num?)?.toInt() == 0) throw StateError('Este artículo ya está archivado.');
       final references = <String, String>{
         'inventory_movements': 'movimientos de inventario',
         'sale_items': 'ventas registradas',
         'order_parts': 'órdenes de servicio',
         'purchase_items': 'compras a proveedores',
+        'inventory_price_history': 'historial de precios',
       };
+      final found = <String>[];
       for (final entry in references.entries) {
-        final count = Sqflite.firstIntValue(await tx.rawQuery(
-          'SELECT COUNT(*) FROM ${entry.key} WHERE item_id=?',
-          [itemId],
-        )) ?? 0;
-        if (count > 0) {
-          throw StateError('No se puede eliminar este artículo porque tiene historial en ${entry.value}. Puedes conservarlo sin existencias.');
-        }
+        final column = entry.key == 'inventory_price_history' ? 'inventory_item_id' : 'item_id';
+        final count = Sqflite.firstIntValue(await tx.rawQuery('SELECT COUNT(*) FROM ${entry.key} WHERE $column=?', [itemId])) ?? 0;
+        if (count > 0) found.add(entry.value);
       }
-      await tx.delete('inventory_items', where: 'id=?', whereArgs: [itemId]);
-      await tx.insert('audit_log', {
-        'entity': 'inventory_item',
-        'entity_id': itemId,
-        'action': 'DELETE',
-        'detail': 'Artículo eliminado · ${rows.first['name']}',
-        'created_at': now,
-      });
+      final mustArchive = found.isNotEmpty;
+      if (mustArchive) {
+        await tx.update('inventory_items', {'active': 0, 'stock': 0, 'updated_at': now}, where: 'id=?', whereArgs: [itemId]);
+      } else {
+        await tx.delete('inventory_items', where: 'id=?', whereArgs: [itemId]);
+      }
+      final action = mustArchive ? 'ARCHIVE' : 'DELETE';
+      final detail = mustArchive
+        ? 'Artículo archivado para conservar historial: ${found.join(', ')} · ${rows.first['name']}'
+        : 'Artículo eliminado · ${rows.first['name']}';
+      await tx.insert('audit_log', {'entity': 'inventory_item', 'entity_id': itemId, 'action': action, 'detail': detail, 'created_at': now});
       await tx.insert('sync_outbox', {
-        'entity': 'inventory_item',
-        'entity_id': itemId,
-        'operation': 'DELETE',
-        'payload': jsonEncode({'id': itemId}),
+        'entity': 'inventory_item', 'entity_id': itemId, 'operation': mustArchive ? 'UPDATE' : 'DELETE',
+        'payload': jsonEncode(mustArchive ? {'id': itemId, 'active': 0, 'stock': 0, 'updated_at': now} : {'id': itemId}),
         'created_at': now,
       });
+      return mustArchive;
     });
     notifyDataChanged();
+    return archived;
   }
 }
