@@ -69,3 +69,12 @@ Para distribución se utiliza el workflow firmado de GitHub Actions. El APK debu
 - App Manager verifica la licencia, instalación, dispositivo y autorización.
 - Los datos operativos permanecen en SQLite local; las copias de seguridad y migraciones deben conservarse entre actualizaciones.
 - Las revocaciones explícitas confirmadas por App Manager son terminales, aunque el dispositivo pueda continuar trabajando localmente ante una desconexión temporal.
+
+
+## Perfiles comerciales
+
+La definición inicial de perfiles por organización está documentada en:
+- [Perfiles comerciales](docs/PERFILES-COMERCIALES.md)
+- [Contrato de capacidades de la app](docs/CONTRATO-PERFIL-COMERCIAL.md)
+
+La capa de dominio y sus pruebas están en `lib/domain/commercial_profile.dart` y `test/domain/commercial_profile_test.dart`. La navegación existente se mantiene sin cambios hasta recibir el perfil autorizado desde App Manager/eShokProveedor.
