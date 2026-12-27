@@ -340,20 +340,8 @@ class _AuthScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFFF7F6FB),
-    body: Stack(
-      fit: StackFit.expand,
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            'assets/branding/login_background.jpg',
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
-            filterQuality: FilterQuality.high,
-          ),
-        ),
-        SafeArea(
-          child: Center(
+    body: SafeArea(
+      child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
@@ -375,9 +363,7 @@ class _AuthScaffold extends StatelessWidget {
             ]),
           ),
         ),
-          ),
-        ),
-      ],
+      ),
     ),
   );
 }
