@@ -17,7 +17,68 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
       COALESCE(SUM(CASE WHEN movement_type='IN' THEN amount ELSE 0 END),0) income,
       COALESCE(SUM(CASE WHEN movement_type='OUT' THEN amount ELSE 0 END),0) expense
       FROM cash_movements WHERE $period AND payment_method!='EFECTIVO' ''');
+    final periodRows = await db.rawQuery(
+      "SELECT MAX(closed_at) closed_at FROM cash_cuts",
+    );
+    final lastClosed = periodRows.first['closed_at']?.toString() ?? '0000-01-01';
+    final orderOperations = await db.rawQuery("""
+      SELECT o.id, o.total, o.labor, o.parts_total, o.refunded_total,
+        COALESCE((SELECT SUM(op.quantity * op.unit_cost) FROM order_parts op WHERE op.order_id=o.id),0)
+        + COALESCE((SELECT SUM(ep.quantity * ep.unit_cost) FROM order_external_parts ep WHERE ep.order_id=o.id),0) parts_cost,
+        COALESCE(SUM(CASE WHEN cm.movement_type='IN' THEN cm.amount ELSE -cm.amount END),0) collected
+      FROM service_orders o JOIN cash_movements cm ON cm.related_order_id=o.id
+      WHERE cm.created_at>? AND o.status!='CANCELADO' AND COALESCE(o.is_demo,0)=0
+      GROUP BY o.id
+    """, [lastClosed]);
+    var laborRevenue = 0.0;
+    var partsRevenue = 0.0;
+    var partsCost = 0.0;
+    var workshopProfit = 0.0;
+    for (final operation in orderOperations) {
+      final total = ((operation['total'] as num?)?.toDouble() ?? 0)
+          - ((operation['refunded_total'] as num?)?.toDouble() ?? 0);
+      if (total <= 0) continue;
+      final fraction = (((operation['collected'] as num).toDouble()) / total)
+          .clamp(0.0, 1.0).toDouble();
+      final labor = (operation['labor'] as num).toDouble() * fraction;
+      final parts = (operation['parts_total'] as num).toDouble() * fraction;
+      final cost = (operation['parts_cost'] as num).toDouble() * fraction;
+      laborRevenue += labor;
+      partsRevenue += parts;
+      partsCost += cost;
+      workshopProfit += ((operation['collected'] as num).toDouble()) - cost;
+    }
+    final posOperations = await db.rawQuery("""
+      SELECT s.id, s.total, s.refunded_total,
+        COALESCE((SELECT SUM((si.quantity-COALESCE(si.returned_quantity,0))*COALESCE(si.unit_cost,0))
+          FROM sale_items si WHERE si.sale_id=s.id),0) item_cost,
+        COALESCE(SUM(CASE WHEN cm.movement_type='IN' THEN cm.amount ELSE -cm.amount END),0) collected
+      FROM sales s JOIN cash_movements cm ON cm.related_sale_id=s.id
+      WHERE cm.created_at>? AND s.status!='VOID'
+      GROUP BY s.id
+    """, [lastClosed]);
+    var posCost = 0.0;
+    var posProfit = 0.0;
+    for (final operation in posOperations) {
+      final total = ((operation['total'] as num).toDouble())
+          - ((operation['refunded_total'] as num?)?.toDouble() ?? 0);
+      if (total <= 0) continue;
+      final fraction = (((operation['collected'] as num).toDouble()) / total)
+          .clamp(0.0, 1.0).toDouble();
+      final cost = (operation['item_cost'] as num).toDouble() * fraction;
+      posCost += cost;
+      posProfit += (operation['collected'] as num).toDouble() - cost;
+    }
+    final partsProfit = partsRevenue - partsCost;
+    final grossProfit = workshopProfit + posProfit;
     return {
+      'labor_revenue': laborRevenue,
+      'parts_revenue': partsRevenue,
+      'parts_cost': partsCost,
+      'parts_profit': partsProfit,
+      'pos_cost': posCost,
+      'pos_profit': posProfit,
+      'gross_profit': grossProfit,
       'balance': (cashRows.first['balance'] as num).toDouble(),
       'income': (cashRows.first['income'] as num).toDouble(),
       'expense': (cashRows.first['expense'] as num).toDouble(),
