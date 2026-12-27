@@ -500,14 +500,18 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
     if (pin == null || !mounted) return;
     try {
       await AuthService(widget.store.db).verifyAdministratorPin(pin);
-      await widget.store.deleteInventoryItem(item['id'] as int);
+      final archived = await widget.store.deleteInventoryItem(item['id'] as int);
       if (!mounted) return;
       setState(() {
         _selectedItemId = null;
         _actionsVisible = false;
         _refresh();
       });
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Artículo eliminado del inventario.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        archived
+          ? 'Artículo archivado. Se conservó su historial y ya no aparece en el inventario activo.'
+          : 'Artículo eliminado del inventario.',
+      )));
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     }
@@ -651,22 +655,33 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                 boxShadow: [BoxShadow(color: eShokPurple.withValues(alpha: 0.14), blurRadius: 20, offset: const Offset(0, 7))],
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (_canManage()) _floatingAction(Icons.edit_outlined, 'Editar', () {
-                  final item = _selectedItemId;
-                  final future = _future;
-                  future.then((rows) { final match = rows.where((r) => r['id'] == item); if (match.isNotEmpty && mounted) _edit(match.first); });
+                if (_canManage()) _floatingAction(Icons.edit_outlined, 'Editar artículo', () {
+                  final itemId = _selectedItemId;
+                  _future.then((rows) {
+                    final matches = rows.where((row) => row['id'] == itemId);
+                    if (matches.isNotEmpty && mounted) _edit(matches.first);
+                  });
                 }),
-                if (_canManage()) const SizedBox(width: 8),
-                if (_canManage()) _floatingAction(Icons.tune, 'Ajustar', () {
-                  _future.then((rows) { final match = rows.where((r) => r['id'] == _selectedItemId); if (match.isNotEmpty && mounted) _adjust(match.first); });
+                if (_canManage()) _floatingAction(Icons.tune_rounded, 'Ajustar existencias', () {
+                  final itemId = _selectedItemId;
+                  _future.then((rows) {
+                    final matches = rows.where((row) => row['id'] == itemId);
+                    if (matches.isNotEmpty && mounted) _adjust(matches.first);
+                  });
                 }),
-                if (_canManage()) const SizedBox(width: 8),
-                _floatingAction(Icons.history, 'Historial', () {
-                  _future.then((rows) { final match = rows.where((r) => r['id'] == _selectedItemId); if (match.isNotEmpty && mounted) _history(match.first); });
+                _floatingAction(Icons.history_rounded, 'Historial de movimientos', () {
+                  final itemId = _selectedItemId;
+                  _future.then((rows) {
+                    final matches = rows.where((row) => row['id'] == itemId);
+                    if (matches.isNotEmpty && mounted) _history(matches.first);
+                  });
                 }),
-                if (_canManage()) const SizedBox(width: 8),
-                if (_canManage()) _floatingAction(Icons.delete_outline, 'Eliminar', () {
-                  _future.then((rows) { final match = rows.where((r) => r['id'] == _selectedItemId); if (match.isNotEmpty && mounted) _delete(match.first); });
+                if (_canManage()) _floatingAction(Icons.archive_outlined, 'Eliminar o archivar artículo', () {
+                  final itemId = _selectedItemId;
+                  _future.then((rows) {
+                    final matches = rows.where((row) => row['id'] == itemId);
+                    if (matches.isNotEmpty && mounted) _delete(matches.first);
+                  });
                 }),
               ]),
             )),
@@ -674,11 +689,19 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
         ),
       ),
   ]));
-  Widget _floatingAction(IconData icon, String label, VoidCallback onPressed) => TextButton.icon(
-    onPressed: onPressed,
-    icon: Icon(icon, size: 18),
-    label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-    style: TextButton.styleFrom(foregroundColor: eShokPurple, padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
+  Widget _floatingAction(IconData icon, String tooltip, VoidCallback onPressed) => SizedBox(
+    width: 46,
+    height: 46,
+    child: IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 22, color: tooltip.startsWith('Eliminar') ? const Color(0xFFB65E69) : eShokPurple),
+      style: IconButton.styleFrom(
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
   );
 }
 
