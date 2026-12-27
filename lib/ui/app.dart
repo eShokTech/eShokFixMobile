@@ -1563,20 +1563,16 @@ class _SpecialShortcutCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: .94, end: 1),
-    duration: const Duration(milliseconds: 420),
-    curve: Curves.easeOutBack,
-    builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(22),
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.all(Radius.circular(22));
+    return Material(
+      color: Colors.transparent,
+      borderRadius: radius,
       clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(22),
-          child: Ink(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: Ink(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -1587,7 +1583,7 @@ class _SpecialShortcutCard extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: radius,
             boxShadow: [
               BoxShadow(
                 color: eShokSelectedPalette.primary.withValues(alpha: .22),
@@ -1596,41 +1592,49 @@ class _SpecialShortcutCard extends StatelessWidget {
               ),
             ],
           ),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .18),
-                borderRadius: BorderRadius.circular(11),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .18),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, color: Colors.white, size: 20),
               ),
-              child: Icon(icon, color: Colors.white, size: 20),
-            ),
-            const SizedBox(height: 5),
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                )),
-                const SizedBox(height: 4),
-                Text(description, style: TextStyle(
-                  color: Colors.white.withValues(alpha: .88),
-                  fontSize: 9,
-                  height: 1.2,
-                )),
-              ],
-            )),
-            const SizedBox(height: 2),
-            const Align(alignment: Alignment.centerRight, child: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18)),
-          ]),
+              const SizedBox(height: 5),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                    )),
+                    const SizedBox(height: 4),
+                    Text(description, style: TextStyle(
+                      color: Colors.white.withValues(alpha: .88),
+                      fontSize: 9,
+                      height: 1.2,
+                    )),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 2),
+              const Align(
+                alignment: Alignment.centerRight,
+                child: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18),
+              ),
+            ],
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 pw.Widget _quotePdfInfoCard(String label, String value) => pw.Container(
