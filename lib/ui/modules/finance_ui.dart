@@ -486,6 +486,15 @@ class _ReportsPageState extends State<ReportsPage> {
     _reportLine(context, 'Saldo electrónico', _money(r['digital_balance'])),
     _reportLine(context, 'Pendiente de servicios', _money(pending)),
     _reportLine(context, 'Ventas POS', _money(r['sales_total'])),
+    const Divider(height: 22),
+    const Text('Rentabilidad interna', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+    const SizedBox(height: 8),
+    _reportLine(context, 'Mano de obra / servicio', _money(r['labor_revenue'])),
+    _reportLine(context, 'Piezas cobradas', _money(r['parts_revenue'])),
+    _reportLine(context, 'Costo de piezas de órdenes', _money(r['parts_cost'])),
+    _reportLine(context, 'Utilidad en piezas', _money(r['parts_profit'])),
+    _reportLine(context, 'Costo de mercancía POS', _money(r['pos_cost'])),
+    _reportLine(context, 'Utilidad bruta total', _money(r['gross_profit'])),
   ]));
 
   Widget _inventoryReport(Map<String, double> r) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
