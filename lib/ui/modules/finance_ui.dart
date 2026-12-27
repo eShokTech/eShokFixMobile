@@ -515,6 +515,8 @@ class _ReportsPageState extends State<ReportsPage> {
     _reportLine(context, 'Utilidad en piezas', _money(r['parts_profit'])),
     _reportLine(context, 'Costo de mercancía POS', _money(r['pos_cost'])),
     _reportLine(context, 'Utilidad bruta total', _money(r['gross_profit'])),
+    const SizedBox(height: 5),
+    Text('Las ventas POS anteriores a .0122 no conservan el costo histórico de cada pieza; su rentabilidad no puede reconstruirse con precisión.', style: TextStyle(fontSize: 9, color: Color(0xFF8B8296))),
   ]));
 
   Widget _inventoryReport(Map<String, double> r) => GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
