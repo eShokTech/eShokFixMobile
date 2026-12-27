@@ -539,3 +539,53 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
 
 
 }
+
+
+extension LocalStoreInventoryDeletionOperations on LocalStore {
+  Future<void> deleteInventoryItem(int itemId) async {
+    requirePermission('inventory.manage');
+    final now = _now();
+    await db.transaction((tx) async {
+      final rows = await tx.query(
+        'inventory_items',
+        columns: ['id', 'name'],
+        where: 'id=?',
+        whereArgs: [itemId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('El artículo ya no existe en inventario.');
+      final references = <String, String>{
+        'inventory_movements': 'movimientos de inventario',
+        'sale_items': 'ventas registradas',
+        'order_parts': 'órdenes de servicio',
+        'order_external_parts': 'refacciones externas',
+        'purchase_items': 'compras a proveedores',
+      };
+      for (final entry in references.entries) {
+        final count = Sqflite.firstIntValue(await tx.rawQuery(
+          'SELECT COUNT(*) FROM ${entry.key} WHERE item_id=?',
+          [itemId],
+        )) ?? 0;
+        if (count > 0) {
+          throw StateError('No se puede eliminar este artículo porque tiene historial en ${entry.value}. Puedes conservarlo sin existencias.');
+        }
+      }
+      await tx.delete('inventory_items', where: 'id=?', whereArgs: [itemId]);
+      await tx.insert('audit_log', {
+        'entity': 'inventory_item',
+        'entity_id': itemId,
+        'action': 'DELETE',
+        'detail': 'Artículo eliminado · ${rows.first['name']}',
+        'created_at': now,
+      });
+      await tx.insert('sync_outbox', {
+        'entity': 'inventory_item',
+        'entity_id': itemId,
+        'operation': 'DELETE',
+        'payload': jsonEncode({'id': itemId}),
+        'created_at': now,
+      });
+    });
+    notifyDataChanged();
+  }
+}
