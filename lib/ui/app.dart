@@ -382,7 +382,6 @@ class _EShokFixShellState extends State<EShokFixShell> with SingleTickerProvider
     (view: 'inicio', target: 'home_search', title: 'Búsqueda del taller', description: 'Encuentra clientes, equipos y órdenes desde un solo lugar.'),
     (view: 'inicio', target: 'home_notifications', title: 'Notificaciones', description: 'Consulta avisos y actividades pendientes del taller.'),
     (view: 'inicio', target: 'home_shortcuts', title: 'Accesos rápidos', description: 'Abre cotizaciones, consulta precios, registra equipos o inicia una venta.'),
-    (view: 'inicio', target: 'home_reports', title: 'Reportes del taller', description: 'Revisa los acumulados y entra a los reportes detallados.'),
     (view: 'ordenes', target: 'orders_search', title: 'Buscar órdenes', description: 'Localiza una orden por folio, cliente, teléfono o modelo.'),
     (view: 'ordenes', target: 'orders_new', title: 'Registrar una orden', description: 'Usa Nueva para recibir un equipo y crear su expediente de servicio.'),
     (view: 'ordenes', target: 'orders_filters', title: 'Filtrar por estado', description: 'Muestra únicamente las órdenes que estén en el estado seleccionado.'),
@@ -1302,13 +1301,6 @@ class _DashboardPageState extends State<DashboardPage> {
           ],
         ),
         const SizedBox(height: 16),
-        KeyedSubtree(
-          key: _interfaceTourKey('home_reports'),
-          child: AuthService.can(widget.store.authenticatedUser?.role ?? '', 'reports.view')
-              ? DashboardReportsCard(store: widget.store, onTap: () => widget.open('reportes'))
-              : const SizedBox.shrink(),
-        ),
-        const SizedBox(height: 12),
       ]));
     },
   ));
