@@ -190,6 +190,8 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
     final result = <String, double>{
       'orders_total': 0, 'orders_paid': 0, 'orders_count': 0,
       'sales_total': 0, 'sales_count': 0,
+      'labor_revenue': 0, 'parts_revenue': 0, 'parts_cost': 0,
+      'parts_profit': 0, 'gross_profit': 0, 'pos_cost': 0, 'pos_profit': 0,
       'cash_balance': 0, 'digital_balance': 0,
       'inventory_items': 0, 'inventory_low_stock': 0,
       'clients_count': 0, 'warranties_count': 0, 'warranties_active': 0,
@@ -200,13 +202,46 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
         result['orders_total'] = (orders.first['total'] as num).toDouble();
         result['orders_count'] = (orders.first['count'] as num).toDouble();
       }
-      if (canFinance) result['orders_paid'] = (orders.first['paid'] as num).toDouble();
+      if (canFinance) {
+        result['orders_paid'] = (orders.first['paid'] as num).toDouble();
+        final orderMargins = await db.rawQuery("""
+          SELECT
+            COALESCE(SUM(o.labor),0) labor_revenue,
+            COALESCE(SUM(o.parts_total),0) parts_revenue,
+            COALESCE(SUM((SELECT COALESCE(SUM(op.quantity * op.unit_cost),0)
+              FROM order_parts op WHERE op.order_id=o.id)
+              + (SELECT COALESCE(SUM(ep.quantity * ep.unit_cost),0)
+              FROM order_external_parts ep WHERE ep.order_id=o.id)),0) parts_cost,
+            COALESCE(SUM(o.total),0) total_revenue
+          FROM service_orders o
+          WHERE o.status!='CANCELADO' AND COALESCE(o.is_demo,0)=0
+        """);
+        final margin = orderMargins.first;
+        final partsRevenue = (margin['parts_revenue'] as num).toDouble();
+        final partsCost = (margin['parts_cost'] as num).toDouble();
+        result['labor_revenue'] = (margin['labor_revenue'] as num).toDouble();
+        result['parts_revenue'] = partsRevenue;
+        result['parts_cost'] = partsCost;
+        result['parts_profit'] = partsRevenue - partsCost;
+        result['gross_profit'] = (margin['total_revenue'] as num).toDouble() - partsCost;
+      }
     }
     if (canSales || canFinance) {
       final sales = await db.rawQuery("SELECT COALESCE(SUM(total - COALESCE(refunded_total,0)),0) total, COALESCE(SUM(CASE WHEN status!='VOID' THEN 1 ELSE 0 END),0) count FROM sales");
       if (canSales) {
         result['sales_total'] = (sales.first['total'] as num).toDouble();
         result['sales_count'] = (sales.first['count'] as num).toDouble();
+      }
+      if (canFinance) {
+        final posCostRows = await db.rawQuery("""
+          SELECT COALESCE(SUM((si.quantity - COALESCE(si.returned_quantity,0)) * COALESCE(si.unit_cost,0)),0) cost
+          FROM sale_items si JOIN sales s ON s.id=si.sale_id
+          WHERE s.status!='VOID'
+        """);
+        final posCost = (posCostRows.first['cost'] as num).toDouble();
+        result['pos_cost'] = posCost;
+        result['pos_profit'] = (sales.first['total'] as num).toDouble() - posCost;
+        result['gross_profit'] = (result['gross_profit'] ?? 0) + result['pos_profit']!;
       }
     }
     if (canInventory) {
