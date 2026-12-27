@@ -160,19 +160,27 @@ jobs:
               im.load()
               if im.width != im.height or im.width < 512:
                   raise SystemExit("El icono de app debe ser cuadrado y tener al menos 512x512 px.")
-              icon=im.convert("RGB")
-              # Android 8+ prefers the adaptive-icon XML over mipmap PNGs.
-              # Feed the exact uploaded artwork into that foreground too.
+              artwork=im.convert("RGB")
+              # Keep the complete logo inside Android's adaptive-icon safe zone.
+              # Launchers crop the outer area to circles/squircles; padding prevents
+              # the wordmark and side details from being cut off on the home screen.
+              canvas_size=1024
+              safe_size=660
+              background=artwork.getpixel((0,0))
+              icon=Image.new("RGB",(canvas_size,canvas_size),background)
+              fitted=artwork.resize((safe_size,safe_size),Image.Resampling.LANCZOS)
+              offset=(canvas_size-safe_size)//2
+              icon.paste(fitted,(offset,offset))
               adaptive=res/"drawable-nodpi"
               adaptive.mkdir(parents=True,exist_ok=True)
               icon.save(adaptive/"ic_launcher_foreground.png",format="PNG",optimize=True)
               for density,px in (("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)):
                   target=res/f"mipmap-{density}"
                   target.mkdir(parents=True,exist_ok=True)
-                  fitted=icon.resize((px,px),Image.Resampling.LANCZOS)
-                  fitted.save(target/"ic_launcher.png",format="PNG",optimize=True)
-                  fitted.save(target/"ic_launcher_round.png",format="PNG",optimize=True)
-          print("Logotipo e icono aplicados conservando el arte original.")
+                  sized=icon.resize((px,px),Image.Resampling.LANCZOS)
+                  sized.save(target/"ic_launcher.png",format="PNG",optimize=True)
+                  sized.save(target/"ic_launcher_round.png",format="PNG",optimize=True)
+          print("Icono aplicado con margen seguro para conservar completo el logotipo en máscaras adaptativas.")
           PY
 
       - name: Build signed update APK
