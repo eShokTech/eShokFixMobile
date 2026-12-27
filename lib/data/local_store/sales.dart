@@ -104,10 +104,11 @@ extension LocalStoreSalesOperations on LocalStore {
         final itemId = line['item_id'];
         if (itemId == null) continue;
         final item = await tx.query('inventory_items',
-          columns: ['stock', 'name'],
+          columns: ['stock', 'name', 'cost'],
           where: 'id=?', whereArgs: [itemId], limit: 1);
         if (item.isEmpty) throw StateError('Uno de los artículos ya no existe en inventario.');
         final stock = (item.first['stock'] as num).toDouble();
+        line['unit_cost'] = (item.first['cost'] as num?)?.toDouble() ?? 0.0;
         final quantity = line['quantity'] as double;
         if (stock < quantity) {
           throw StateError('Existencia insuficiente para ${line['description']}. Disponible: $stock.');
@@ -143,6 +144,7 @@ extension LocalStoreSalesOperations on LocalStore {
           'description': line['description'],
           'quantity': line['quantity'],
           'unit_price': line['unit_price'],
+          'unit_cost': line['unit_cost'] ?? 0.0,
           'line_total': line['line_total'],
         });
       }
