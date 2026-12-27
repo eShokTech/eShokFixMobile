@@ -1300,12 +1300,53 @@ class _DashboardPageState extends State<DashboardPage> {
               const SizedBox.shrink(),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        const _DashboardPromotionSection(),
+        const SizedBox(height: 12),
       ]));
     },
   ));
 }
 
+
+class _DashboardPromotionSection extends StatelessWidget {
+  const _DashboardPromotionSection();
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [Icon(Icons.campaign_outlined, color: scheme.primary, size: 19), const SizedBox(width: 7), const Text('Novedades y promociones', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900))]),
+      const SizedBox(height: 9),
+      ClipRRect(borderRadius: BorderRadius.circular(20), child: Container(
+        width: double.infinity, padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(gradient: LinearGradient(colors: [scheme.primary, Color.lerp(scheme.primary, Colors.black, .16)!], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+        child: Row(children: [
+          Container(width: 46, height: 46, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .17), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.devices_other_rounded, color: Colors.white, size: 25)),
+          const SizedBox(width: 12),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('El ecosistema eShok', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+            SizedBox(height: 3),
+            Text('Muy pronto: conoce más herramientas y soluciones para tu negocio.', style: TextStyle(color: Colors.white70, fontSize: 10, height: 1.35)),
+          ])),
+          const Icon(Icons.auto_awesome_rounded, color: Colors.white70, size: 21),
+        ]),
+      )),
+      const SizedBox(height: 9),
+      Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: scheme.surfaceContainerHighest.withValues(alpha: .62), borderRadius: BorderRadius.circular(17), border: Border.all(color: scheme.outlineVariant)),
+        child: Row(children: [
+          Icon(Icons.storefront_outlined, color: scheme.primary, size: 22), const SizedBox(width: 10),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Espacio para patrocinadores', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+            SizedBox(height: 2),
+            Text('¿Quieres promocionar tu marca aquí? Próximamente habilitaremos este espacio.', style: TextStyle(fontSize: 9, height: 1.35, color: Color(0xFF81778D))),
+          ])),
+          const Text('PATROCINIO', style: TextStyle(fontSize: 8, letterSpacing: .5, fontWeight: FontWeight.w900, color: Color(0xFF81778D))),
+        ]),
+      ),
+    ]);
+  }
+}
 
 class _SpecialShortcutCard extends StatelessWidget {
   const _SpecialShortcutCard({
@@ -1326,13 +1367,15 @@ class _SpecialShortcutCard extends StatelessWidget {
     duration: const Duration(milliseconds: 420),
     curve: Curves.easeOutBack,
     builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-    child: Material(
-      color: Colors.transparent,
+    child: ClipRRect(
       borderRadius: BorderRadius.circular(22),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: Ink(
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(22),
+          child: Ink(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -1382,6 +1425,7 @@ class _SpecialShortcutCard extends StatelessWidget {
             const SizedBox(height: 2),
             const Align(alignment: Alignment.centerRight, child: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18)),
           ]),
+          ),
         ),
       ),
     ),
