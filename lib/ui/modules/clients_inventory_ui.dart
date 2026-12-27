@@ -459,6 +459,59 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
   Future<void> _history(Map<String, Object?> item) async {
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => InventoryMovementHistoryDialog(store: widget.store, item: item)));
   }
+  Future<void> _delete(Map<String, Object?> item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar artículo'),
+        content: Text('¿Eliminar "${_str(item['name'])}" del inventario? Esta acción solo estará disponible después de validar el PIN de administrador.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB65E69)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Continuar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final pinController = TextEditingController();
+    final pin = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('PIN de administrador'),
+        content: TextField(
+          controller: pinController,
+          autofocus: true,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+          decoration: const InputDecoration(labelText: 'PIN de 6 dígitos'),
+          onSubmitted: (value) => Navigator.pop(ctx, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, pinController.text), child: const Text('Validar y eliminar')),
+        ],
+      ),
+    );
+    pinController.dispose();
+    if (pin == null || !mounted) return;
+    try {
+      await AuthService(widget.store.db).verifyAdministratorPin(pin);
+      await widget.store.deleteInventoryItem(item['id'] as int);
+      if (!mounted) return;
+      setState(() {
+        _selectedItemId = null;
+        _actionsVisible = false;
+        _refresh();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Artículo eliminado del inventario.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
   Future<void> _rotationInsight(Map<String, Object?> item) async {
     final created = DateTime.tryParse(_str(item['created_at']));
     final lastSale = DateTime.tryParse(_str(item['last_sale_at']));
@@ -610,6 +663,10 @@ class _InventoryPageState extends State<InventoryPage> with SingleTickerProvider
                 if (_canManage()) const SizedBox(width: 8),
                 _floatingAction(Icons.history, 'Historial', () {
                   _future.then((rows) { final match = rows.where((r) => r['id'] == _selectedItemId); if (match.isNotEmpty && mounted) _history(match.first); });
+                }),
+                if (_canManage()) const SizedBox(width: 8),
+                if (_canManage()) _floatingAction(Icons.delete_outline, 'Eliminar', () {
+                  _future.then((rows) { final match = rows.where((r) => r['id'] == _selectedItemId); if (match.isNotEmpty && mounted) _delete(match.first); });
                 }),
               ]),
             )),
