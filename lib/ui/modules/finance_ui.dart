@@ -39,10 +39,34 @@ class _CashPageState extends State<CashPage> {
           if (!m.hasData) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
           final rows = m.data!;
           if (rows.isEmpty) return const EmptyState(title: 'Sin movimientos', message: 'Las entradas de ventas y pagos aparecerán aquí.');
-          return Column(children: rows.map((r) {
-            final inc = r['movement_type'] == 'IN';
-            return ListTile(contentPadding: EdgeInsets.zero, leading: CircleAvatar(backgroundColor: (inc ? const Color(0xFF29966F) : const Color(0xFFB65E69)).withValues(alpha: .12), child: Icon(inc ? Icons.south_west : Icons.north_east, color: inc ? const Color(0xFF29966F) : const Color(0xFFB65E69))), title: Text(_str(r['concept']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(r['created_at'])} · ${_str(r['payment_method'], 'EFECTIVO')}', style: const TextStyle(fontSize: 9)), trailing: Text('${inc ? '+' : '-'}${_money(r['amount'])}', style: TextStyle(fontWeight: FontWeight.w900, color: inc ? const Color(0xFF258A62) : const Color(0xFFB65E69))));
-          }).toList());
+          return ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 420),
+            child: Scrollbar(
+              thumbVisibility: rows.length > 4,
+              child: ListView.separated(
+                shrinkWrap: true,
+                primary: false,
+                physics: const ClampingScrollPhysics(),
+                itemCount: rows.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final row = rows[index];
+                  final inc = row['movement_type'] == 'IN';
+                  return ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    leading: CircleAvatar(
+                      backgroundColor: (inc ? const Color(0xFF29966F) : const Color(0xFFB65E69)).withValues(alpha: .12),
+                      child: Icon(inc ? Icons.south_west : Icons.north_east, color: inc ? const Color(0xFF29966F) : const Color(0xFFB65E69)),
+                    ),
+                    title: Text(_str(row['concept']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    subtitle: Text('${_date(row['created_at'])} · ${_str(row['payment_method'], 'EFECTIVO')}', style: const TextStyle(fontSize: 9)),
+                    trailing: Text('${inc ? '+' : '-'}${_money(row['amount'])}', style: TextStyle(fontWeight: FontWeight.w900, color: inc ? const Color(0xFF258A62) : const Color(0xFFB65E69))),
+                  );
+                },
+              ),
+            ),
+          );
         }),
         const SizedBox(height: 18),
       ],
