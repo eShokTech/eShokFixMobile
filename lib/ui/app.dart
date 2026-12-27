@@ -1373,7 +1373,7 @@ class _DashboardAdCard extends StatelessWidget {
                 errorBuilder: (_, __, ___) => const SizedBox(height: 8)),
             Padding(padding: const EdgeInsets.all(15), child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(sponsored ? 'PATROCINADO · ${_str(ad['sponsorName'])}' : 'ES HOK · PROMOCIÓN', style: const TextStyle(color: Colors.white70, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .6)),
+                Text(sponsored ? 'PATROCINADO · ${_str(ad['sponsorName'])}' : 'ESHOK · PROMOCIÓN', style: const TextStyle(color: Colors.white70, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .6)),
                 const SizedBox(height: 4),
                 Text(_str(ad['title']), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
                 if (_str(ad['description']).isNotEmpty) ...[
@@ -1446,7 +1446,7 @@ class _DashboardAdsAdminPageState extends State<DashboardAdsAdminPage> {
     final result = await showDialog<Map<String, Object?>>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
       title: Text(current == null ? 'Nuevo anuncio' : 'Editar anuncio'),
       content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        DropdownButtonFormField<String>(value: kind, decoration: const InputDecoration(labelText: 'Tipo de anuncio'), items: const [
+        DropdownButtonFormField<String>(initialValue: kind, decoration: const InputDecoration(labelText: 'Tipo de anuncio'), items: const [
           DropdownMenuItem(value: 'OWN', child: Text('Promoción propia de eShok')),
           DropdownMenuItem(value: 'SPONSOR', child: Text('Patrocinador externo')),
         ], onChanged: (v) => setDialog(() => kind = v ?? kind)),
@@ -1467,7 +1467,7 @@ class _DashboardAdsAdminPageState extends State<DashboardAdsAdminPage> {
         const SizedBox(height: 8),
         TextField(controller: end, decoration: const InputDecoration(labelText: 'Fin (AAAA-MM-DD, opcional)')),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: active, title: const Text('Anuncio activo'), onChanged: (v) => setDialog(() => active = v)),
-        const Text('Los anuncios activos solo aparecen dentro de su periodo. Las imágenes y enlaces deben usar direcciones HTTPS.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
+        const Text('Los anuncios activos solo aparecen dentro de su periodo. Las imágenes y enlaces deben usar HTTPS.', style: TextStyle(fontSize: 10, color: Color(0xFF81778D))),
       ]))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
@@ -1489,7 +1489,7 @@ class _DashboardAdsAdminPageState extends State<DashboardAdsAdminPage> {
       final value = _str(result[key]);
       if (value.isNotEmpty) {
         final uri = Uri.tryParse(value);
-        if (uri == null || !const ['https','http'].contains(uri.scheme) || uri.host.isEmpty) {
+        if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('La dirección de ${key == 'imageUrl' ? 'imagen' : 'destino'} no es válida.')));
           return;
         }
