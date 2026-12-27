@@ -4,34 +4,49 @@ class CashPage extends StatefulWidget { const CashPage({super.key, required this
 class _CashPageState extends State<CashPage> {
   late Future<Map<String, double>> _summary;
   late Future<List<Map<String, Object?>>> _movements;
-  @override void initState() { super.initState(); _refresh(); }
+  @override void initState() { super.initState(); _refresh(); widget.store.dataRevision.addListener(_onDataChanged); }
   void _refresh() { _summary = widget.store.cashSummary(); _movements = widget.store.cashMovements(); }
+  void _onDataChanged() { if (mounted) setState(_refresh); }
+  @override void dispose() { widget.store.dataRevision.removeListener(_onDataChanged); super.dispose(); }
   Future<void> _movement() async { final ok = await showDialog<bool>(context: context, builder: (_) => CashMovementDialog(store: widget.store)); if (ok == true && mounted) setState(_refresh); }
   Future<void> _cut(double expected) async { final c = TextEditingController(text: expected.toStringAsFixed(2)); final note = TextEditingController(); final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('Cerrar corte de caja'), content: Column(mainAxisSize: MainAxisSize.min, children: [Text('Efectivo esperado: ${_money(expected)}'), const SizedBox(height: 8), TextField(controller: c, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Efectivo contado')), const SizedBox(height: 8), TextField(controller: note, decoration: const InputDecoration(labelText: 'Observaciones'))]), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Cerrar corte'))])); if (ok == true) { try { await widget.store.closeCashCut(double.parse(c.text), note.text); if (mounted) setState(_refresh); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); } } }
   @override Widget build(BuildContext context) => PageFrame(child: FutureBuilder<Map<String, double>>(future: _summary, builder: (context, snap) {
-    if (!snap.hasData) return const Center(child: CircularProgressIndicator()); final s = snap.data!;
-    return Column(children: [SectionHeading('Cortes de caja', subtitle: 'Movimientos, efectivo y arqueos', trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'movement') _movement(); if (v == 'cut') _cut(s['balance'] ?? 0); }, itemBuilder: (_) => const [PopupMenuItem(value: 'movement', child: Text('Nuevo movimiento')), PopupMenuItem(value: 'cut', child: Text('Cerrar corte'))], child: const Icon(Icons.more_vert))), const SizedBox(height: 12), GlassCard(gradient: LinearGradient(colors: [Theme.of(context).colorScheme.surfaceContainerHighest, Theme.of(context).cardColor]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Efectivo esperado', style: TextStyle(fontSize: 11, color: Color(0xFF80768C), fontWeight: FontWeight.w700)), const SizedBox(height: 4), Text(_money(s['balance']), style: const TextStyle(fontSize: 30, color: eShokPurple, fontWeight: FontWeight.w900)), const SizedBox(height: 12), Row(children: [Expanded(child: _smallStat(context, 'Entradas efectivo', _money(s['income']), const Color(0xFF258A62))), Expanded(child: _smallStat(context, 'Salidas efectivo', _money(s['expense']), const Color(0xFFB65E69)))]), const SizedBox(height: 7), Align(alignment: Alignment.centerLeft, child: _smallStat(context, 'Saldo electrónico del periodo', _money(s['digital_balance']), const Color(0xFF4774B5))), const SizedBox(height: 11),
-      const Divider(height: 22),
-      const Align(alignment: Alignment.centerLeft, child: Text('Rentabilidad del corte', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900))),
-      const SizedBox(height: 8),
-      Row(children: [
-        Expanded(child: _smallStat(context, 'Mano de obra', _money(s['labor_revenue']), const Color(0xFF4774B5))),
-        Expanded(child: _smallStat(context, 'Piezas cobradas', _money(s['parts_revenue']), const Color(0xFF4774B5))),
-      ]),
-      const SizedBox(height: 7),
-      Row(children: [
-        Expanded(child: _smallStat(context, 'Costo de piezas', _money(s['parts_cost']), const Color(0xFFB65E69))),
-        Expanded(child: _smallStat(context, 'Utilidad en piezas', _money(s['parts_profit']), const Color(0xFF258A62))),
-      ]),
-      const SizedBox(height: 7),
-      Row(children: [
-        Expanded(child: _smallStat(context, 'Costo mercancía POS', _money(s['pos_cost']), const Color(0xFFB65E69))),
-        Expanded(child: _smallStat(context, 'Utilidad POS', _money(s['pos_profit']), const Color(0xFF258A62))),
-      ]),
-      const SizedBox(height: 7),
-      Align(alignment: Alignment.centerLeft, child: _smallStat(context, 'Utilidad bruta del periodo', _money(s['gross_profit']), const Color(0xFF258A62))),
-      const SizedBox(height: 11), Row(children: [Expanded(child: OutlinedButton.icon(onPressed: _movement, icon: const Icon(Icons.add), label: const Text('Movimiento'))), const SizedBox(width: 8), Expanded(child: FilledButton.icon(onPressed: () => _cut(s['balance'] ?? 0), icon: const Icon(Icons.lock_clock), label: const Text('Cerrar corte')))] )])),
-      const SizedBox(height: 15), const SectionHeading('Últimos movimientos'), const SizedBox(height: 7), Expanded(child: FutureBuilder<List<Map<String, Object?>>>(future: _movements, builder: (context, m) { if (!m.hasData) return const Center(child: CircularProgressIndicator()); final rows = m.data!; if (rows.isEmpty) return const EmptyState(title: 'Sin movimientos', message: 'Las entradas de ventas y pagos aparecerán aquí.'); return ListView.builder(itemCount: rows.length, itemBuilder: (_, i) { final r = rows[i]; final inc = r['movement_type'] == 'IN'; return ListTile(contentPadding: EdgeInsets.zero, leading: CircleAvatar(backgroundColor: (inc ? const Color(0xFF29966F) : const Color(0xFFB65E69)).withValues(alpha: .12), child: Icon(inc ? Icons.south_west : Icons.north_east, color: inc ? const Color(0xFF29966F) : const Color(0xFFB65E69))), title: Text(_str(r['concept']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(r['created_at'])} · ${_str(r['payment_method'], 'EFECTIVO')}', style: const TextStyle(fontSize: 9)), trailing: Text('${inc ? '+' : '-'}${_money(r['amount'])}', style: TextStyle(fontWeight: FontWeight.w900, color: inc ? const Color(0xFF258A62) : const Color(0xFFB65E69)))); }); }))]);
+    if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+    final s = snap.data!;
+    return RefreshIndicator(onRefresh: () async { setState(_refresh); await Future.wait([_summary, _movements]); }, child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      children: [
+        SectionHeading('Cortes de caja', subtitle: 'Movimientos, efectivo y arqueos', trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'movement') _movement(); if (v == 'cut') _cut(s['balance'] ?? 0); }, itemBuilder: (_) => const [PopupMenuItem(value: 'movement', child: Text('Nuevo movimiento')), PopupMenuItem(value: 'cut', child: Text('Cerrar corte'))], child: const Icon(Icons.more_vert))),
+        const SizedBox(height: 12),
+        GlassCard(gradient: LinearGradient(colors: [Theme.of(context).colorScheme.surfaceContainerHighest, Theme.of(context).cardColor]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Efectivo esperado', style: TextStyle(fontSize: 11, color: Color(0xFF80768C), fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4), Text(_money(s['balance']), style: const TextStyle(fontSize: 30, color: eShokPurple, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 12),
+          Row(children: [Expanded(child: _smallStat(context, 'Entradas efectivo', _money(s['income']), const Color(0xFF258A62))), Expanded(child: _smallStat(context, 'Salidas efectivo', _money(s['expense']), const Color(0xFFB65E69)))]),
+          const SizedBox(height: 7), Align(alignment: Alignment.centerLeft, child: _smallStat(context, 'Saldo electrónico del periodo', _money(s['digital_balance']), const Color(0xFF4774B5))),
+          const SizedBox(height: 11), const Divider(height: 22),
+          const Align(alignment: Alignment.centerLeft, child: Text('Rentabilidad del corte', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900))),
+          const SizedBox(height: 8),
+          Row(children: [Expanded(child: _smallStat(context, 'Mano de obra', _money(s['labor_revenue']), const Color(0xFF4774B5))), Expanded(child: _smallStat(context, 'Piezas cobradas', _money(s['parts_revenue']), const Color(0xFF4774B5)))]),
+          const SizedBox(height: 7), Row(children: [Expanded(child: _smallStat(context, 'Costo de piezas', _money(s['parts_cost']), const Color(0xFFB65E69))), Expanded(child: _smallStat(context, 'Utilidad en piezas', _money(s['parts_profit']), const Color(0xFF258A62)))]),
+          const SizedBox(height: 7), Row(children: [Expanded(child: _smallStat(context, 'Costo mercancía POS', _money(s['pos_cost']), const Color(0xFFB65E69))), Expanded(child: _smallStat(context, 'Utilidad POS', _money(s['pos_profit']), const Color(0xFF258A62)))]),
+          const SizedBox(height: 7), Align(alignment: Alignment.centerLeft, child: _smallStat(context, 'Utilidad bruta del periodo', _money(s['gross_profit']), const Color(0xFF258A62))),
+          const SizedBox(height: 11), Row(children: [Expanded(child: OutlinedButton.icon(onPressed: _movement, icon: const Icon(Icons.add), label: const Text('Movimiento'))), const SizedBox(width: 8), Expanded(child: FilledButton.icon(onPressed: () => _cut(s['balance'] ?? 0), icon: const Icon(Icons.lock_clock), label: const Text('Cerrar corte')))]),
+        ])),
+        const SizedBox(height: 18), const SectionHeading('Últimos movimientos'), const SizedBox(height: 7),
+        FutureBuilder<List<Map<String, Object?>>>(future: _movements, builder: (context, m) {
+          if (!m.hasData) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+          final rows = m.data!;
+          if (rows.isEmpty) return const EmptyState(title: 'Sin movimientos', message: 'Las entradas de ventas y pagos aparecerán aquí.');
+          return Column(children: rows.map((r) {
+            final inc = r['movement_type'] == 'IN';
+            return ListTile(contentPadding: EdgeInsets.zero, leading: CircleAvatar(backgroundColor: (inc ? const Color(0xFF29966F) : const Color(0xFFB65E69)).withValues(alpha: .12), child: Icon(inc ? Icons.south_west : Icons.north_east, color: inc ? const Color(0xFF29966F) : const Color(0xFFB65E69))), title: Text(_str(r['concept']), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)), subtitle: Text('${_date(r['created_at'])} · ${_str(r['payment_method'], 'EFECTIVO')}', style: const TextStyle(fontSize: 9)), trailing: Text('${inc ? '+' : '-'}${_money(r['amount'])}', style: TextStyle(fontWeight: FontWeight.w900, color: inc ? const Color(0xFF258A62) : const Color(0xFFB65E69))));
+          }).toList());
+        }),
+        const SizedBox(height: 18),
+      ],
+    ));
   }));
 }
 Widget _smallStat(BuildContext context, String label, String value, Color color) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)), const SizedBox(height: 2), Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: color))]);
