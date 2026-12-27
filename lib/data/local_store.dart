@@ -467,14 +467,14 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 36,
+      version: 37,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
         batch.execute('''CREATE TABLE clients(
           id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT,
           whatsapp TEXT, secondary_phone TEXT DEFAULT '', email TEXT, address TEXT, notes TEXT,
-          created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_demo INTEGER NOT NULL DEFAULT 0)''');
+          created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_demo INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)''');
         batch.execute('''CREATE TABLE devices(
           id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL,
           brand TEXT, model TEXT, model_code TEXT DEFAULT '', device_type TEXT NOT NULL DEFAULT 'Teléfono', color TEXT, imei TEXT, serial TEXT,
@@ -648,6 +648,7 @@ class LocalStore {
         if (oldVersion < 34) await _createDeviceCatalogTable(db);
         if (oldVersion < 35) await db.execute("ALTER TABLE devices ADD COLUMN model_code TEXT DEFAULT ''");
         if (oldVersion < 36) await db.execute("ALTER TABLE sale_items ADD COLUMN unit_cost REAL NOT NULL DEFAULT 0");
+        if (oldVersion < 37) await db.execute("ALTER TABLE inventory_items ADD COLUMN active INTEGER NOT NULL DEFAULT 1");
         if (oldVersion < 2) {
           await _createPurchaseTables(db);
         }
