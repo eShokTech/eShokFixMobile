@@ -482,7 +482,7 @@ class _EShokFixShellState extends State<EShokFixShell> with SingleTickerProvider
       final service = AppUpdateService();
       final installedVersionCode = await service.installedVersionCode();
       final release = await service.latestRelease();
-      if (release.versionCode <= installedVersionCode) return;
+      if (release == null || release.versionCode <= installedVersionCode) return;
       // A dismissal suppresses repeated prompts during this app session only.
       // The next launch can offer the same update again.
       if (_dismissedUpdateVersionCode == release.versionCode) return;

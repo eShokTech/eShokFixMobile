@@ -485,20 +485,23 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       _busy = true;
       _showProgress = true;
       _phase = 'Buscando actualización…';
-      _status = 'Conectando con GitHub para consultar la versión más reciente.';
+      _status = 'Consultando la versión asignada por App Manager.';
     });
     try {
       final release = await _service.latestRelease();
       final installedVersionCode = await _service.installedVersionCode();
       if (!mounted) return;
-      final updateAvailable = release.versionCode > installedVersionCode;
+      final updateAvailable = release != null &&
+          release.versionCode > installedVersionCode;
       setState(() {
         _release = updateAvailable ? release : null;
         _showProgress = false;
         _phase = '';
-        _status = updateAvailable
-            ? 'Versión ${release.version} disponible.'
-            : 'Ya tienes la versión más reciente.';
+        _status = release == null
+            ? 'No hay una versión asignada a este dispositivo.'
+            : updateAvailable
+                ? 'Versión ${release.version} disponible.'
+                : 'Ya tienes la versión más reciente.';
       });
     } catch (error) {
       if (!mounted) return;
