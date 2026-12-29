@@ -2,110 +2,90 @@ import 'package:eshokfix_mobile/data/app_update_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('AppUpdateService GitHub releases', () {
-    test('uses the public eShokFix Mobile GitHub Releases API', () {
+  group('AppUpdateService App Manager assignments', () {
+    const releaseId = '1c9d6c1a-07c7-4e63-a5ce-1d1bc7e5c17a';
+    const digest = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+    test('uses the saved App Manager gateway, not the public GitHub API', () {
       expect(
-        AppUpdateService.latestReleaseUri.toString(),
-        'https://api.github.com/repos/eShokTech/eShokFixMobile/releases/latest',
+        AppUpdateService.assignedReleaseUri('https://updates.example.com').toString(),
+        'https://updates.example.com/api/v1/apps/eshokfix/updates/assigned',
       );
     });
 
-    test('reads version, build number and official APK asset', () {
-      final release = AppUpdateService.parseLatestReleasePayload({
-        'tag_name': 'mobile-558',
-        'body': 'Version: 0.0.1.015\n- Correcciones y mejoras.',
-        'assets': [
-          {
-            'name': 'source.zip',
-            'browser_download_url':
-                'https://github.com/eShokTech/eShokFixMobile/archive/mobile-558.zip',
-            'size': 4096,
-          },
-          {
-            'name': 'eShokFix-Mobile-release.apk',
-            'browser_download_url':
-                'https://github.com/eShokTech/eShokFixMobile/releases/download/mobile-558/eShokFix-Mobile-release.apk',
-            'size': 123456,
-          },
-        ],
+    test('builds an APK URL scoped to one assigned release', () {
+      expect(
+        AppUpdateService.assignedDownloadUri(
+          'https://updates.example.com',
+          releaseId,
+        ).toString(),
+        'https://updates.example.com/api/v1/apps/eshokfix/updates/$releaseId/apk',
+      );
+    });
+
+    test('parses an update assigned to this device', () {
+      final release = AppUpdateService.parseAssignedReleasePayload({
+        'update_available': true,
+        'release_id': releaseId,
+        'tag_name': 'mobile-1300',
+        'version': '0.0.1.0122',
+        'version_code': 1300,
+        'asset_size': 124000,
+        'sha256': digest,
+        'download_url': '/api/v1/apps/eshokfix/updates/$releaseId/apk',
+        'assignment_type': 'device',
       });
 
-      expect(release.version, '0.0.1.015');
-      expect(release.versionCode, 558);
-      expect(release.assetSize, 123456);
+      expect(release, isNotNull);
+      expect(release!.id, releaseId);
+      expect(release.version, '0.0.1.0122');
+      expect(release.versionCode, 1300);
+      expect(release.assetSize, 124000);
+      expect(release.assetSha256, digest);
+    });
+
+    test('returns no update when App Manager has no assignment', () {
       expect(
-        release.assetUrl,
-        'https://github.com/eShokTech/eShokFixMobile/releases/download/mobile-558/eShokFix-Mobile-release.apk',
+        AppUpdateService.parseAssignedReleasePayload({
+          'update_available': false,
+        }),
+        isNull,
       );
     });
 
-    test('falls back to the release tag when the body has no version line', () {
-      final release = AppUpdateService.parseLatestReleasePayload({
-        'tag_name': 'mobile-559',
-        'body': 'Release notes',
-        'assets': [
-          {
-            'name': 'eShokFix-Mobile-release.apk',
-            'browser_download_url':
-                'https://github.com/eShokTech/eShokFixMobile/releases/download/mobile-559/eShokFix-Mobile-release.apk',
-            'size': 123456,
-          },
-        ],
-      });
-
-      expect(release.version, 'mobile-559');
-      expect(release.versionCode, 559);
-    });
-
-    test('rejects a release without the expected APK asset', () {
+    test('rejects missing integrity data or a different download path', () {
       expect(
-        () => AppUpdateService.parseLatestReleasePayload({
-          'tag_name': 'mobile-560',
-          'assets': [
-            {'name': 'another.apk', 'size': 123456},
-          ],
+        () => AppUpdateService.parseAssignedReleasePayload({
+          'update_available': true,
+          'release_id': releaseId,
+          'version': '0.0.1.0122',
+          'version_code': 1300,
+          'asset_size': 124000,
+          'sha256': 'not-a-sha',
+          'download_url': '/api/v1/apps/eshokfix/updates/$releaseId/apk',
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => AppUpdateService.parseAssignedReleasePayload({
+          'update_available': true,
+          'release_id': releaseId,
+          'version': '0.0.1.0122',
+          'version_code': 1300,
+          'asset_size': 124000,
+          'sha256': digest,
+          'download_url': 'https://attacker.example/payload.apk',
         }),
         throwsFormatException,
       );
     });
 
-    test('rejects APK assets outside the official repository release path', () {
+    test('rejects unsafe release identifiers when constructing download URLs', () {
       expect(
-        () => AppUpdateService.parseLatestReleasePayload({
-          'tag_name': 'mobile-561',
-          'assets': [
-            {
-              'name': 'eShokFix-Mobile-release.apk',
-              'browser_download_url':
-                  'https://attacker.example/payload.apk',
-              'size': 123456,
-            },
-          ],
-        }),
-        throwsFormatException,
-      );
-    });
-
-    test('rejects malformed release tags and undersized APK assets', () {
-      expect(
-        () => AppUpdateService.parseLatestReleasePayload({
-          'tag_name': 'latest',
-          'assets': [],
-        }),
-        throwsFormatException,
-      );
-      expect(
-        () => AppUpdateService.parseLatestReleasePayload({
-          'tag_name': 'mobile-562',
-          'assets': [
-            {
-              'name': 'eShokFix-Mobile-release.apk',
-              'browser_download_url':
-                  'https://github.com/eShokTech/eShokFixMobile/releases/download/mobile-562/eShokFix-Mobile-release.apk',
-              'size': 900,
-            },
-          ],
-        }),
+        () => AppUpdateService.assignedDownloadUri(
+          'https://updates.example.com',
+          '../latest',
+        ),
         throwsFormatException,
       );
     });

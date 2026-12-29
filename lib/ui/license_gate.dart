@@ -615,10 +615,14 @@ class _LicenseGateState extends State<LicenseGate>
       final installedVersion = await _updateService.installedVersionCode();
       if (!mounted) return;
       setState(() {
-        _updateRelease = release.versionCode > installedVersion ? release : null;
-        _updateStatus = release.versionCode > installedVersion
-            ? 'Hay una nueva versión disponible.'
-            : 'Tu aplicación está actualizada.';
+        _updateRelease = release != null && release.versionCode > installedVersion
+            ? release
+            : null;
+        _updateStatus = release == null
+            ? 'No hay una versión asignada a este dispositivo.'
+            : release.versionCode > installedVersion
+                ? 'Hay una nueva versión disponible (${release.version}).'
+                : 'Tu aplicación está actualizada.';
       });
     } catch (error) {
       if (mounted) {

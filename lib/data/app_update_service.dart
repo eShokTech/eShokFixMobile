@@ -1,128 +1,121 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'multibranch_license_service.dart';
+
 class AppUpdateRelease {
   const AppUpdateRelease({
+    required this.id,
     required this.version,
-    required this.assetUrl,
     required this.assetSize,
     required this.versionCode,
+    required this.assetSha256,
   });
 
+  final String id;
   final String version;
-  final String assetUrl;
   final int assetSize;
   final int versionCode;
+  final String assetSha256;
 }
 
 class AppUpdateService {
   static const MethodChannel _channel = MethodChannel(
     'com.eshokfix.mobile/app_updates',
   );
-  static const String _releaseApi =
-      'https://api.github.com/repos/eShokTech/eShokFixMobile/releases/latest';
-  static const String _assetName = 'eShokFix-Mobile-release.apk';
+  static const String _assignedPath = '/api/v1/apps/eshokfix/updates/assigned';
+  static const String _assetName = 'eShokFix-update.apk';
 
-  static Uri get latestReleaseUri => Uri.parse(_releaseApi);
-
-  static bool _isTrustedAssetUri(Uri uri) {
-    return uri.scheme == 'https' &&
-        uri.host == 'github.com' &&
-        uri.userInfo.isEmpty &&
-        uri.path.startsWith(
-          '/eShokTech/eShokFixMobile/releases/download/',
-        ) &&
-        !uri.hasQuery &&
-        !uri.hasFragment;
+  static Uri assignedReleaseUri(String serverUrl) {
+    final base = Uri.parse(serverUrl);
+    return base.replace(path: _assignedPath, query: null, fragment: null);
   }
 
-  /// Parses the latest public GitHub Release without depending on App Manager.
-  static AppUpdateRelease parseLatestReleasePayload(
+  static Uri assignedDownloadUri(String serverUrl, String releaseId) {
+    if (!RegExp(r'^[A-Za-z0-9-]{16,64}$').hasMatch(releaseId)) {
+      throw const FormatException('El identificador de la versión no es válido.');
+    }
+    final base = Uri.parse(serverUrl);
+    return base.replace(
+      path: '/api/v1/apps/eshokfix/updates/$releaseId/apk',
+      query: null,
+      fragment: null,
+    );
+  }
+
+  static AppUpdateRelease? parseAssignedReleasePayload(
     Map<String, dynamic> payload,
   ) {
-    final assets = payload['assets'];
-    if (assets is! List) {
-      throw const FormatException('La publicación no contiene archivos APK.');
-    }
-
-    final tag = payload['tag_name'];
-    if (tag is! String || !tag.startsWith('mobile-')) {
+    if (payload['update_available'] == false) return null;
+    final releaseId = payload['release_id'];
+    final version = payload['version'];
+    final versionCode = payload['version_code'];
+    final assetSize = payload['asset_size'];
+    final digest = payload['sha256'];
+    final downloadPath = payload['download_url'];
+    if (releaseId is! String ||
+        !RegExp(r'^[A-Za-z0-9-]{16,64}$').hasMatch(releaseId) ||
+        version is! String ||
+        version.trim().isEmpty ||
+        versionCode is! num ||
+        versionCode <= 0 ||
+        assetSize is! num ||
+        assetSize <= 1024 ||
+        digest is! String ||
+        !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(digest) ||
+        downloadPath != '/api/v1/apps/eshokfix/updates/$releaseId/apk') {
       throw const FormatException(
-        'La publicación tiene una etiqueta de versión no válida.',
+        'App Manager devolvió datos incompletos para la actualización asignada.',
       );
     }
-    final versionCode = int.tryParse(tag.substring('mobile-'.length));
-    if (versionCode == null || versionCode <= 0) {
-      throw FormatException(
-        'La publicación tiene una etiqueta de versión no válida: $tag',
-      );
-    }
-
-    for (final asset in assets) {
-      if (asset is! Map || asset['name'] != _assetName) continue;
-
-      final url = asset['browser_download_url'];
-      final size = asset['size'];
-      final uri = url is String ? Uri.tryParse(url) : null;
-      if (uri == null ||
-          !_isTrustedAssetUri(uri) ||
-          size is! num ||
-          size <= 1024) {
-        throw const FormatException(
-          'El APK publicado tiene datos incompletos o una dirección no válida.',
-        );
-      }
-
-      final releaseBody = payload['body'] is String
-          ? payload['body'] as String
-          : '';
-      final version = RegExp(
-        r'Version:\s*([^\r\n]+)',
-        caseSensitive: false,
-      ).firstMatch(releaseBody)?.group(1)?.trim();
-
-      return AppUpdateRelease(
-        version: version == null || version.isEmpty ? tag : version,
-        assetUrl: uri.toString(),
-        assetSize: size.toInt(),
-        versionCode: versionCode,
-      );
-    }
-
-    throw const FormatException(
-      'La última publicación no contiene eShokFix-Mobile-release.apk.',
+    return AppUpdateRelease(
+      id: releaseId,
+      version: version.trim(),
+      versionCode: versionCode.toInt(),
+      assetSize: assetSize.toInt(),
+      assetSha256: digest.toLowerCase(),
     );
   }
 
   Future<int> installedVersionCode() async =>
       await _channel.invokeMethod<int>('getInstalledVersionCode') ?? 0;
 
-  Future<AppUpdateRelease> latestRelease() async {
+  Future<AppUpdateRelease?> latestRelease() async {
+    final state = await MultibranchLicenseService.shared.restore();
+    if (state == null ||
+        !state.signatureValid ||
+        state.remoteRevoked ||
+        state.licenseExpired) {
+      throw const FormatException(
+        'Se necesita una licencia empresarial activa para consultar actualizaciones.',
+      );
+    }
+
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
-      final request = await client.getUrl(latestReleaseUri);
+      final request = await client.getUrl(assignedReleaseUri(state.serverUrl));
       request.headers
-        ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
+        ..set(HttpHeaders.acceptHeader, 'application/json')
+        ..set(HttpHeaders.authorizationHeader, 'Bearer ${state.activationToken}')
+        ..set('X-ESHOK-Installation-ID', state.installationId)
         ..set(HttpHeaders.userAgentHeader, 'eShokFix-Mobile-Updater');
       final response = await request.close();
+      final body = await response.transform(utf8.decoder).join();
       if (response.statusCode != HttpStatus.ok) {
-        final detail = await response.transform(utf8.decoder).join();
         throw HttpException(
-          'GitHub respondió HTTP ${response.statusCode} al consultar actualizaciones. '
-          '${detail.isEmpty ? '' : detail}',
+          'App Manager respondió HTTP ${response.statusCode} al consultar la versión asignada.',
         );
       }
-      final decoded = jsonDecode(
-        await response.transform(utf8.decoder).join(),
-      );
+      final decoded = jsonDecode(body);
       if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('La respuesta de GitHub no es válida.');
+        throw const FormatException('App Manager devolvió una respuesta no válida.');
       }
-      return parseLatestReleasePayload(decoded);
+      return parseAssignedReleasePayload(decoded);
     } finally {
       client.close(force: true);
     }
@@ -132,30 +125,37 @@ class AppUpdateService {
     AppUpdateRelease release, {
     void Function(int receivedBytes, int totalBytes)? onProgress,
   }) async {
-    final uri = Uri.tryParse(release.assetUrl);
-    if (uri == null || !_isTrustedAssetUri(uri)) {
+    final state = await MultibranchLicenseService.shared.restore();
+    if (state == null ||
+        !state.signatureValid ||
+        state.remoteRevoked ||
+        state.licenseExpired) {
       throw const FormatException(
-        'La dirección del APK no pertenece a las publicaciones oficiales de eShokFix.',
+        'La licencia empresarial debe estar activa para descargar esta actualización.',
       );
     }
 
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 30);
     try {
+      final uri = assignedDownloadUri(state.serverUrl, release.id);
       final request = await client.getUrl(uri);
-      request.headers.set(
-        HttpHeaders.userAgentHeader,
-        'eShokFix-Mobile-Updater',
-      );
+      request.headers
+        ..set(HttpHeaders.acceptHeader, 'application/vnd.android.package-archive')
+        ..set(HttpHeaders.authorizationHeader, 'Bearer ${state.activationToken}')
+        ..set('X-ESHOK-Installation-ID', state.installationId)
+        ..set(HttpHeaders.userAgentHeader, 'eShokFix-Mobile-Updater');
       final response = await request.close();
       if (response.statusCode != HttpStatus.ok) {
+        final detail = await response.transform(utf8.decoder).join();
         throw HttpException(
-          'No se pudo descargar el APK desde GitHub (HTTP ${response.statusCode}).',
+          'App Manager respondió HTTP ${response.statusCode} al descargar el APK. '
+          '${detail.isEmpty ? '' : detail}',
         );
       }
 
       final directory = await getTemporaryDirectory();
-      final file = File('${directory.path}/eShokFix-update.apk');
+      final file = File('${directory.path}/$_assetName');
       if (await file.exists()) await file.delete();
       final sink = file.openWrite();
       final totalBytes = response.contentLength > 0
@@ -182,11 +182,17 @@ class AppUpdateService {
       final header = await file.open();
       final magic = await header.read(4);
       await header.close();
-      if (magic.length != 4 ||
-          magic[0] != 0x50 ||
-          magic[1] != 0x4b) {
+      if (magic.length != 4 || magic[0] != 0x50 || magic[1] != 0x4b) {
         await file.delete();
         throw const FormatException('El archivo descargado no es un APK válido.');
+      }
+
+      final digest = await sha256.bind(file.openRead()).first;
+      if (digest.toString() != release.assetSha256) {
+        await file.delete();
+        throw const FileSystemException(
+          'La verificación SHA-256 del APK falló. No se instalará el archivo.',
+        );
       }
       onProgress?.call(actualSize, release.assetSize);
       return file;

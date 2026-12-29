@@ -40,16 +40,32 @@ Las ramas que actualmente tienen reglas de publicación firmada también incluye
 
 Cada publicación crea un GitHub Release `mobile-<run_number>` y adjunta `eShokFix-Mobile-release.apk`. Antes de publicar, el workflow comprueba package ID, versionName, versionCode, tamaño y certificado de firma, y exige que el versionCode supere 930.
 
-## Distribución desde App Manager
+## Distribución administrada desde App Manager
 
-eShok App Manager obtiene la publicación privada más reciente con su token de solo lectura y expone:
+GitHub Releases conserva el código fuente y los APK firmados. App Manager es la autoridad única para importar, almacenar, asignar y entregar cada versión:
 
-- `GET /api/v1/apps/eshokfix/updates/latest`
-- `GET /api/v1/apps/eshokfix/updates/latest/apk`
+- El panel local permite importar la última publicación o una publicación concreta desde GitHub.
+- Cada APK importado se conserva en el almacenamiento de App Manager con su etiqueta, versión, `versionCode`, tamaño y SHA-256.
+- Las asignaciones se pueden dirigir a todos los dispositivos, una licencia, un dispositivo concreto o un grupo.
+- El grupo permite incorporar varios dispositivos y asignarles una misma versión.
+- Una asignación posterior del mismo destino sustituye la activa anterior. Retirar una asignación no elimina el APK ni el historial.
+- Las asignaciones específicas tienen prioridad sobre la asignación global: dispositivo, grupo, licencia y global.
+- El gateway HTTPS exige el token de activación y el ID de instalación del dispositivo; no permite descargar una versión que no esté asignada a ese equipo.
+- Antes de instalar, el móvil comprueba tamaño, cabecera ZIP y SHA-256 del APK recibido desde App Manager.
 
-eShokFix utiliza la autoridad HTTPS de App Manager guardada durante la activación empresarial. No debe fijar `127.0.0.1` como dirección del servidor en un teléfono, porque esa dirección apunta al propio dispositivo.
+La app utiliza la URL HTTPS, el token y el ID de instalación ya guardados durante la activación empresarial. No consulta GitHub directamente ni fija `127.0.0.1` como servidor. App Manager descarga el APK desde GitHub una vez y lo entrega desde su propio almacenamiento.
 
-El móvil valida el paquete `com.eshokfix.mobile` y que el versionCode sea mayor. Android conserva los datos privados cuando el APK nuevo usa el mismo package ID y certificado.
+Rutas administrativas del panel local:
+- `GET /api/v1/apps/eshokfix/updates/releases`
+- `POST /api/v1/apps/eshokfix/updates/releases/import-latest`
+- `POST /api/v1/apps/eshokfix/updates/assignments`
+- `GET /api/v1/apps/eshokfix/updates/assignments`
+
+Rutas del gateway móvil:
+- `GET /api/v1/apps/eshokfix/updates/assigned`
+- `GET /api/v1/apps/eshokfix/updates/{release_id}/apk`
+
+El APK estable debe estar firmado y pasar validaciones package/versionCode/certificado.
 
 ## Lista de comprobación de .0040
 
