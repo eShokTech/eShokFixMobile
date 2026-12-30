@@ -2928,12 +2928,3 @@ Widget _moduleTile(BuildContext context, String title, String sub, IconData icon
     Text(sub, style: const TextStyle(fontSize: 9, color: Color(0xFF8B8296))),
   ])),
 );
-Widget _statusLine(IconData icon, String title, String state) => Padding(
-  padding: const EdgeInsets.only(top: 8),
-  child: Row(children: [
-    Icon(icon, size: 16, color: icon == Icons.check_circle ? const Color(0xFF29966F) : const Color(0xFFB88945)),
-    const SizedBox(width: 8),
-    Expanded(child: Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
-    Text(state, style: const TextStyle(fontSize: 9, color: Color(0xFF8B8296))),
-  ]),
-);
