@@ -185,7 +185,11 @@ Future<void> _printForDestination(
   final route = await store.setting('print.route.$routeKey', fallback: 'system');
   final paperWidth = await store.setting('print.paper_width', fallback: '80');
   if (route == 'bridge') {
-    final pdfBytes = await onLayout(PdfPageFormat.a4);
+    final bridgeWidth = await store.setting('print.bridge.$routeKey.width', fallback: routeKey == 'quote' || routeKey == 'documents' ? 'a4' : paperWidth);
+    final bridgeFormat = bridgeWidth == 'a4'
+        ? PdfPageFormat.a4
+        : PdfPageFormat((bridgeWidth == '58' ? 58.0 : 80.0) * PdfPageFormat.mm, 250 * PdfPageFormat.mm, marginAll: 2 * PdfPageFormat.mm);
+    final pdfBytes = await onLayout(bridgeFormat);
     final bridgeUrl = await store.setting('print.bridge_url');
     final bridgeToken = await appSecureStorage.read(key: 'eshokfix.printer_bridge.token') ?? '';
     if (bridgeUrl.trim().isEmpty || bridgeToken.trim().isEmpty) {
