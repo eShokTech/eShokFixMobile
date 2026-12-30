@@ -183,9 +183,8 @@ Future<void> _printForDestination(
   };
   final route = await store.setting('print.route.$routeKey', fallback: 'system');
   final paperWidth = await store.setting('print.paper_width', fallback: '80');
-  final pdfBytes = await onLayout(PdfPageFormat.a4);
-
   if (route == 'bridge') {
+    final pdfBytes = await onLayout(PdfPageFormat.a4);
     final bridgeUrl = await store.setting('print.bridge_url');
     final bridgeToken = await appSecureStorage.read(key: 'eshokfix.printer_bridge.token') ?? '';
     if (bridgeUrl.trim().isEmpty || bridgeToken.trim().isEmpty) {
@@ -199,6 +198,8 @@ Future<void> _printForDestination(
   if (route == 'bluetooth') {
     final mac = await store.setting('print.bluetooth.$routeKey.mac');
     final width = await store.setting('print.bluetooth.$routeKey.width', fallback: paperWidth);
+    final pageWidth = width == '58' ? 58.0 : 80.0;
+    final pdfBytes = await onLayout(PdfPageFormat(pageWidth * PdfPageFormat.mm, 250 * PdfPageFormat.mm, marginAll: 2 * PdfPageFormat.mm));
     if (mac.trim().isEmpty) throw StateError('Selecciona una impresora Bluetooth para $routeKey.');
     await DirectPrinterService.printPdfBluetooth(pdfBytes, macAddress: mac, paperWidth: width);
     return;
@@ -208,6 +209,8 @@ Future<void> _printForDestination(
     final host = await store.setting('print.tcp.$routeKey.host');
     final port = int.tryParse(await store.setting('print.tcp.$routeKey.port', fallback: '9100')) ?? 9100;
     final width = await store.setting('print.tcp.$routeKey.width', fallback: paperWidth);
+    final pageWidth = width == '58' ? 58.0 : 80.0;
+    final pdfBytes = await onLayout(PdfPageFormat(pageWidth * PdfPageFormat.mm, 250 * PdfPageFormat.mm, marginAll: 2 * PdfPageFormat.mm));
     if (host.trim().isEmpty) throw StateError('Configura la dirección IP de la impresora de red.');
     await DirectPrinterService.printPdfNetwork(pdfBytes, host: host.trim(), port: port, paperWidth: width);
     return;
@@ -215,6 +218,7 @@ Future<void> _printForDestination(
 
   // Android's native print UI is the generic route for A4, media carta,
   // office/laser printers and network printers exposed by an installed print service.
+  final pdfBytes = await onLayout(PdfPageFormat.a4);
   await Printing.layoutPdf(onLayout: (_) async => pdfBytes, name: name ?? 'eShokFix-documento.pdf');
 }
 
