@@ -78,7 +78,7 @@ class PrinterBridgeDownloadService {
       }
 
       final directory = await getTemporaryDirectory();
-      final file = File(directory.path + '/eShokFix-printer-bridge-download.zip');
+      final file = File('\${directory.path}/eShokFix-printer-bridge-download.zip');
       if (await file.exists()) await file.delete();
       final sink = file.openWrite();
       var received = 0;

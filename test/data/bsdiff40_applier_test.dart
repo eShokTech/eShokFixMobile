@@ -44,9 +44,9 @@ Uint8List _buildPatch() {
 void main() {
   test('reconstructs an APK stream from BSDIFF40 diff and extra blocks', () async {
     final directory = await Directory.systemTemp.createTemp('eshok-bsdiff-test-');
-    final oldFile = File(directory.path + '/old.apk');
-    final patchFile = File(directory.path + '/update.bsdiff');
-    final newFile = File(directory.path + '/new.apk');
+    final oldFile = File('\${directory.path}/old.apk');
+    final patchFile = File('\${directory.path}/update.bsdiff');
+    final newFile = File('\${directory.path}/new.apk');
     try {
       await oldFile.writeAsString('abcdef');
       await patchFile.writeAsBytes(_buildPatch());
@@ -66,7 +66,7 @@ void main() {
   test('rejects a patch with an invalid BSDIFF40 signature', () async {
     final directory = await Directory.systemTemp.createTemp('eshok-bsdiff-invalid-');
     final oldFile = File(directory.path + '/old.apk');
-    final patchFile = File(directory.path + '/bad.bsdiff');
+    final patchFile = File('\${directory.path}/bad.bsdiff');
     final outputFile = File(directory.path + '/new.apk');
     try {
       await oldFile.writeAsString('old');

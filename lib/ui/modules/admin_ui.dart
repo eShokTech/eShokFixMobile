@@ -1821,9 +1821,9 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   }
 
   String _formatBridgeBytes(int bytes) {
-    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toStringAsFixed(1) + ' MB';
-    if (bytes >= 1024) return (bytes / 1024).toStringAsFixed(0) + ' KB';
-    return bytes.toString() + ' B';
+    if (bytes >= 1024 * 1024) return '\${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    if (bytes >= 1024) return '\${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '\$bytes B';
   }
 
   Future<void> _openPrinterBridgeDownload() async {
@@ -2022,7 +2022,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         const SizedBox(height: 5),
         Text(
           bridgeDownloadTotal > 0
-              ? _formatBridgeBytes(bridgeDownloadReceived) + ' de ' + _formatBridgeBytes(bridgeDownloadTotal)
+              ? '\${_formatBridgeBytes(bridgeDownloadReceived)} de \${_formatBridgeBytes(bridgeDownloadTotal)}'
               : 'Preparando descarga segura…',
           textAlign: TextAlign.end,
           style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
