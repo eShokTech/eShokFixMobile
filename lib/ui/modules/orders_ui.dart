@@ -1448,12 +1448,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     return DateTime.tryParse(started)?.toLocal();
   }
 
+  int _remainingWarrantyDays(DateTime? expires) {
+    if (expires == null) return 0;
+    final seconds = expires.difference(DateTime.now()).inSeconds;
+    return seconds <= 0 ? 0 : (seconds / Duration.secondsPerDay).ceil();
+  }
+
   Future<void> _showWarrantyRecord(Map<String, Object?> order) async {
     final days = _num(order['warranty_days']).round();
     final start = _warrantyStart(order);
     final expires = start?.add(Duration(days: days));
+    final remainingDays = _remainingWarrantyDays(expires);
     final now = DateTime.now();
-    final expired = expires != null && now.isAfter(expires);
+    final expired = expires != null && !expires.isAfter(now);
     final status = days <= 0
         ? 'Sin garantía registrada'
         : start == null
@@ -1500,7 +1507,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
               _warrantyDetailRow('Cliente', _str(order['client_name'])),
               _warrantyDetailRow('Duración asignada', days > 0 ? '$days días' : 'No asignada'),
               _warrantyDetailRow('Inicio de garantía', start == null ? (days > 0 ? 'Al liquidar el servicio' : 'Sin registro') : _date(start.toIso8601String())),
-              _warrantyDetailRow('Vencimiento', expires == null ? 'Pendiente' : _date(expires.toIso8601String())),
+              _warrantyDetailRow('Tiempo restante', expires == null ? 'Pendiente' : remainingDays > 0 ? '$remainingDays días' : 'Vencida'),
               if (_str(order['warranty_record_type_name'], _str(order['warranty_type_name'])).isNotEmpty) _warrantyDetailRow('Tipo de garantía', _str(order['warranty_record_type_name'], _str(order['warranty_type_name']))),
               if (_str(order['warranty_record_coverage'], _str(order['warranty_coverage'])).isNotEmpty) _warrantyDetailRow('Qué cubre', _str(order['warranty_record_coverage'], _str(order['warranty_coverage']))),
               if (_str(order['warranty_record_claim_process'], _str(order['warranty_claim_process'])).isNotEmpty) _warrantyDetailRow('Cómo hacerla válida', _str(order['warranty_record_claim_process'], _str(order['warranty_claim_process']))),
@@ -1527,7 +1534,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
     final days = _num(order['warranty_days']).round();
     final start = _warrantyStart(order);
     final expires = start?.add(Duration(days: days));
-    final expired = expires != null && DateTime.now().isAfter(expires);
+    final remainingDays = _remainingWarrantyDays(expires);
+    final expired = expires != null && !expires.isAfter(DateTime.now());
     final pending = days > 0 && start == null;
     final active = days > 0 && start != null && !expired;
     final accent = days <= 0 ? const Color(0xFF7650B5)
@@ -1570,12 +1578,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
-          if (expires != null)
+          if (active)
             Padding(
               padding: const EdgeInsets.only(top: 3),
-              child: Text('Vence: ${_date(expires.toIso8601String())}',
+              child: Text('Le quedan $remainingDays ${remainingDays == 1 ? 'día' : 'días'} de garantía',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: accent)),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: accent)),
             ),
         ] else
           const Text('Esta orden no tiene una garantía asignada.',
