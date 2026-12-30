@@ -275,6 +275,7 @@ jobs:
             echo "PASS: new APK uses the exact signer of the last published APK."
 
       - name: Build differential update package
+        id: delta
         if: steps.signing.outputs.ready == 'true'
         shell: bash
         env:
@@ -287,8 +288,8 @@ jobs:
           mkdir -p "$RELEASE_DIR"
           cp "$CURRENT" "$RELEASE_DIR/eShokFix-Mobile-release.apk"
           rm -f "$PATCH"
-          echo "DELTA_FROM_VERSION_CODE=" >> "$GITHUB_ENV"
-          echo "DELTA_FROM_APK_SHA256=" >> "$GITHUB_ENV"
+          echo "from_version_code=" >> "$GITHUB_OUTPUT"
+          echo "from_apk_sha256=" >> "$GITHUB_OUTPUT"
 
           PREVIOUS="$(curl -fsSL --retry 3 \
             -H "Authorization: Bearer $GH_TOKEN" \
@@ -331,8 +332,8 @@ jobs:
 
           PREVIOUS_SHA256="$(sha256sum /tmp/eshokfix-previous.apk | cut -d ' ' -f 1)"
           cp "$PATCH" "$RELEASE_DIR/eShokFix-Mobile-update.bsdiff"
-          echo "DELTA_FROM_VERSION_CODE=$PREVIOUS_VERSION_CODE" >> "$GITHUB_ENV"
-          echo "DELTA_FROM_APK_SHA256=$PREVIOUS_SHA256" >> "$GITHUB_ENV"
+          echo "from_version_code=$PREVIOUS_VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "from_apk_sha256=$PREVIOUS_SHA256" >> "$GITHUB_OUTPUT"
           echo "Parche diferencial: $PATCH_SIZE bytes frente a $APK_SIZE bytes del APK completo."
 
           else
@@ -379,8 +380,8 @@ jobs:
             Version: 0.0.1.0125
             Milestone: 0.0.1.0063 was the final legacy release. Starting with 0.0.1.0125, the new version line begins.
             Update channel: stable in-app update, signed with the established eShokFix certificate.
-            Delta-From-Version-Code: ${{ env.DELTA_FROM_VERSION_CODE }}
-            Delta-From-APK-SHA256: ${{ env.DELTA_FROM_APK_SHA256 }}
+            Delta-From-Version-Code: ${{ steps.delta.outputs.from_version_code }}
+            Delta-From-APK-SHA256: ${{ steps.delta.outputs.from_apk_sha256 }}
             Delta-Asset-Name: eShokFix-Mobile-update.bsdiff
             - .0123: simplifica la cotización, mueve su título al encabezado principal y agrega acceso directo al escáner de códigos de barras para buscar exclusivamente refacciones.
             - .0123: elimina texto redundante del flujo de cliente rápido y mantiene la captura de datos de cliente ligada únicamente a su orden.

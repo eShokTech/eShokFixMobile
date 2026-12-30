@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -97,7 +96,7 @@ class Bsdiff40Applier {
 
           var remainingDiff = diffCount;
           while (remainingDiff > 0) {
-            final count = math.min(_chunkSize, remainingDiff);
+            final count = remainingDiff < _chunkSize ? remainingDiff : _chunkSize;
             final diffBytes = await diffReader.readExact(count);
             final oldBytes = await _readOldChunk(
               oldHandle,
@@ -116,7 +115,7 @@ class Bsdiff40Applier {
 
           var remainingExtra = extraCount;
           while (remainingExtra > 0) {
-            final count = math.min(_chunkSize, remainingExtra);
+            final count = remainingExtra < _chunkSize ? remainingExtra : _chunkSize;
             final bytes = await extraReader.readExact(count);
             sink.add(bytes);
             newPosition += count;
@@ -176,8 +175,9 @@ class Bsdiff40Applier {
     int count,
   ) async {
     final result = Uint8List(count);
-    final validStart = math.max(0, oldPosition);
-    final validEnd = math.min(oldLength, oldPosition + count);
+    final validStart = oldPosition < 0 ? 0 : oldPosition;
+    final requestedEnd = oldPosition + count;
+    final validEnd = requestedEnd < oldLength ? requestedEnd : oldLength;
     if (validEnd <= validStart) return result;
 
     await oldFile.setPosition(validStart);
@@ -224,7 +224,9 @@ class _PatchByteReader {
         continue;
       }
 
-      final count = math.min(length - written, _chunk.length - _offset);
+      final remainingRequested = length - written;
+      final remainingChunk = _chunk.length - _offset;
+      final count = remainingRequested < remainingChunk ? remainingRequested : remainingChunk;
       output.setRange(written, written + count, _chunk, _offset);
       written += count;
       _offset += count;
