@@ -29,7 +29,7 @@ extension LocalStoreEcosystemOperations on LocalStore {
                TRIM(COALESCE(c.phone,'') || ' · ' || COALESCE(c.whatsapp,'')) subtitle,
                c.updated_at sort_date
         FROM clients c
-        WHERE COALESCE(c.is_demo,0)=0
+        WHERE COALESCE(c.is_demo,0)=0 AND COALESCE(c.active,1)=1
           AND (c.name LIKE ? COLLATE NOCASE OR COALESCE(c.phone,'') LIKE ?
             OR COALESCE(c.whatsapp,'') LIKE ? OR COALESCE(c.email,'') LIKE ?)
         ORDER BY c.updated_at DESC LIMIT ?
@@ -41,7 +41,7 @@ extension LocalStoreEcosystemOperations on LocalStore {
                c.name || ' · IMEI ' || COALESCE(d.imei,'') subtitle,
                d.created_at sort_date
         FROM devices d JOIN clients c ON c.id=d.client_id
-        WHERE COALESCE(c.is_demo,0)=0
+        WHERE COALESCE(c.is_demo,0)=0 AND COALESCE(c.active,1)=1
           AND (
             COALESCE(d.brand,'') LIKE ? COLLATE NOCASE
             OR COALESCE(d.model,'') LIKE ? COLLATE NOCASE
