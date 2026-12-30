@@ -2422,14 +2422,142 @@ class _OrderDetailPageState extends State<OrderDetailPage> with TickerProviderSt
   Future<void> _deliverUnrepairable() async {
     final order = await widget.store.order(widget.orderId);
     if (order == null || !mounted) return;
-    await Navigator.push<void>(context, MaterialPageRoute(
-      builder: (_) => UnrepairableDeliveryPage(
-        store: widget.store,
-        order: order,
-        onDelivered: () { if (mounted) setState(_refresh); },
-      ),
-    ));
-    if (mounted) setState(_refresh);
+    final totalController = TextEditingController(text: '0');
+    final receivedController = TextEditingController(text: '0');
+    bool charge = false;
+    bool saving = false;
+    String? errorText;
+    double amount() => double.tryParse(totalController.text.trim().replaceAll(',', '.')) ?? 0;
+    double received() => double.tryParse(receivedController.text.trim().replaceAll(',', '.')) ?? 0;
+    try {
+      final delivered = await showDialog<bool>(
+        context: context,
+        barrierDismissible: !saving,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            final total = charge ? amount() : 0.0;
+            final paid = charge ? received() : 0.0;
+            final change = (paid - total).clamp(0, double.infinity).toDouble();
+            return AlertDialog(
+              title: const Text('Entregar equipo no reparable'),
+              content: SingleChildScrollView(child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Folio ${_str(order['folio'])}', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF7A243E))),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: charge,
+                    title: const Text('¿Cobrar el diagnóstico?'),
+                    onChanged: saving ? null : (value) => setDialogState(() {
+                      charge = value;
+                      errorText = null;
+                      if (value && receivedController.text.trim() == '0') {
+                        receivedController.text = totalController.text;
+                      }
+                    }),
+                  ),
+                  if (charge) ...[
+                    TextField(
+                      controller: totalController,
+                      autofocus: true,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setDialogState(() => errorText = null),
+                      decoration: const InputDecoration(labelText: '¿Cuánto vas a cobrar?', prefixText: r'$ '),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: receivedController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setDialogState(() => errorText = null),
+                      decoration: const InputDecoration(labelText: '¿Cuánto te están pagando?', prefixText: r'$ '),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(13),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF2ECFA),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Column(children: [
+                        Row(children: [
+                          const Expanded(child: Text('Total a cobrar')),
+                          Text(_money(total), style: const TextStyle(fontWeight: FontWeight.w900)),
+                        ]),
+                        const SizedBox(height: 5),
+                        Row(children: [
+                          const Expanded(child: Text('Recibido')),
+                          Text(_money(paid), style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ]),
+                        const Divider(height: 16),
+                        Row(children: [
+                          const Expanded(child: Text('Cambio', style: TextStyle(fontWeight: FontWeight.w900))),
+                          Text(_money(change), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF278C70))),
+                        ]),
+                      ]),
+                    ),
+                  ] else
+                    const Text('El equipo se entrega sin generar ningún cobro.', style: TextStyle(fontSize: 12)),
+                  if (errorText != null) ...[
+                    const SizedBox(height: 8),
+                    Text(errorText!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                  ],
+                ],
+              )),
+              actions: [
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancelar'),
+                ),
+                FilledButton.icon(
+                  onPressed: saving ? null : () async {
+                    if (charge) {
+                      final due = amount();
+                      final paidAmount = received();
+                      if (!due.isFinite || due < 0 || !paidAmount.isFinite || paidAmount < 0) {
+                        setDialogState(() => errorText = 'Captura importes válidos.');
+                        return;
+                      }
+                      if (due > 0 && !_can('orders.pay')) {
+                        setDialogState(() => errorText = 'Tu usuario no tiene permiso para registrar cobros.');
+                        return;
+                      }
+                      if (paidAmount + 0.001 < due) {
+                        setDialogState(() => errorText = 'El pago recibido no puede ser menor al total.');
+                        return;
+                      }
+                    }
+                    setDialogState(() => saving = true);
+                    try {
+                      await widget.store.deliverUnrepairableOrder(
+                        (order['id'] as num).toInt(),
+                        diagnosticCharge: charge ? amount() : 0,
+                        paymentMethod: 'EFECTIVO',
+                      );
+                      if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+                    } catch (error) {
+                      setDialogState(() {
+                        saving = false;
+                        errorText = '$error';
+                      });
+                    }
+                  },
+                  icon: saving
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.check_circle_outline),
+                  label: const Text('Confirmar entrega'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+      if (delivered == true && mounted) setState(_refresh);
+    } finally {
+      totalController.dispose();
+      receivedController.dispose();
+    }
   }
 
   Future<void> _payment(double balance) async {
@@ -5555,15 +5683,6 @@ class _DiagnosticReportPageState extends State<_DiagnosticReportPage> {
   );
 }
 
-
-class UnrepairableDeliveryPage extends StatefulWidget {
-  const UnrepairableDeliveryPage({super.key, required this.store, required this.order, required this.onDelivered});
-  final LocalStore store;
-  final Map<String, Object?> order;
-  final VoidCallback onDelivered;
-  @override
-  State<UnrepairableDeliveryPage> createState() => _UnrepairableDeliveryPageState();
-}
 
 class _UnrepairableDeliveryPageState extends State<UnrepairableDeliveryPage> {
   bool _loading = true, _saving = false, _chargeEnabled = false;
