@@ -93,7 +93,7 @@ extension LocalStoreSalesOperations on LocalStore {
         : (tender.isEmpty ? paymentMethod : tender.first['method'] as String);
     final now = _now();
 
-    return db.transaction((tx) async {
+    final result = await db.transaction((tx) async {
       if (clientId != null) {
         final client = await tx.query('clients', columns: ['id'],
           where: 'id=?', whereArgs: [clientId], limit: 1);
@@ -179,6 +179,8 @@ extension LocalStoreSalesOperations on LocalStore {
       });
       return saleId;
     });
+    notifyDataChanged();
+    return result;
   }
   Future<void> returnSaleItem({ 
     required int saleId,
@@ -271,6 +273,7 @@ extension LocalStoreSalesOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
   Future<void> cancelSale(int saleId, { 
     required String refundMethod, required String reason,
@@ -358,6 +361,7 @@ extension LocalStoreSalesOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
 
 
