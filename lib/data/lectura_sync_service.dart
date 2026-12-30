@@ -44,6 +44,7 @@ class LecturaSyncService {
     LecturaLicenseLoader? licenseLoader,
     LecturaClientFactory? clientFactory,
     this.livePollInterval = const Duration(seconds: 8),
+    this.reconciliationInterval = const Duration(minutes: 1),
   }) : _licenseLoader = licenseLoader ?? MultibranchLicenseService.shared.restore,
        _clientFactory = clientFactory ?? _createClient;
 
@@ -52,6 +53,7 @@ class LecturaSyncService {
   final LecturaLicenseLoader _licenseLoader;
   final LecturaClientFactory _clientFactory;
   final Duration livePollInterval;
+  final Duration reconciliationInterval;
   final Random _random = Random.secure();
   bool _running = false;
   bool _liveEnabled = false;
@@ -251,6 +253,11 @@ class LecturaSyncService {
   }
   int _liveGeneration = 0;
   Timer? _livePollTimer;
+  Timer? _reconciliationTimer;
+  Timer? _localChangeDebounceTimer;
+  LocalStore? _liveStore;
+  void Function()? _localChangeListener;
+  bool _syncRequestedWhileRunning = false;
   LecturaSyncClient? _liveClient;
 
   static LecturaSyncClient _createClient({
@@ -301,26 +308,81 @@ class LecturaSyncService {
     if (_liveEnabled) return;
     _liveEnabled = true;
     final generation = ++_liveGeneration;
+    _liveStore = store;
+    _localChangeListener = () => _scheduleImmediateSync(store, generation);
+    store.syncRevision.addListener(_localChangeListener!);
 
-    // WebSocket notifications provide low-latency updates, but they are only
-    // hints. Poll the durable outbox/change log as a fallback so a missed
-    // notification can never leave a branch stale indefinitely.
+    // A local outbox write requests an immediate, debounced push. WebSocket
+    // notifications pull remote changes, while polling and status checks are
+    // recovery paths for Android suspension, missed notifications and gaps.
     _livePollTimer?.cancel();
     _livePollTimer = Timer.periodic(livePollInterval, (_) {
       if (!_liveEnabled || generation != _liveGeneration) return;
       unawaited(_runScheduledSync(store, generation));
     });
+    _reconciliationTimer?.cancel();
+    _reconciliationTimer = Timer.periodic(reconciliationInterval, (_) {
+      if (!_liveEnabled || generation != _liveGeneration) return;
+      unawaited(_runReconciliation(store, generation));
+    });
     unawaited(_runLiveSync(store, generation));
   }
 
+  void _scheduleImmediateSync(LocalStore store, int generation) {
+    if (!_liveEnabled || generation != _liveGeneration) return;
+    _localChangeDebounceTimer?.cancel();
+    _localChangeDebounceTimer = Timer(const Duration(milliseconds: 300), () {
+      unawaited(_runScheduledSync(store, generation));
+    });
+  }
+
   Future<void> _runScheduledSync(LocalStore store, int generation) async {
-    if (!_liveEnabled || generation != _liveGeneration || _running) return;
+    if (!_liveEnabled || generation != _liveGeneration) return;
+    if (_running) {
+      _syncRequestedWhileRunning = true;
+      return;
+    }
     try {
       final result = await syncNow(store);
-      if (result.pulled > 0) store.notifyDataChanged();
+      if (result.pulled > 0) store.notifyDataChanged(requestSync: false);
     } catch (error) {
       await _notifyRevocationIfNeeded(error);
       // syncNow persists transport/pull errors. Do not interrupt local work.
+    }
+  }
+
+  Future<void> _runReconciliation(LocalStore store, int generation) async {
+    if (!_liveEnabled || generation != _liveGeneration) return;
+    if (_running) {
+      _syncRequestedWhileRunning = true;
+      return;
+    }
+    LecturaSyncClient? client;
+    try {
+      final license = await _licenseLoader();
+      if (license == null || !license.syncAuthorized) return;
+      client = _clientFactory(
+        baseUrl: _gatewayUrl(license.serverUrl),
+        activationToken: license.activationToken,
+        installationId: license.installationId,
+      );
+      final remote = await client.status();
+      final remoteCursor = (remote['server_cursor'] as num?)?.toInt() ?? 0;
+      final localCursor = await _readCursor(store.db);
+      final pending = Sqflite.firstIntValue(await store.db.rawQuery(
+        "SELECT COUNT(*) FROM sync_outbox WHERE sync_state='LOCAL_ONLY'",
+      )) ?? 0;
+      final serverPending = (remote['pending_changes'] as num?)?.toInt() ?? 0;
+      if (remoteCursor > localCursor || pending > 0 || serverPending > 0) {
+        await client.close();
+        client = null;
+        await _runScheduledSync(store, generation);
+      }
+    } catch (error) {
+      await _notifyRevocationIfNeeded(error);
+      // Reconciliation is best-effort; offline work remains available.
+    } finally {
+      await client?.close();
     }
   }
 
@@ -329,6 +391,16 @@ class LecturaSyncService {
     _liveGeneration++;
     _livePollTimer?.cancel();
     _livePollTimer = null;
+    _reconciliationTimer?.cancel();
+    _reconciliationTimer = null;
+    _localChangeDebounceTimer?.cancel();
+    _localChangeDebounceTimer = null;
+    final store = _liveStore;
+    final listener = _localChangeListener;
+    if (store != null && listener != null) store.syncRevision.removeListener(listener);
+    _liveStore = null;
+    _localChangeListener = null;
+    _syncRequestedWhileRunning = false;
     final client = _liveClient;
     _liveClient = null;
     await client?.close();
@@ -377,7 +449,7 @@ class LecturaSyncService {
               await Future.delayed(const Duration(milliseconds: 500));
             }
           }
-          store.notifyDataChanged();
+          store.notifyDataChanged(requestSync: false);
         }
         retrySeconds = 2;
       } catch (error) {
@@ -638,6 +710,10 @@ class LecturaSyncService {
         await client?.close();
       } finally {
         _running = false;
+        if (_syncRequestedWhileRunning && _liveEnabled) {
+          _syncRequestedWhileRunning = false;
+          _scheduleImmediateSync(store, _liveGeneration);
+        }
       }
     }
   }
