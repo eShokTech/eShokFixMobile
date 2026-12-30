@@ -467,7 +467,7 @@ class LocalStore {
     final root = await getDatabasesPath();
     final database = await openDatabase(
       p.join(root, databaseName),
-      version: 37,
+      version: 38,
       onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -645,6 +645,17 @@ class LocalStore {
         await _createDeviceCatalogTable(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 38) {
+          final clientColumns = await db.rawQuery('PRAGMA table_info(clients)');
+          final hasActiveColumn = clientColumns.any(
+            (column) => column['name'] == 'active',
+          );
+          if (!hasActiveColumn) {
+            await db.execute(
+              "ALTER TABLE clients ADD COLUMN active INTEGER NOT NULL DEFAULT 1",
+            );
+          }
+        }
         if (oldVersion < 34) await _createDeviceCatalogTable(db);
         if (oldVersion < 35) await db.execute("ALTER TABLE devices ADD COLUMN model_code TEXT DEFAULT ''");
         if (oldVersion < 36) await db.execute("ALTER TABLE sale_items ADD COLUMN unit_cost REAL NOT NULL DEFAULT 0");
