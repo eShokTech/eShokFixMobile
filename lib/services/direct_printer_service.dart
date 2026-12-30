@@ -1,0 +1,65 @@
+part of '../ui/app.dart';
+
+class DirectPrinterService {
+  static Future<List<BluetoothInfo>> pairedBluetoothPrinters() async {
+    final granted = await PrintBluetoothThermal.isPermissionBluetoothGranted;
+    if (!granted) {
+      throw StateError('Concede el permiso de dispositivos cercanos/Bluetooth en Android.');
+    }
+    final enabled = await PrintBluetoothThermal.bluetoothEnabled;
+    if (!enabled) throw StateError('Activa Bluetooth para buscar impresoras emparejadas.');
+    return PrintBluetoothThermal.pairedBluetooths;
+  }
+
+  static Future<void> printPdfBluetooth(
+    Uint8List pdfBytes, {
+    required String macAddress,
+    required String paperWidth,
+  }) async {
+    final bytes = await _escPosBytes(pdfBytes, paperWidth);
+    final connected = await PrintBluetoothThermal.connect(macPrinterAddress: macAddress);
+    if (!connected) throw StateError('No se pudo conectar con la impresora Bluetooth.');
+    try {
+      final sent = await PrintBluetoothThermal.writeBytes(bytes);
+      if (!sent) throw StateError('La impresora Bluetooth no confirmó el envío.');
+    } finally {
+      await PrintBluetoothThermal.disconnect;
+    }
+  }
+
+  static Future<void> printPdfNetwork(
+    Uint8List pdfBytes, {
+    required String host,
+    required int port,
+    required String paperWidth,
+  }) async {
+    final bytes = await _escPosBytes(pdfBytes, paperWidth);
+    final socket = await Socket.connect(host, port, timeout: const Duration(seconds: 8));
+    try {
+      socket.add(bytes);
+      await socket.flush().timeout(const Duration(seconds: 20));
+    } finally {
+      await socket.close();
+    }
+  }
+
+  static Future<List<int>> _escPosBytes(Uint8List pdfBytes, String paperWidth) async {
+    PdfRaster? raster;
+    await for (final page in Printing.raster(pdfBytes, pages: const [0], dpi: 203)) {
+      raster = page;
+      break;
+    }
+    if (raster == null) throw StateError('No se pudo rasterizar el documento.');
+    final png = await raster.toPng();
+    final decoded = Imag.decodeImage(png);
+    if (decoded == null) throw StateError('No se pudo preparar la imagen para ESC/POS.');
+    final profile = await CapabilityProfile.load();
+    final generator = Generator(paperWidth == '58' ? PaperSize.mm58 : PaperSize.mm80, profile);
+    return <int>[
+      ...generator.reset(),
+      ...generator.image(decoded),
+      ...generator.feed(3),
+      ...generator.cut(),
+    ];
+  }
+}
