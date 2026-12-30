@@ -2677,8 +2677,9 @@ class LicensePage extends StatefulWidget {
   State<LicensePage> createState() => _LicensePageState();
 }
 
-class _LicensePageState extends State<LicensePage> {
+class _LicensePageState extends State<LicensePage> with SingleTickerProviderStateMixin {
   final MultibranchLicenseService _service = MultibranchLicenseService.shared;
+  late final AnimationController _fireflies;
   final TextEditingController _keyController = TextEditingController();
   final TextEditingController _gatewayUrlController = TextEditingController();
   MultibranchLicenseState? _license;
@@ -2692,11 +2693,13 @@ class _LicensePageState extends State<LicensePage> {
   @override
   void initState() {
     super.initState();
+    _fireflies = AnimationController(vsync: this, duration: const Duration(seconds: 5))..repeat();
     _load();
   }
 
   @override
   void dispose() {
+    _fireflies.dispose();
     _gatewayUrlController.dispose();
     _keyController.dispose();
     super.dispose();
@@ -2873,6 +2876,12 @@ class _LicensePageState extends State<LicensePage> {
     return '${groups[0]}-••••-••••-••••-${groups.last}';
   }
 
+  String _capitalizeLicenseDevice(String value) {
+    final clean = value.trim();
+    if (clean.isEmpty) return 'Dispositivo';
+    return clean[0].toUpperCase() + clean.substring(1);
+  }
+
   Widget _detail(String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2907,25 +2916,41 @@ class _LicensePageState extends State<LicensePage> {
             ? const Color(0xFF29966F)
             : const Color(0xFFB88945);
     final licenseExpiry = payload['license_expires_at']?.toString();
-    final expiry = licenseExpiry == null || licenseExpiry.isEmpty
-        ? 'Sin vencimiento comercial'
-        : _date(licenseExpiry);
-    final leaseExpiry = license?.expiresAt == null
-        ? 'Sin autorización'
-        : _date(license!.expiresAt!.toIso8601String());
+    final expiryDate = licenseExpiry == null || licenseExpiry.isEmpty
+        ? null : DateTime.tryParse(licenseExpiry)?.toLocal();
+    final expiry = expiryDate == null ? 'Permanente' : _date(licenseExpiry);
+    final remainingDays = expiryDate == null ? null :
+        math.max(0, (expiryDate.difference(DateTime.now()).inSeconds / Duration.secondsPerDay).ceil());
     final role = license?.branchRole == 'primary' ? 'Principal' : 'Secundaria';
+    final term = [
+      payload['license_type'], payload['plan'], payload['term'],
+      payload['duration'], payload['term_months'], payload['duration_months'],
+    ].whereType<Object>().join(' ').toLowerCase();
+    final tier = term.contains('permanent') || term.contains('lifetime') ||
+        term.contains('vitalicia') || expiryDate == null ? 'permanent' :
+        term.contains('12') || term.contains('year') || term.contains('anual') || term.contains('año') ? 'year' :
+        term.contains('6') || term.contains('semester') || term.contains('semestr') ? 'six' :
+        term.contains('3') || term.contains('quarter') || term.contains('trimestr') ? 'three' : 'short';
+    final colors = switch (tier) {
+      'three' => (const Color(0xFF8055C8), const Color(0xFFE8DDFB)),
+      'six' => (const Color(0xFF7E899B), const Color(0xFFE5E9F0)),
+      'year' => (const Color(0xFFB8872D), const Color(0xFFF8EBCB)),
+      'permanent' => (const Color(0xFF8AB9D5), const Color(0xFFE7F3FA)),
+      _ => (const Color(0xFF8B68C1), const Color(0xFFF0E9FA)),
+    };
 
     return PageFrame(
       child: ListView(
         children: [
-          const SectionHeading(
-            'Mi licencia',
-            subtitle: 'Autorización empresarial emitida por eShok App Manager.',
-          ),
-          const SizedBox(height: 12),
           GlassCard(
-            
-            child: Column(
+            child: Stack(children: [
+              Positioned.fill(child: AnimatedBuilder(
+                animation: _fireflies,
+                builder: (context, _) => CustomPaint(
+                  painter: _LicenseFirefliesPainter(_fireflies.value, colors.$1),
+                ),
+              )),
+              Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
@@ -2947,29 +2972,25 @@ class _LicensePageState extends State<LicensePage> {
                   ),
                 ]),
                 const SizedBox(height: 13),
-                Text(
-                  (payload['organization_name'] ?? 'Empresa eShokFix').toString(),
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${license?.branchName ?? 'Sin sucursal'} · ${role == 'Principal' ? 'Sucursal principal' : 'Sucursal secundaria'}',
+                Center(child: Text(
+                  (payload['organization_name'] ?? 'Empresa eShokFix').toString().toUpperCase(),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: .5, color: Theme.of(context).colorScheme.onSurface),
+                )),
+                const SizedBox(height: 4),
+                Center(child: Text(
+                  role == 'Principal' ? 'Sucursal principal' : 'Sucursal secundaria',
                   style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                ),
+                )),
                 const SizedBox(height: 13),
                 if (license != null) ...[
-                  _detail('Producto', 'eShokFix'),
                   _detail('Sucursal', '${license.branchName} (${license.branchCode})'),
                   _detail('Tipo de dispositivo', role),
-                  _detail('Dispositivo', payload['device_label']?.toString() ?? 'Dispositivo'),
-                  _detail('ID de licencia', license.organizationId),
-                  _detail('ID del dispositivo', license.deviceId),
+                  _detail('Dispositivo', _capitalizeLicenseDevice(payload['device_label']?.toString() ?? 'Dispositivo')),
                   _detail('Límite de sucursales', '${license.branchLimit}'),
                   _detail('Equipos por sucursal', '${license.devicesPerBranch}'),
                   _detail('Vigencia comercial', expiry),
-                  _detail('Autorización local hasta', leaseExpiry),
-                  _detail('Última validación', _date(license.lastVerifiedAt.toIso8601String())),
-                  _detail('Verificación remota', 'Cada ${license.checkIntervalDays} días'),
+                  if (remainingDays != null) _detail('Días restantes', remainingDays.toString()),
                 ] else ...[
                   const Text(
                     'Aún no se encontró una autorización empresarial guardada en este dispositivo.',
@@ -2977,7 +2998,8 @@ class _LicensePageState extends State<LicensePage> {
                   ),
                 ],
               ],
-            ),
+              ),
+            ]),
           ),
           if (license != null) ...[
             const SizedBox(height: 10),
@@ -3062,7 +3084,7 @@ class _LicensePageState extends State<LicensePage> {
                 const Text('Recuperación y mantenimiento', style: TextStyle(fontWeight: FontWeight.w900)),
                 const SizedBox(height: 5),
                 const Text(
-                  'Guarda la clave comercial para poder volver a registrar este cupo principal si falla el almacenamiento de la autorización.',
+                  'Permite recuperar la autorización principal si se pierde el almacenamiento seguro del dispositivo. Si el cupo debe liberarse o cambiar de teléfono, App Manager requiere autorización administrativa.',
                   style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4),
                 ),
                 const SizedBox(height: 10),
@@ -3124,6 +3146,28 @@ class _LicensePageState extends State<LicensePage> {
   }
 }
 
+
+class _LicenseFirefliesPainter extends CustomPainter {
+  const _LicenseFirefliesPainter(this.progress, this.color);
+  final double progress;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    for (var i = 0; i < 20; i++) {
+      final phase = (progress + i * .137) % 1.0;
+      final wave = .5 + .5 * math.sin(phase * math.pi * 2);
+      final x = size.width * (((i * 37) % 97) / 97);
+      final y = size.height * (((i * 53) % 89) / 89);
+      canvas.drawCircle(Offset(x, y), 1.2 + wave * 1.4,
+        Paint()..color = color.withValues(alpha: .18 + wave * .62)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _LicenseFirefliesPainter old) =>
+      old.progress != progress || old.color != color;
+}
 
 class CommunicationPolicyPage extends StatelessWidget {
   const CommunicationPolicyPage({super.key});
