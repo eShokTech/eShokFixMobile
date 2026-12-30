@@ -29,6 +29,7 @@ dependencies:
   printing: ^5.15.1
   print_bluetooth_thermal: ^1.2.5
   esc_pos_utils_plus: ^2.0.4
+  permission_handler: ^12.0.1
   share_plus: ^13.3.1
   url_launcher: ^6.3.3
 
