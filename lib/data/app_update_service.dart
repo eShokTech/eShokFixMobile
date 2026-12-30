@@ -176,7 +176,7 @@ class AppUpdateService {
         rawDeltaName == _deltaAssetName &&
         deltaUri != null &&
         _isTrustedAssetUri(deltaUri) &&
-        deltaUri.path.endsWith('/${tag}/$_deltaAssetName') &&
+        deltaUri.path.endsWith('/$tag/$_deltaAssetName') &&
         deltaRawSize is num &&
         deltaRawSize > 0 &&
         deltaRawSize < size &&
