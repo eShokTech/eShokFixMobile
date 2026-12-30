@@ -485,7 +485,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       _busy = true;
       _showProgress = true;
       _phase = 'Buscando actualización…';
-      _status = 'Consultando la versión asignada por App Manager.';
+      _status = 'Consultando la última versión publicada en GitHub.';
     });
     try {
       final release = await _service.latestRelease();
