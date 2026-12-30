@@ -63,6 +63,7 @@ extension LocalStorePurchaseReceivingOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
   Future<void> returnPurchaseItem({ 
     required int purchaseId,
@@ -150,6 +151,7 @@ extension LocalStorePurchaseReceivingOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
 
 
