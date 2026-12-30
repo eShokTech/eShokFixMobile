@@ -1491,6 +1491,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         );
       }
     } catch (_) {}
+    final savedBridgeAdminToken = await appSecureStorage.read(key: 'eshokfix.printer_bridge.admin_token') ?? '';
     if (!mounted) return;
     setState(() {
       if (activeWarranty != null) {
@@ -1536,7 +1537,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       serviceFormat = values[32] == 'half_letter_landscape' ? 'half_letter_landscape' : 'thermal';
       bridgeUrl.text = values[33];
       bridgeToken.text = savedBridgeToken;
-      bridgeAdminToken.text = await appSecureStorage.read(key: 'eshokfix.printer_bridge.admin_token') ?? '';
+      bridgeAdminToken.text = savedBridgeAdminToken;
       loaded = true;
     });
   }
