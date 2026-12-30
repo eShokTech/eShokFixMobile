@@ -52,16 +52,18 @@ class _CircuitStartupSplashState extends State<CircuitStartupSplash>
       child: Stack(
         alignment: Alignment.center,
         children: [
-          AnimatedBuilder(
-            animation: _controller,
-            builder: (context, _) => CustomPaint(
-              size: Size.infinite,
-              painter: LoginCircuitPainter(
-                progress: _controller.value,
-                chipRect: Rect.fromCenter(
-                  center: Offset(size.width / 2, size.height / 2),
-                  width: 156,
-                  height: 156,
+          LayoutBuilder(
+            builder: (context, constraints) => AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) => CustomPaint(
+                size: constraints.biggest,
+                painter: LoginCircuitPainter(
+                  progress: _controller.value,
+                  chipRect: Rect.fromCenter(
+                    center: constraints.biggest.center(Offset.zero),
+                    width: 156,
+                    height: 156,
+                  ),
                 ),
               ),
             ),
