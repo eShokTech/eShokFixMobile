@@ -215,6 +215,12 @@ class LecturaSyncClient {
     }
   }
 
+  /// Returns the server's durable cursor and this device's acknowledged cursor.
+  Future<Map<String, Object?>> status() => _post('/api/v1/lectura/status', {
+    'activation_token': activationToken,
+    'installation_id': installationId,
+  });
+
   Future<Map<String, Object?>> pullChanges({
     int after = 0,
     int limit = 200,
