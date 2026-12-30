@@ -135,7 +135,7 @@ class _LicenseGateState extends State<LicenseGate>
   void _startLicenseValidationMonitor() {
     _licenseValidationTimer?.cancel();
     _licenseValidationTimer = Timer.periodic(
-      const Duration(seconds: 60),
+      const Duration(hours: 6),
       (_) {
         if (_isForeground && _license != null) {
           unawaited(_validateRemoteAuthorization());
@@ -159,7 +159,7 @@ class _LicenseGateState extends State<LicenseGate>
         return;
       }
       final state = await MultibranchLicenseService.shared
-          .refreshIfDue(force: true);
+          .refreshIfDue();
       if (!mounted) return;
       if (state == null) {
         await _terminateLocalLicense(cached);
@@ -950,9 +950,7 @@ class _LicenseGateState extends State<LicenseGate>
   @override
   Widget build(BuildContext context) {
     if (!_ready) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const CircuitStartupSplash(message: 'Verificando el acceso y preparando Lectura…');
     }
     return _content();
   }
