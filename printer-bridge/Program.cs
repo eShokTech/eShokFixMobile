@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Printing;
 using System.Security.Cryptography;
@@ -6,10 +8,13 @@ using Microsoft.AspNetCore.Http.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseWindowsService(options => options.ServiceName = "eShokFix Printer Bridge");
-var port = builder.Configuration.GetValue<int>("Bridge:Port", 8787);
-builder.WebHost.ConfigureKestrel(options => options.ListenAnyIP(port));
-builder.Services.AddSingleton<BridgeSettingsStore>();
+var settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+    "eShokFix", "PrinterBridge", "bridge.json");
+var initial = BridgeSettingsStore.Load(settingsPath);
+builder.WebHost.ConfigureKestrel(options => options.ListenAnyIP(initial.Port));
+builder.Services.AddSingleton(new BridgeSettingsStore(settingsPath));
 builder.Services.AddSingleton<WindowsPrinterService>();
+builder.Services.AddSingleton<PrintJobRegistry>();
 builder.Services.Configure<JsonOptions>(options =>
     options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 
@@ -19,10 +24,7 @@ app.Use(async (context, next) =>
     if (context.Request.Path == "/health") { await next(); return; }
     var settings = context.RequestServices.GetRequiredService<BridgeSettingsStore>().Read();
     var supplied = context.Request.Headers["X-eShok-Token"].ToString();
-    var expectedBytes = System.Text.Encoding.UTF8.GetBytes(settings.ApiToken);
-    var suppliedBytes = System.Text.Encoding.UTF8.GetBytes(supplied);
-    if (expectedBytes.Length == 0 || suppliedBytes.Length != expectedBytes.Length ||
-        !CryptographicOperations.FixedTimeEquals(expectedBytes, suppliedBytes))
+    if (!TokenMatches(settings.ApiToken, supplied))
     {
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
         await context.Response.WriteAsJsonAsync(new { error = "Unauthorized" });
@@ -30,36 +32,51 @@ app.Use(async (context, next) =>
     }
     await next();
 });
-
-app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "eShokFix Printer Bridge", version = "1.0.0" }));
-app.MapGet("/api/v1/printers", () =>
+app.MapGet("/health", (BridgeSettingsStore store) =>
 {
-    var printers = PrinterSettings.InstalledPrinters.Cast<string>()
-        .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-        .Select(name => new { name, isDefault = new PrinterSettings { PrinterName = name }.IsDefaultPrinter })
-        .ToArray();
-    return Results.Ok(new { printers });
+    var s = store.Read();
+    return Results.Ok(new { status = "ok", service = "eShokFix Printer Bridge", version = "1.1.0", port = s.Port });
 });
+app.MapGet("/api/v1/printers", () => Results.Ok(new
+{
+    printers = PrinterSettings.InstalledPrinters.Cast<string>().OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+        .Select(name => new { name, isDefault = new PrinterSettings { PrinterName = name }.IsDefaultPrinter }).ToArray()
+}));
 app.MapGet("/api/v1/assignments", (BridgeSettingsStore store) =>
     Results.Ok(new { assignments = store.Read().Assignments }));
-app.MapPut("/api/v1/assignments", (AssignmentRequest request, BridgeSettingsStore store) =>
+app.MapPut("/api/v1/assignments", async (HttpContext context, AssignmentRequest request, BridgeSettingsStore store) =>
 {
+    var settings = store.Read();
+    if (!TokenMatches(settings.AdminToken, context.Request.Headers["X-eShok-Admin-Token"].ToString()))
+        return Results.Unauthorized();
     var installed = PrinterSettings.InstalledPrinters.Cast<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
     foreach (var pair in request.Assignments)
     {
-        if (!new[] { "pos", "service", "labels" }.Contains(pair.Key, StringComparer.OrdinalIgnoreCase))
+        if (!new[] { "pos", "service", "labels", "documents" }.Contains(pair.Key, StringComparer.OrdinalIgnoreCase))
             return Results.BadRequest(new { error = $"Unsupported destination: {pair.Key}" });
         if (!string.IsNullOrWhiteSpace(pair.Value) && !installed.Contains(pair.Value))
             return Results.BadRequest(new { error = $"Printer not installed: {pair.Value}" });
     }
-    var current = store.Read();
-    store.Write(current with { Assignments = request.Assignments });
+    store.Write(settings with { Assignments = request.Assignments });
     return Results.Ok(new { assignments = store.Read().Assignments });
 });
-app.MapPost("/api/v1/print", (PrintRequest request, BridgeSettingsStore store, WindowsPrinterService printer) =>
+app.MapGet("/api/v1/diagnostics", (BridgeSettingsStore store, PrintJobRegistry jobs) =>
 {
-    if (!new[] { "pos", "service", "labels" }.Contains(request.Destination, StringComparer.OrdinalIgnoreCase))
-        return Results.BadRequest(new { error = "Destination must be pos, service or labels." });
+    var printers = PrinterSettings.InstalledPrinters.Cast<string>().ToArray();
+    var settings = store.Read();
+    return Results.Ok(new
+    {
+        status = "ok", version = "1.1.0", port = settings.Port,
+        printerCount = printers.Length, printers,
+        assignments = settings.Assignments,
+        recentJobs = jobs.Recent()
+    });
+});
+app.MapPost("/api/v1/print", (PrintRequest request, BridgeSettingsStore store,
+    WindowsPrinterService printer, PrintJobRegistry jobs) =>
+{
+    if (!new[] { "pos", "service", "labels", "documents" }.Contains(request.Destination, StringComparer.OrdinalIgnoreCase))
+        return Results.BadRequest(new { error = "Destination must be pos, service, labels or documents." });
     if (request.ContentType is not ("image/png" or "image/jpeg"))
         return Results.BadRequest(new { error = "Only image/png and image/jpeg are supported." });
     if (string.IsNullOrWhiteSpace(request.DataBase64) || request.DataBase64.Length > 24 * 1024 * 1024)
@@ -71,41 +88,63 @@ app.MapPost("/api/v1/print", (PrintRequest request, BridgeSettingsStore store, W
     {
         var bytes = Convert.FromBase64String(request.DataBase64);
         if (bytes.Length > 18 * 1024 * 1024) return Results.BadRequest(new { error = "Image exceeds 18 MB." });
-        printer.PrintImage(printerName, bytes, request.JobName ?? $"eShokFix-{request.Destination}", request.Copies is > 0 and <= 5 ? request.Copies : 1, request.Landscape);
-        return Results.Ok(new { status = "queued", printer = printerName, destination = request.Destination });
+        var id = jobs.Start(printerName, request.Destination, request.JobName ?? $"eShokFix-{request.Destination}");
+        printer.PrintImage(printerName, bytes, request.JobName ?? $"eShokFix-{request.Destination}",
+            request.Copies is > 0 and <= 5 ? request.Copies : 1, request.Landscape);
+        jobs.Complete(id, "accepted_by_windows");
+        return Results.Ok(new { id, status = "accepted_by_windows", printer = printerName, destination = request.Destination });
     }
     catch (FormatException) { return Results.BadRequest(new { error = "Invalid base64 image." }); }
     catch (Exception error) { return Results.Problem(title: "Print failed", detail: error.Message, statusCode: 500); }
 });
 app.Run();
 
-record AssignmentRequest(Dictionary<string, string> Assignments);
-record PrintRequest(string Destination, string ContentType, string DataBase64, string? JobName, int Copies = 1, bool Landscape = false);
-record BridgeSettings(int Port, string ApiToken, Dictionary<string, string> Assignments);
-
-sealed class BridgeSettingsStore
+static bool TokenMatches(string expected, string supplied)
 {
-    private readonly string _directory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "eShokFix", "PrinterBridge");
-    private string FilePath => Path.Combine(_directory, "bridge.json");
-    public BridgeSettings Read()
-    {
-        Directory.CreateDirectory(_directory);
-        if (!File.Exists(FilePath))
-            return new BridgeSettings(8787, "", new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        return JsonSerializer.Deserialize<BridgeSettings>(File.ReadAllText(FilePath),
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-            ?? new BridgeSettings(8787, "", new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-    }
-    public void Write(BridgeSettings settings)
-    {
-        Directory.CreateDirectory(_directory);
-        var temporary = FilePath + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temporary, FilePath, true);
-    }
+    var a = System.Text.Encoding.UTF8.GetBytes(expected);
+    var b = System.Text.Encoding.UTF8.GetBytes(supplied);
+    return a.Length > 0 && a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
 }
 
+record AssignmentRequest(Dictionary<string, string> Assignments);
+record PrintRequest(string Destination, string ContentType, string DataBase64, string? JobName, int Copies = 1, bool Landscape = false);
+record BridgeSettings(int Port, string ApiToken, string AdminToken, Dictionary<string, string> Assignments);
+
+sealed class BridgeSettingsStore(string path)
+{
+    public BridgeSettings Read() => Load(path);
+    public void Write(BridgeSettings settings)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = path + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temporary, path, true);
+    }
+    public static BridgeSettings Load(string path)
+    {
+        if (!File.Exists(path))
+            return new BridgeSettings(8790, "", "", new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+        return JsonSerializer.Deserialize<BridgeSettings>(File.ReadAllText(path),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? new BridgeSettings(8790, "", "", new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+    }
+}
+sealed class PrintJobRegistry
+{
+    private readonly ConcurrentQueue<object> _recent = new();
+    public string Start(string printer, string destination, string name)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        _recent.Enqueue(new { id, printer, destination, name, status = "processing", at = DateTimeOffset.UtcNow });
+        Trim(); return id;
+    }
+    public void Complete(string id, string status)
+    {
+        _recent.Enqueue(new { id, status, at = DateTimeOffset.UtcNow }); Trim();
+    }
+    public object[] Recent() => _recent.ToArray();
+    private void Trim() { while (_recent.Count > 50) _recent.TryDequeue(out _); }
+}
 sealed class WindowsPrinterService
 {
     public void PrintImage(string printerName, byte[] bytes, string jobName, int copies, bool landscape)
