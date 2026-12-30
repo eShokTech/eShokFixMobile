@@ -14,10 +14,10 @@ class DirectPrinterService {
         throw StateError('Android no concedió el permiso Bluetooth. Revisa Ajustes > Aplicaciones > eShokFix > Permisos.');
       }
     }
-    final enabled = await PrintBluetoothThermal.bluetoothEnabled;
-    if (!enabled) {
-      throw StateError('Android informa que el adaptador Bluetooth está apagado. Desactívalo y actívalo desde el panel rápido e inténtalo de nuevo.');
-    }
+    // Do not gate discovery on bluetoothEnabled: some Android vendor builds
+    // report a stale false value even while the adapter is active. The bonded
+    // device query is the authoritative operation and surfaces real permission
+    // or adapter errors itself.
     return PrintBluetoothThermal.pairedBluetooths;
   }
 
