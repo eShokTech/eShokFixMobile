@@ -651,7 +651,9 @@ class LecturaSyncService {
         client,
       );
 
-      if (pulled > 0 || recoveredEvidence > 0) store.notifyDataChanged();
+      if (pulled > 0 || recoveredEvidence > 0) {
+        store.notifyDataChanged(requestSync: false);
+      }
       final counts = await _counts(store.db);
       await _recordDiagnostic(
         store.db,
