@@ -1644,7 +1644,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       if (!mounted) return;
       setState(() {
         bridgePrinters = results[0] as List<String>;
-        bridgeAssignments = Map<String, String>.from(results[1] as Map<String, String>);
+        bridgeAssignments = <String, String>{'pos':'','service':'','labels':'','documents':'', ...Map<String, String>.from(results[1] as Map<String, String>)};
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Puente conectado. ${bridgePrinters.length} impresoras encontradas en la PC.')),
