@@ -2022,7 +2022,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         const SizedBox(height: 5),
         Text(
           bridgeDownloadTotal > 0
-              ? '${_formatBridgeBytes(bridgeDownloadReceived)} de \${_formatBridgeBytes(bridgeDownloadTotal)}'
+              ? '${_formatBridgeBytes(bridgeDownloadReceived)} de ${_formatBridgeBytes(bridgeDownloadTotal)}'
               : 'Preparando descarga segura…',
           textAlign: TextAlign.end,
           style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
