@@ -1,6 +1,7 @@
 name: eShokFix Mobile
 run-name: eShokFix Mobile 0.0.1.0122 (${{ github.ref_name }})
 # Stable in-app update channel: publish a signed 0.0.1.0122 APK directly to GitHub Releases. Version 0.0.1.0063 is the final legacy baseline.
+# Rebuild requested: publish a fresh APK using the established stable Android signing certificate.
 
 on:
   push:
