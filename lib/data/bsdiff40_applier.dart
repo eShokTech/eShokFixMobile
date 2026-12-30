@@ -53,9 +53,9 @@ class Bsdiff40Applier {
     final extraStart = diffStart + diffLength;
     final directory = outputFile.parent;
     final suffix = DateTime.now().microsecondsSinceEpoch.toString();
-    final controlFile = File('\${directory.path}/.eshok-bsdiff-control-\$suffix');
-    final diffFile = File('\${directory.path}/.eshok-bsdiff-diff-\$suffix');
-    final extraFile = File('\${directory.path}/.eshok-bsdiff-extra-\$suffix');
+    final controlFile = File('${directory.path}/.eshok-bsdiff-control-$suffix');
+    final diffFile = File('${directory.path}/.eshok-bsdiff-diff-$suffix');
+    final extraFile = File('${directory.path}/.eshok-bsdiff-extra-$suffix');
 
     try {
       await Future.wait([
