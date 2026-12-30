@@ -61,8 +61,8 @@ class _CircuitStartupSplashState extends State<CircuitStartupSplash>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ColorFiltered(
-                colorFilter: const ColorFilter.mode(Colors.black, BlendMode.srcIn),
+              const ColorFiltered(
+                colorFilter: ColorFilter.mode(Colors.black, BlendMode.srcIn),
                 child: const SizedBox(
                   width: 154,
                   height: 112,
