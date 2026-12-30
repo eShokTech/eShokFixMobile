@@ -376,6 +376,7 @@ class LocalStore {
   DateTime? _lastActivityAt;
   EnterpriseIdentityService? _enterpriseIdentity;
   final ValueNotifier<int> dataRevision = ValueNotifier<int>(0);
+  final ValueNotifier<int> syncRevision = ValueNotifier<int>(0);
   static const FlutterSecureStorage _orderCredentialStorage = FlutterSecureStorage();
 
   Future<void> saveOrderAccess(int orderId, String type, String value) async {
@@ -390,7 +391,10 @@ class LocalStore {
     return {'type':raw.substring(0,split),'value':raw.substring(split+1)};
   }
 
-  void notifyDataChanged() => dataRevision.value++;
+  void notifyDataChanged({bool requestSync = true}) {
+    dataRevision.value++;
+    if (requestSync) syncRevision.value++;
+  }
 
   EnterpriseIdentityService? get enterpriseIdentity => _enterpriseIdentity;
 
@@ -977,6 +981,7 @@ class LocalStore {
 
   Future<void> close() async {
     dataRevision.dispose();
+    syncRevision.dispose();
     await db.close();
     if (identical(_instance, this)) _instance = null;
   }
@@ -1348,5 +1353,6 @@ class LocalStore {
       'payload': jsonEncode(payload),
       'created_at': _now(),
     });
+    notifyDataChanged();
   }
 }
