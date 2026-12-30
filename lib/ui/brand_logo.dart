@@ -63,7 +63,7 @@ class _CircuitStartupSplashState extends State<CircuitStartupSplash>
             children: [
               const ColorFiltered(
                 colorFilter: ColorFilter.mode(Colors.black, BlendMode.srcIn),
-                child: const SizedBox(
+                child: SizedBox(
                   width: 154,
                   height: 112,
                   child: BrandLogo(),
