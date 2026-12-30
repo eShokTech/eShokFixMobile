@@ -1979,7 +1979,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       if (!mounted) return;
       final chosen = await showModalBottomSheet<BluetoothInfo>(context: context, showDragHandle: true, builder: (ctx) => ListView(shrinkWrap: true, children: devices.map((d) => ListTile(title: Text(d.name), subtitle: Text(d.macAdress), onTap: () => Navigator.pop(ctx, d))).toList()));
       if (chosen == null || !mounted) return;
-      final key = await showModalBottomSheet<String>(context: context, showDragHandle: true, builder: (ctx) => Column(mainAxisSize: MainAxisSize.min, children: ['pos','service','labels'].map((k) => ListTile(title: Text(k), onTap: () => Navigator.pop(ctx, k))).toList()));
+      final key = await showModalBottomSheet<String>(context: context, showDragHandle: true, builder: (ctx) => Column(mainAxisSize: MainAxisSize.min, children: ['pos','service','labels','documents'].map((k) => ListTile(title: Text(k), onTap: () => Navigator.pop(ctx, k))).toList()));
       if (key != null && mounted) setState(() { _bluetoothMacs[key] = chosen.macAdress; _bluetoothNames[key] = chosen.name; _printRoutes[key] = 'bluetooth'; });
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Bluetooth: $e'))); }
   }
@@ -2027,6 +2027,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         _bridgePrinterField('pos', 'Impresora de venta POS', 'Puede compartir equipo con órdenes.'),
         _bridgePrinterField('service', 'Impresora de órdenes', 'Ticket térmico o media carta.'),
         _bridgePrinterField('labels', 'Impresora de etiquetas', 'Asignación independiente.'),
+        _bridgePrinterField('documents', 'Impresora de documentos', 'Formatos grandes y documentos de oficina.'),
       ],
       const Divider(height: 24),
       _sectionTitle('Rutas de impresión por destino',
