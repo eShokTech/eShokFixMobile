@@ -717,14 +717,10 @@ class _SettingsPageState extends State<SettingsPage> {
   final usdExchangeRate = TextEditingController();
   bool loaded = false;
   bool acceptUsdCash = false;
-  bool chargeUnrepairableDiagnostic = false;
-  final unrepairableDiagnosticPrice = TextEditingController(text: '0');
-  late Future<Map<String, int>> _demoCounts;
 
   @override
   void initState() {
     super.initState();
-    _demoCounts = widget.store.demoDataCounts();
   }
 
   @override
@@ -741,8 +737,6 @@ class _SettingsPageState extends State<SettingsPage> {
     businessAddress.text = await widget.store.setting('business.address');
     usdExchangeRate.text = await widget.store.setting('pos.usd_exchange_rate', fallback: '');
     acceptUsdCash = await widget.store.setting('pos.accept_usd_cash', fallback: '0') == '1';
-    chargeUnrepairableDiagnostic = await widget.store.setting('orders.unrepairable_diagnostic_charge_enabled', fallback: '0') == '1';
-    unrepairableDiagnosticPrice.text = await widget.store.setting('orders.unrepairable_diagnostic_charge', fallback: '0');
     if (mounted) setState(() => loaded = true);
   }
 
@@ -807,52 +801,6 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<void> _removeDemoData() async {
-    final counts = await widget.store.demoDataCounts();
-    if (!mounted) return;
-    final total = counts.values.fold<int>(0, (sum, value) => sum + value);
-    if (total == 0) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No quedan registros de demostración por retirar.')),
-      );
-      }
-      return;
-    }
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Retirar datos de demostración'),
-        content: Text(
-          'Se retirarán ${counts['clients']} clientes, ${counts['orders']} órdenes y ${counts['items']} artículos marcados como demo. Los registros reales vinculados se conservarán. Esta acción no se puede deshacer.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB65E69)),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Retirar datos demo'),
-          ),
-        ],
-      ),
-    );
-    if (confirm != true) return;
-    try {
-      await widget.store.removeDemoData();
-      if (!mounted) return;
-      setState(() => _demoCounts = widget.store.demoDataCounts());
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Datos de demostración retirados. Tus registros reales se conservaron.')),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudieron retirar los datos demo: $e')),
-      );
-      }
-    }
-  }
-
   @override
   void dispose() {
     shop.dispose();
@@ -861,7 +809,6 @@ class _SettingsPageState extends State<SettingsPage> {
     businessFacebook.dispose();
     businessAddress.dispose();
     usdExchangeRate.dispose();
-    unrepairableDiagnosticPrice.dispose();
     super.dispose();
   }
 
@@ -1014,48 +961,6 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   );
 
-
-  Widget _unrepairableDiagnosticSettings() => StatefulBuilder(
-    builder: (context, setDiagnosticState) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionHeading('Diagnóstico no reparable', subtitle: 'Define si se cobra la revisión cuando el equipo no tiene reparación viable.'),
-        const SizedBox(height: 10),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: chargeUnrepairableDiagnostic,
-          title: const Text('Cobrar diagnóstico', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-          subtitle: const Text('Si se desactiva, el equipo se entrega sin generar ningún cobro.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-          onChanged: (value) => setDiagnosticState(() => chargeUnrepairableDiagnostic = value),
-        ),
-        if (chargeUnrepairableDiagnostic) ...[
-          const SizedBox(height: 8),
-          TextField(
-            controller: unrepairableDiagnosticPrice,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Precio del diagnóstico', prefixText: r'$ ', helperText: 'Importe libre en pesos mexicanos.'),
-          ),
-        ],
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: () async {
-            final price = double.tryParse(unrepairableDiagnosticPrice.text.trim().replaceAll(',', '.'));
-            if (chargeUnrepairableDiagnostic && (price == null || !price.isFinite || price < 0)) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ingresa un precio válido, igual o mayor a cero.')));
-              return;
-            }
-            await widget.store.saveSettings({
-              'orders.unrepairable_diagnostic_charge_enabled': chargeUnrepairableDiagnostic ? '1' : '0',
-              'orders.unrepairable_diagnostic_charge': (price ?? 0).toStringAsFixed(2),
-            });
-            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Configuración de diagnóstico guardada.')));
-          },
-          icon: const Icon(Icons.save_outlined),
-          label: const Text('Guardar configuración'),
-        ),
-      ],
-    ),
-  );
 
   Widget _themeSettings() => ValueListenableBuilder<String>(
     valueListenable: eShokThemePreference,
@@ -1242,9 +1147,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _settingsRow(context, Icons.storefront_outlined, 'Datos del taller', 'Nombre, teléfonos, Facebook y dirección', () {
       _openSection('Datos del taller', _shopSettings());
     }),
-    _settingsRow(context, Icons.medical_services_outlined, 'Diagnóstico no reparable', 'Configurar si se cobra y cuánto cuesta el diagnóstico', () {
-      _openSection('Diagnóstico no reparable', _unrepairableDiagnosticSettings());
-    }),
     _settingsRow(context, Icons.handyman_outlined, 'Servicios', 'Catálogo y reglas de cobro por servicio', () {
       _openSection('Servicios', ServiceCatalogSettings(store: widget.store));
     }),
@@ -1266,23 +1168,6 @@ class _SettingsPageState extends State<SettingsPage> {
           FilledButton.tonalIcon(onPressed: _createBackup, icon: const Icon(Icons.backup_outlined), label: const Text('Crear respaldo')),
           OutlinedButton.icon(onPressed: _restoreBackup, icon: const Icon(Icons.settings_backup_restore), label: const Text('Restaurar')),
         ]),
-      ]));
-    }),
-    _settingsRow(context, Icons.cleaning_services_outlined, 'Datos de demostración', 'Consultar y retirar registros ficticios', () {
-      _openSection('Datos de demostración', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Retira los registros ficticios antes de empezar a operar con clientes reales.',
-          style: TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.4)),
-        const SizedBox(height: 10),
-        FutureBuilder<Map<String, int>>(future: _demoCounts, builder: (context, snap) {
-          if (snap.hasError) return Text('No se pudieron consultar los datos: ${snap.error}');
-          if (!snap.hasData) return const LinearProgressIndicator();
-          final data = snap.data!;
-          return Text('Clientes: ${data['clients']}  ·  Órdenes: ${data['orders']}  ·  Artículos: ${data['items']}',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800));
-        }),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(onPressed: _removeDemoData,
-          icon: const Icon(Icons.cleaning_services_outlined), label: const Text('Retirar datos de demostración')),
       ]));
     }),
     _settingsRow(context, Icons.people_outline, 'Usuarios y roles', 'Catálogo local de perfiles', () => widget.open('usuarios')),
@@ -1431,6 +1316,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   final businessPhone = TextEditingController();
   final ticketHeading = TextEditingController(text: 'COMPROBANTE DE SERVICIO');
   final posHeading = TextEditingController(text: 'Ticket de venta');
+  final List<TextEditingController> posExtraLines = <TextEditingController>[];
   final bridgeUrl = TextEditingController();
   final bridgeToken = TextEditingController();
   final bridgeAdminToken = TextEditingController();
@@ -1449,6 +1335,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     businessPhone.dispose();
     ticketHeading.dispose();
     posHeading.dispose();
+    for (final line in posExtraLines) { line.dispose(); }
     bridgeUrl.dispose();
     bridgeToken.dispose();
     bridgeAdminToken.dispose();
@@ -1517,6 +1404,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         );
       }
     } catch (_) {}
+    final savedPosExtraLines = await widget.store.setting('print.pos_extra_lines', fallback: '[]');
     final savedBridgeAdminToken = await appSecureStorage.read(key: 'eshokfix.printer_bridge.admin_token') ?? '';
     if (!mounted) return;
     setState(() {
@@ -1556,6 +1444,16 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       labelShowClient = values[25] == '1';
       labelShowService = values[26] == '1';
       posHeading.text = values[27];
+      for (final line in posExtraLines) { line.dispose(); }
+      posExtraLines.clear();
+      try {
+        final decodedLines = jsonDecode(savedPosExtraLines);
+        if (decodedLines is List) {
+          for (final value in decodedLines.whereType<String>()) {
+            posExtraLines.add(TextEditingController(text: value));
+          }
+        }
+      } catch (_) {}
       posPrinterUrl = values[28];
       posPrinterName = values[29];
       servicePrinterUrl = values[30];
@@ -1587,6 +1485,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       'business.phone': businessPhone.text.trim(),
       'print.ticket_heading': ticketHeading.text.trim(),
       'print.pos_heading': posHeading.text.trim(),
+      'print.pos_extra_lines': jsonEncode(posExtraLines.map((line) => line.text.trim()).where((line) => line.isNotEmpty).toList()),
       'print.pos_printer_url': posPrinterUrl,
       'print.pos_printer_name': posPrinterName,
       'print.service_printer_url': servicePrinterUrl,
@@ -1875,6 +1774,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
             const Text(r'TOTAL:                            $420.00',
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
             const Text('Pago: Efectivo'),
+            ...posExtraLines.where((line) => line.text.trim().isNotEmpty).map((line) => Text(line.text.trim())),
           ] else ...[
             const Text('Folio: EF-0000-0001', style: TextStyle(fontWeight: FontWeight.w800)),
             const Text('Cliente: Juan Pérez'),
@@ -2237,9 +2137,43 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         decoration: InputDecoration(labelText: activeTicket == 'pos'
           ? 'Título del ticket de venta' : 'Título de la orden de servicio'),
       ),
+      if (activeTicket == 'pos') ...[
+        const SizedBox(height: 14),
+        Row(children: [
+          const Expanded(child: Text('Renglones adicionales', style: TextStyle(fontWeight: FontWeight.w900))),
+          FilledButton.tonalIcon(
+            onPressed: () => setState(() => posExtraLines.add(TextEditingController())),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Agregar renglón'),
+          ),
+        ]),
+        ...List.generate(posExtraLines.length, (index) => Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(children: [
+            Expanded(child: TextField(
+              controller: posExtraLines[index],
+              maxLength: 120,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Renglón ${index + 1}',
+                counterText: '',
+                hintText: 'Texto libre para el ticket',
+              ),
+            )),
+            IconButton(
+              tooltip: 'Quitar renglón',
+              onPressed: () => setState(() {
+                posExtraLines[index].dispose();
+                posExtraLines.removeAt(index);
+              }),
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ]),
+        )),
+      ],
       const SizedBox(height: 8),
       TextField(controller: footer, onChanged: (_) => setState(() {}),
-        maxLength: 90, decoration: const InputDecoration(labelText: 'Mensaje al pie')),
+        maxLength: 90, decoration: const InputDecoration(labelText: 'Despedida (siempre al final)')),
       if (activeTicket != 'pos') ...[
         const Divider(height: 20),
         _option('Incluir código QR', 'Permite localizar el expediente.', showQr,
