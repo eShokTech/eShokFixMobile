@@ -92,7 +92,7 @@ class AppUpdateService {
           ? payload['body'] as String
           : '';
       final version = RegExp(
-        r'Version:\\s*([^\\r\\n]+)',
+        r'Version:\s*([^\r\n]+)',
         caseSensitive: false,
       ).firstMatch(releaseBody)?.group(1)?.trim();
 
