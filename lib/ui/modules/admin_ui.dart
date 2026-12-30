@@ -1813,7 +1813,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
       const SizedBox(height: 3),
-      Text(subtitle, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      const SizedBox.shrink(),
     ]),
   );
 
@@ -2179,8 +2179,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
 
   Widget _ticketsPanel() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _sectionTitle('Formato que vas a editar',
-        'Cada diseño tiene su propia vista previa, configuración y prueba de impresión.'),
+      _sectionTitle('Formato que vas a editar', ''),
       SegmentedButton<String>(
         selected: {activeTicket},
         segments: const [
@@ -2208,7 +2207,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
           }) : null,
         ),
       const SizedBox(height: 12),
-      _sectionTitle('Datos del negocio', 'Se comparten entre los tres formatos.'),
+      _sectionTitle('Datos del negocio', ''),
       _businessFields(),
       const SizedBox(height: 12),
       TextField(
@@ -2222,16 +2221,9 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         maxLength: 90, decoration: const InputDecoration(labelText: 'Mensaje al pie')),
       if (activeTicket != 'pos') ...[
         const Divider(height: 20),
-        const Text('Información estándar de la orden',
-          style: TextStyle(fontWeight: FontWeight.w800)),
-        const Text('Cliente, equipo, servicio, folio, importes y pagos se incluyen automáticamente.',
-          style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
         _option('Incluir código QR', 'Permite localizar el expediente.', showQr,
           (v) => setState(() => showQr = v)),
       ],
-      if (activeTicket == 'pos')
-        const Text('El ticket POS incluye automáticamente cliente, artículos, cantidades, precios, subtotal, descuento, total y forma de pago.',
-          style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
       const Divider(height: 22),
       const Text('Vista previa en vivo',
         style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
@@ -2252,8 +2244,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
 
   Widget _labelsPanel() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _sectionTitle('Etiquetas de identificación',
-        'Formato pequeño e independiente de los comprobantes de venta y servicio.'),
+      _sectionTitle('Etiquetas de identificación', ''),
       SegmentedButton<String>(
         segments: const [
           ButtonSegment(value: '40x30', label: Text('40 × 30 mm')),
@@ -2273,9 +2264,9 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         ],
         onChanged: loaded ? (v) => setState(() => labelDensity = v ?? 'medium') : null,
       ),
-      _option('Nombre del cliente', 'Mostrar cliente en etiqueta.', labelShowClient,
+      _option('Nombre del cliente', '', labelShowClient,
         (v) => setState(() => labelShowClient = v)),
-      _option('Servicio', 'Mostrar reparación solicitada.', labelShowService,
+      _option('Servicio', '', labelShowService,
         (v) => setState(() => labelShowService = v)),
       const SizedBox(height: 10),
       Center(child: Container(
@@ -2309,8 +2300,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SectionHeading('Impresoras y tickets',
-        subtitle: 'Asigna dispositivos y diseña cada formato por separado.'),
+      const SectionHeading('Impresoras y tickets'),
       const SizedBox(height: 12),
       SegmentedButton<String>(
         selected: {activePanel},
