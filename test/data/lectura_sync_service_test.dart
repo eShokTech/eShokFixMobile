@@ -178,9 +178,11 @@ void main() {
 
   LecturaSyncService service({
     Duration livePollInterval = const Duration(seconds: 8),
+    Duration reconciliationInterval = const Duration(minutes: 1),
   }) => LecturaSyncService(
     licenseLoader: () async => licenseState(),
     livePollInterval: livePollInterval,
+    reconciliationInterval: reconciliationInterval,
     clientFactory: ({
       required String baseUrl,
       required String activationToken,
