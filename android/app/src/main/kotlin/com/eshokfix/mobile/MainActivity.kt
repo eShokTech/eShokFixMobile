@@ -91,7 +91,7 @@ class MainActivity : FlutterFragmentActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             INVENTORY_EXPORT_CHANNEL_NAME
         ).setMethodCallHandler { call, result ->
-            if (call.method != "saveToDownloads") {
+            if (call.method != "saveToDownloads" && call.method != "saveFileToDownloads") {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
@@ -100,15 +100,29 @@ class MainActivity : FlutterFragmentActivity() {
                     ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
                     ?.takeIf { it.isNotBlank() }
                     ?: throw IllegalArgumentException("Nombre de archivo no válido.")
-                val bytes = call.argument<ByteArray>("bytes")
-                    ?: throw IllegalArgumentException("No se recibieron datos del archivo.")
-                val mimeType = call.argument<String>("mimeType")
-                    ?: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
+                val sourceFile = if (call.method == "saveFileToDownloads") {
+                    val rawPath = call.argument<String>("sourcePath")
+                        ?: throw IllegalArgumentException("No se indicó el archivo que se va a guardar.")
+                    val source = File(rawPath).canonicalFile
+                    val allowedRoot = cacheDir.canonicalFile.path + File.separator
+                    if (!source.path.startsWith(allowedRoot) ||
+                        !source.isFile ||
+                        source.length() !in 1L..(250L * 1024 * 1024)) {
+                        throw IllegalArgumentException("El archivo temporal no es válido o supera el tamaño permitido.")
+                    }
+                    source
+                } else null
+                val bytes = if (call.method == "saveToDownloads") {
+                    call.argument<ByteArray>("bytes")
+                        ?: throw IllegalArgumentException("No se recibieron datos del archivo.")
+                } else null
+
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val existing = contentResolver.query(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                         arrayOf(MediaStore.Downloads._ID),
-                        "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?",
+                        MediaStore.Downloads.DISPLAY_NAME + "=? AND " + MediaStore.Downloads.RELATIVE_PATH + "=?",
                         arrayOf(fileName, Environment.DIRECTORY_DOWNLOADS + "/"),
                         null
                     )?.use { cursor ->
@@ -118,9 +132,17 @@ class MainActivity : FlutterFragmentActivity() {
                         ) else null
                     }
                     if (existing != null) {
+                        if (sourceFile == null) {
+                            result.success(existing.toString())
+                            return@setMethodCallHandler
+                        }
+                        contentResolver.openOutputStream(existing, "wt")?.use { output ->
+                            sourceFile.inputStream().use { input -> input.copyTo(output) }
+                        } ?: throw IllegalStateException("No se pudo actualizar el archivo en Descargas.")
                         result.success(existing.toString())
                         return@setMethodCallHandler
                     }
+
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                         put(MediaStore.Downloads.MIME_TYPE, mimeType)
@@ -130,8 +152,13 @@ class MainActivity : FlutterFragmentActivity() {
                     val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                         ?: throw IllegalStateException("Android no pudo crear el archivo en Descargas.")
                     try {
-                        contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            ?: throw IllegalStateException("No se pudo escribir el archivo descargado.")
+                        contentResolver.openOutputStream(uri)?.use { output ->
+                            if (sourceFile != null) {
+                                sourceFile.inputStream().use { input -> input.copyTo(output) }
+                            } else {
+                                output.write(bytes!!)
+                            }
+                        } ?: throw IllegalStateException("No se pudo escribir el archivo descargado.")
                         values.clear()
                         values.put(MediaStore.Downloads.IS_PENDING, 0)
                         contentResolver.update(uri, values, null, null)
@@ -147,7 +174,13 @@ class MainActivity : FlutterFragmentActivity() {
                         throw IllegalStateException("No se pudo crear la carpeta Descargas.")
                     }
                     val destination = File(directory, fileName)
-                    if (!destination.exists()) destination.writeBytes(bytes)
+                    if (sourceFile != null) {
+                        sourceFile.inputStream().use { input ->
+                            destination.outputStream().use { output -> input.copyTo(output) }
+                        }
+                    } else if (!destination.exists()) {
+                        destination.writeBytes(bytes!!)
+                    }
                     result.success(destination.absolutePath)
                 }
             } catch (error: Exception) {
@@ -415,6 +448,7 @@ class MainActivity : FlutterFragmentActivity() {
                         packageInfo.versionCode.toLong()
                     })
                 }
+                "getInstalledApkPath" -> result.success(applicationInfo.sourceDir)
                 "canInstallPackages" -> result.success(
                     Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                         packageManager.canRequestPackageInstalls()

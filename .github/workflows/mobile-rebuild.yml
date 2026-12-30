@@ -47,21 +47,6 @@ jobs:
             android/*.gradle.kts
             android/gradle/wrapper/gradle-wrapper.properties
 
-      - name: Build bundled Windows Printer Bridge installer
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Package Printer Bridge as an in-app asset
-        shell: pwsh
-        run: |
-          dotnet publish printer-bridge/EShokFix.PrinterBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableWindowsTargeting=true -o publish/printer-bridge
-          if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar Printer Bridge para Windows.' }
-          Copy-Item printer-bridge/install.ps1 publish/printer-bridge/install.ps1
-          Copy-Item printer-bridge/uninstall.ps1 publish/printer-bridge/uninstall.ps1
-          New-Item -ItemType Directory -Force assets/bridge | Out-Null
-          Compress-Archive -Path publish/printer-bridge/* -DestinationPath assets/bridge/eShokFix-printer-bridge-win-x64.zip -CompressionLevel Optimal
-
       - name: Set up Flutter
         uses: subosito/flutter-action@v2.24.0
         with:
@@ -288,6 +273,68 @@ jobs:
             echo "Current build signer: $CURRENT_CERT"
             test -n "$PREVIOUS_CERT" && test "$PREVIOUS_CERT" = "$CURRENT_CERT"
             echo "PASS: new APK uses the exact signer of the last published APK."
+
+      - name: Build differential update package
+        if: steps.signing.outputs.ready == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
+          CURRENT="build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk"
+          RELEASE_DIR="build/release-assets"
+          PATCH="build/app/outputs/flutter-apk/eShokFix-Mobile-update.bsdiff"
+          mkdir -p "$RELEASE_DIR"
+          cp "$CURRENT" "$RELEASE_DIR/eShokFix-Mobile-release.apk"
+          rm -f "$PATCH"
+          echo "DELTA_FROM_VERSION_CODE=" >> "$GITHUB_ENV"
+          echo "DELTA_FROM_APK_SHA256=" >> "$GITHUB_ENV"
+
+          PREVIOUS="$(curl -fsSL --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=50" |
+            jq -c --arg current "mobile-$GITHUB_RUN_NUMBER" \
+              '[.[] | select(.tag_name != $current and .draft == false and .prerelease == false)
+                | . as $release
+                | .assets[]?
+                | select(.name == "eShokFix-Mobile-release.apk")
+                | {tag: $release.tag_name, url: .browser_download_url}][0] // empty')"
+
+          if [ -z "$PREVIOUS" ]; then
+            echo "No existe una versión anterior; se publicará el APK completo."
+            exit 0
+          fi
+
+          PREVIOUS_TAG="$(echo "$PREVIOUS" | jq -r '.tag')"
+          PREVIOUS_URL="$(echo "$PREVIOUS" | jq -r '.url')"
+          PREVIOUS_VERSION_CODE="$(printf '%s' "$PREVIOUS_TAG" | sed 's/^mobile-//')"
+          if ! [[ "$PREVIOUS_VERSION_CODE" =~ ^[0-9]+$ ]] || [ -z "$PREVIOUS_URL" ]; then
+            echo "::warning::La versión base no tiene metadatos válidos; se publicará el APK completo."
+            exit 0
+          fi
+
+          sudo apt-get update -qq
+          sudo apt-get install -y bsdiff
+          curl -fL --retry 3 "$PREVIOUS_URL" -o /tmp/eshokfix-previous.apk
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          "$BUILD_TOOLS/apksigner" verify /tmp/eshokfix-previous.apk
+          bsdiff /tmp/eshokfix-previous.apk "$CURRENT" "$PATCH"
+
+          PATCH_SIZE="$(stat -c %s "$PATCH")"
+          APK_SIZE="$(stat -c %s "$CURRENT")"
+          if [ "$PATCH_SIZE" -le 0 ] || [ "$PATCH_SIZE" -ge "$((APK_SIZE * 85 / 100))" ]; then
+            echo "El parche no ofrece ahorro suficiente; se conservará la descarga completa."
+            rm -f "$PATCH"
+            exit 0
+          fi
+
+          PREVIOUS_SHA256="$(sha256sum /tmp/eshokfix-previous.apk | cut -d ' ' -f 1)"
+          cp "$PATCH" "$RELEASE_DIR/eShokFix-Mobile-update.bsdiff"
+          echo "DELTA_FROM_VERSION_CODE=$PREVIOUS_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "DELTA_FROM_APK_SHA256=$PREVIOUS_SHA256" >> "$GITHUB_ENV"
+          echo "Parche diferencial: $PATCH_SIZE bytes frente a $APK_SIZE bytes del APK completo."
+
           else
             echo "::error::No previous stable APK found; refusing to claim in-place update compatibility."
             exit 1
@@ -332,6 +379,9 @@ jobs:
             Version: 0.0.1.0125
             Milestone: 0.0.1.0063 was the final legacy release. Starting with 0.0.1.0125, the new version line begins.
             Update channel: stable in-app update, signed with the established eShokFix certificate.
+            Delta-From-Version-Code: ${{ env.DELTA_FROM_VERSION_CODE }}
+            Delta-From-APK-SHA256: ${{ env.DELTA_FROM_APK_SHA256 }}
+            Delta-Asset-Name: eShokFix-Mobile-update.bsdiff
             - .0123: simplifica la cotización, mueve su título al encabezado principal y agrega acceso directo al escáner de códigos de barras para buscar exclusivamente refacciones.
             - .0123: elimina texto redundante del flujo de cliente rápido y mantiene la captura de datos de cliente ligada únicamente a su orden.
             - .0123: rediseña Mi licencia con información comercial simplificada, vigencia con días restantes y efectos de luciérnagas por duración de licencia; oculta IDs y datos internos de verificación.
@@ -444,5 +494,5 @@ jobs:
             - Durante EN_REPARACION, el técnico puede reportar una falla extra con cotización. Se notifica por WhatsApp; el importe no modifica la orden hasta que el cliente autorice. El rechazo también queda registrado y no se puede cerrar la orden mientras existan fallas extra pendientes.
             - Evidencias clasificadas: daño previo, hallazgos de diagnóstico, falla adicional, proceso de reparación y condición de entrega. Las categorías se replican en Lectura eShok junto con informes y fallas extra.
             - Migración SQLite 18 a 19: crea extra_findings y convierte órdenes antiguas de servicios preestablecidos en trabajos preautorizados, conservando historial y datos de cobro.
-          files: build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk
+          files: build/release-assets/*
           make_latest: true

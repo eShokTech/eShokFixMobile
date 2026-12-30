@@ -101,5 +101,51 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('parses the differential patch metadata and matching patch asset', () {
+      final payload = releasePayload();
+      final baseSha = List.filled(64, 'b').join();
+      final patchSha = List.filled(64, 'c').join();
+      payload['body'] = 'Version: 0.0.1.0122\n' +
+          'Delta-From-Version-Code: 1845\n' +
+          'Delta-From-APK-SHA256: ' + baseSha + '\n' +
+          'Delta-Asset-Name: eShokFix-Mobile-update.bsdiff';
+      (payload['assets'] as List).add({
+        'name': 'eShokFix-Mobile-update.bsdiff',
+        'browser_download_url':
+            'https://github.com/eShokTech/eShokFixMobile/releases/download/mobile-1846/eShokFix-Mobile-update.bsdiff',
+        'size': 4096,
+        'digest': 'sha256:' + patchSha,
+      });
+
+      final release = AppUpdateService.parseLatestReleasePayload(payload);
+      expect(release, isNotNull);
+      expect(release!.hasDelta, isTrue);
+      expect(release.deltaFromVersionCode, 1845);
+      expect(release.deltaFromApkSha256, baseSha);
+      expect(release.deltaAssetSize, 4096);
+      expect(release.deltaAssetSha256, patchSha);
+    });
+
+    test('ignores a differential patch for a base newer than the release', () {
+      final payload = releasePayload();
+      final baseSha = List.filled(64, 'b').join();
+      final patchSha = List.filled(64, 'c').join();
+      payload['body'] = 'Version: 0.0.1.0122\n' +
+          'Delta-From-Version-Code: 1847\n' +
+          'Delta-From-APK-SHA256: ' + baseSha + '\n' +
+          'Delta-Asset-Name: eShokFix-Mobile-update.bsdiff';
+      (payload['assets'] as List).add({
+        'name': 'eShokFix-Mobile-update.bsdiff',
+        'browser_download_url':
+            'https://github.com/eShokTech/eShokFixMobile/releases/download/mobile-1846/eShokFix-Mobile-update.bsdiff',
+        'size': 4096,
+        'digest': 'sha256:' + patchSha,
+      });
+
+      final release = AppUpdateService.parseLatestReleasePayload(payload);
+      expect(release, isNotNull);
+      expect(release!.hasDelta, isFalse);
+    });
   });
 }

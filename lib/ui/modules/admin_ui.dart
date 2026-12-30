@@ -485,7 +485,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       _busy = true;
       _showProgress = true;
       _phase = 'Buscando actualización…';
-      _status = 'Consultando la última versión publicada en GitHub.';
+      _status = 'Consultando versiones disponibles.';
     });
     try {
       final release = await _service.latestRelease();
@@ -508,7 +508,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       setState(() {
         _showProgress = false;
         _phase = '';
-        _status = 'No se pudo buscar la actualización: $error';
+        _status = 'No se pudo buscar la actualización. Comprueba tu conexión e inténtalo de nuevo.';
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -524,8 +524,8 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       _downloadProgress = 0;
       _receivedBytes = 0;
       _totalBytes = release.assetSize;
-      _phase = 'Descargando paquete de actualización';
-      _status = 'Conectando con el servidor oficial. No cierres eShokFix.';
+      _phase = 'Descargando actualización';
+      _status = 'Preparando la descarga segura. No cierres eShokFix.';
     });
     try {
       final apk = await _service.download(
@@ -548,7 +548,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
         _downloadProgress = 1;
         _receivedBytes = _totalBytes;
         _phase = 'Descarga verificada · 100%';
-        _status = 'APK descargado y verificado. Preparando instalador de Android…';
+        _status = 'Actualización verificada. Preparando instalación…';
       });
       final allowed = await _service.canInstallPackages();
       if (!allowed) {
@@ -563,7 +563,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       }
       setState(() {
         _phase = 'Abriendo instalador de Android';
-        _status = 'Descarga completa. Sigue las indicaciones del instalador para actualizar eShokFix.';
+        _status = 'Descarga completa. Sigue las indicaciones de Android para actualizar eShokFix.';
       });
       await ExternalActivitySessionGuard.run(() => _service.install(apk));
     } on PlatformException catch (error) {
@@ -576,7 +576,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       if (!mounted) return;
       setState(() {
         _phase = 'La actualización no pudo completarse';
-        _status = 'No se pudo preparar la actualización: $error';
+        _status = 'No se pudo preparar la actualización. Comprueba tu conexión y el espacio disponible.';
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1271,6 +1271,10 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   bool busy = false;
   bool printerScanBusy = false;
   bool bridgeBusy = false;
+  bool bridgeDownloadBusy = false;
+  double bridgeDownloadProgress = 0;
+  int bridgeDownloadReceived = 0;
+  int bridgeDownloadTotal = 0;
   final Map<String, String> _printRoutes = {'pos':'system','service':'system','labels':'system','quote':'system','documents':'system'};
   final Map<String, TextEditingController> _tcpHosts = {
     'pos': TextEditingController(), 'service': TextEditingController(), 'labels': TextEditingController(), 'quote': TextEditingController(), 'documents': TextEditingController(),
@@ -1816,23 +1820,66 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     ));
   }
 
+  String _formatBridgeBytes(int bytes) {
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toStringAsFixed(1) + ' MB';
+    if (bytes >= 1024) return (bytes / 1024).toStringAsFixed(0) + ' KB';
+    return bytes.toString() + ' B';
+  }
+
   Future<void> _openPrinterBridgeDownload() async {
+    if (bridgeDownloadBusy) return;
+    setState(() {
+      bridgeDownloadBusy = true;
+      bridgeDownloadProgress = 0;
+      bridgeDownloadReceived = 0;
+      bridgeDownloadTotal = 0;
+    });
+    File? installer;
     try {
-      final data = await rootBundle.load('assets/bridge/eShokFix-printer-bridge-win-x64.zip');
-      final directory = await getTemporaryDirectory();
-      final file = File(p.join(directory.path, 'eShokFix-Printer-Bridge-Windows.zip'));
-      await file.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
-      await SharePlus.instance.share(ShareParams(
-        title: 'eShokFix Printer Bridge para Windows',
-        text: 'Instalador de Printer Bridge. Extrae el ZIP y ejecuta install.ps1 como administrador.',
-        files: [XFile(file.path, mimeType: 'application/zip')],
-      ));
-    } catch (error) {
+      installer = await PrinterBridgeDownloadService().download(
+        onProgress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            bridgeDownloadReceived = received;
+            bridgeDownloadTotal = total;
+            bridgeDownloadProgress = total > 0
+                ? (received / total).clamp(0.0, 1.0).toDouble()
+                : 0;
+          });
+        },
+      );
+      await const MethodChannel('com.eshokfix.mobile/inventory_export')
+          .invokeMethod<String>('saveFileToDownloads', {
+        'fileName': 'eShokFix-printer-bridge-win-x64.zip',
+        'mimeType': 'application/zip',
+        'sourcePath': installer.path,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Instalador guardado en Descargas. Transfiere el ZIP a tu PC, extráelo y ejecuta install.ps1 como administrador.',
+          ),
+          duration: Duration(seconds: 6),
+        ),
+      );
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo preparar el instalador integrado: $error')),
+          const SnackBar(
+            content: Text(
+              'No se pudo descargar Printer Bridge. Comprueba tu conexión e inténtalo de nuevo.',
+            ),
+          ),
         );
       }
+    } finally {
+      if (installer != null && await installer.exists()) {
+        try {
+          await installer.delete();
+        } catch (_) {}
+      }
+      if (mounted) setState(() => bridgeDownloadBusy = false);
     }
   }
 
@@ -1959,10 +2006,28 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     children: [
       const Text('Printer Bridge para Windows', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
       FilledButton.icon(
-        onPressed: _openPrinterBridgeDownload,
-        icon: const Icon(Icons.download_rounded),
-        label: const Text('Descargar instalador integrado'),
+        onPressed: bridgeDownloadBusy ? null : _openPrinterBridgeDownload,
+        icon: bridgeDownloadBusy
+            ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+            : const Icon(Icons.download_rounded),
+        label: Text(bridgeDownloadBusy ? 'Descargando instalador…' : 'Descargar instalador para Windows'),
       ),
+      if (bridgeDownloadBusy) ...[
+        const SizedBox(height: 8),
+        LinearProgressIndicator(
+          value: bridgeDownloadTotal > 0 ? bridgeDownloadProgress : null,
+          minHeight: 7,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          bridgeDownloadTotal > 0
+              ? _formatBridgeBytes(bridgeDownloadReceived) + ' de ' + _formatBridgeBytes(bridgeDownloadTotal)
+              : 'Preparando descarga segura…',
+          textAlign: TextAlign.end,
+          style: const TextStyle(fontSize: 10, color: Color(0xFF81778D)),
+        ),
+      ],
       const SizedBox(height: 12),
       TextField(controller: bridgeUrl, keyboardType: TextInputType.url,
         decoration: const InputDecoration(labelText: 'Dirección del Bridge', hintText: 'http://192.168.1.20:8790')),
