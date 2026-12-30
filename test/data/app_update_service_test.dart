@@ -2,89 +2,101 @@ import 'package:eshokfix_mobile/data/app_update_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('AppUpdateService App Manager assignments', () {
-    const releaseId = '1c9d6c1a-07c7-4e63-a5ce-1d1bc7e5c17a';
+  group('AppUpdateService GitHub releases', () {
     const digest = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
-    test('uses the saved App Manager gateway, not the public GitHub API', () {
+    Map<String, dynamic> releasePayload({
+      String tag = 'mobile-1846',
+      String assetUrl =
+          'https://github.com/eShokTech/eShokFixMobile/releases/download/mobile-1846/eShokFix-Mobile-release.apk',
+      String assetDigest = 'sha256:$digest',
+      int size = 92242191,
+    }) => {
+      'tag_name': tag,
+      'draft': false,
+      'prerelease': false,
+      'body': 'Version: 0.0.1.0122',
+      'assets': [
+        {
+          'name': 'eShokFix-Mobile-release.apk',
+          'browser_download_url': assetUrl,
+          'size': size,
+          'digest': assetDigest,
+        },
+      ],
+    };
+
+    test('uses the public GitHub latest release API', () {
       expect(
-        AppUpdateService.assignedReleaseUri('https://updates.example.com').toString(),
-        'https://updates.example.com/api/v1/apps/eshokfix/updates/assigned',
+        AppUpdateService.latestReleaseUri.toString(),
+        'https://api.github.com/repos/eShokTech/eShokFixMobile/releases/latest',
       );
     });
 
-    test('builds an APK URL scoped to one assigned release', () {
-      expect(
-        AppUpdateService.assignedDownloadUri(
-          'https://updates.example.com',
-          releaseId,
-        ).toString(),
-        'https://updates.example.com/api/v1/apps/eshokfix/updates/$releaseId/apk',
+    test('parses the official stable APK and its integrity digest', () {
+      final release = AppUpdateService.parseLatestReleasePayload(
+        releasePayload(),
       );
-    });
-
-    test('parses an update assigned to this device', () {
-      final release = AppUpdateService.parseAssignedReleasePayload({
-        'update_available': true,
-        'release_id': releaseId,
-        'tag_name': 'mobile-1300',
-        'version': '0.0.1.0122',
-        'version_code': 1300,
-        'asset_size': 124000,
-        'sha256': digest,
-        'download_url': '/api/v1/apps/eshokfix/updates/$releaseId/apk',
-        'assignment_type': 'device',
-      });
 
       expect(release, isNotNull);
-      expect(release!.id, releaseId);
+      expect(release!.id, 'mobile-1846');
       expect(release.version, '0.0.1.0122');
-      expect(release.versionCode, 1300);
-      expect(release.assetSize, 124000);
+      expect(release.versionCode, 1846);
+      expect(release.assetSize, 92242191);
       expect(release.assetSha256, digest);
+      expect(
+        release.assetUrl,
+        'https://github.com/eShokTech/eShokFixMobile/releases/download/mobile-1846/eShokFix-Mobile-release.apk',
+      );
     });
 
-    test('returns no update when App Manager has no assignment', () {
+    test('ignores draft and prerelease releases', () {
       expect(
-        AppUpdateService.parseAssignedReleasePayload({
-          'update_available': false,
+        AppUpdateService.parseLatestReleasePayload({
+          ...releasePayload(),
+          'prerelease': true,
+        }),
+        isNull,
+      );
+      expect(
+        AppUpdateService.parseLatestReleasePayload({
+          ...releasePayload(),
+          'draft': true,
         }),
         isNull,
       );
     });
 
-    test('rejects missing integrity data or a different download path', () {
+    test('rejects a download URL outside the official GitHub release path', () {
       expect(
-        () => AppUpdateService.parseAssignedReleasePayload({
-          'update_available': true,
-          'release_id': releaseId,
-          'version': '0.0.1.0122',
-          'version_code': 1300,
-          'asset_size': 124000,
-          'sha256': 'not-a-sha',
-          'download_url': '/api/v1/apps/eshokfix/updates/$releaseId/apk',
-        }),
-        throwsFormatException,
-      );
-      expect(
-        () => AppUpdateService.parseAssignedReleasePayload({
-          'update_available': true,
-          'release_id': releaseId,
-          'version': '0.0.1.0122',
-          'version_code': 1300,
-          'asset_size': 124000,
-          'sha256': digest,
-          'download_url': 'https://attacker.example/payload.apk',
-        }),
+        () => AppUpdateService.parseLatestReleasePayload(
+          releasePayload(
+            assetUrl: 'https://attacker.example/payload.apk',
+          ),
+        ),
         throwsFormatException,
       );
     });
 
-    test('rejects unsafe release identifiers when constructing download URLs', () {
+    test('rejects missing or malformed SHA-256 metadata', () {
       expect(
-        () => AppUpdateService.assignedDownloadUri(
-          'https://updates.example.com',
-          '../latest',
+        () => AppUpdateService.parseLatestReleasePayload(
+          releasePayload(assetDigest: ''),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => AppUpdateService.parseLatestReleasePayload(
+          releasePayload(assetDigest: 'sha256:not-a-hash'),
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects a release tag without a numeric mobile build', () {
+      expect(
+        () => AppUpdateService.parseLatestReleasePayload(
+          releasePayload(tag: 'latest'),
         ),
         throwsFormatException,
       );
