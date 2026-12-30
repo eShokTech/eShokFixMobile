@@ -950,7 +950,7 @@ class _LicenseGateState extends State<LicenseGate>
   @override
   Widget build(BuildContext context) {
     if (!_ready) {
-      return const CircuitStartupSplash(message: 'Verificando el acceso y preparando Lectura…');
+      return const CircuitStartupSplash();
     }
     return _content();
   }
