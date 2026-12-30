@@ -240,6 +240,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
       );
       await tx.insert('audit_log', {'entity': 'inventory_item', 'entity_id': itemId, 'action': 'STOCK_ADJUST', 'detail': '$quantity · $reason', 'created_at': now});
     });
+    notifyDataChanged();
   }
   Future<List<Map<String, Object?>>> suppliers({ String query = ''}) {
     requirePermission('purchases.view');
