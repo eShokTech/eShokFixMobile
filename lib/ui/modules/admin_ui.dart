@@ -1922,9 +1922,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         files: [XFile(file.path, mimeType: 'application/zip')],
       ));
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo preparar el instalador integrado: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo preparar el instalador integrado: $error')),
+        );
+      }
     }
   }
 
@@ -1963,9 +1965,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       });
       await _save();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => printerScanBusy = false);
     }
