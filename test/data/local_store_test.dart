@@ -273,6 +273,60 @@ void main() {
     expect(purchasePayments.fold<double>(0, (sum, row) => sum + (row['amount'] as num).toDouble()), 120);
   });
 
+  test('quick order customer is kept out of the registered customer directory', () async {
+    final orderId = await store.createOrder(
+      quickCustomerName: 'Cliente de mostrador',
+      quickCustomerWhatsapp: '8991234567',
+      serviceName: 'Diagnóstico',
+      brand: 'Samsung',
+      model: 'A26',
+      failure: 'No enciende',
+      condition: 'Pantalla íntegra',
+      accessories: 'Equipo solamente',
+      technician: 'Técnico',
+      contactType: 'DIRECT',
+      contactPhone: '8991234567',
+    );
+
+    final order = await store.order(orderId);
+    expect(order, isNotNull);
+    expect(order!['client_name'], 'Cliente de mostrador');
+    expect(order['client_phone'], '8991234567');
+
+    final clientRows = await store.db.query(
+      'clients',
+      where: 'name=?',
+      whereArgs: ['Cliente de mostrador'],
+      limit: 1,
+    );
+    expect(clientRows, hasLength(1));
+    expect(clientRows.single['active'], 0);
+    expect(
+      await store.clients(query: 'Cliente de mostrador'),
+      isEmpty,
+    );
+
+    final clientSync = await store.db.query(
+      'sync_outbox',
+      where: "entity='client' AND entity_id=? AND operation='CREATE'",
+      whereArgs: [clientRows.single['id']],
+      limit: 1,
+    );
+    expect(clientSync, hasLength(1));
+    final payload = jsonDecode(clientSync.single['payload'] as String) as Map;
+    expect(payload['name'], 'Cliente de mostrador');
+    expect(payload['active'], 0);
+
+    final orderSync = await store.db.query(
+      'sync_outbox',
+      where: "entity='service_order' AND entity_id=? AND operation='CREATE'",
+      whereArgs: [orderId],
+      limit: 1,
+    );
+    final orderPayload = jsonDecode(orderSync.single['payload'] as String) as Map;
+    expect(orderPayload['client_id'], clientRows.single['id']);
+  });
+
   test('preset repair intake starts directly in preauthorized work with total and deposit', () async {
     final clientId = await store.saveClient(name: 'Cliente flujo .0049');
     final orderId = await store.createOrder(
