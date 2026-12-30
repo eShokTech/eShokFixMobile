@@ -20,7 +20,8 @@ jobs:
       - name: Package Printer Bridge asset for Flutter tests
         shell: pwsh
         run: |
-          dotnet publish printer-bridge/EShokFix.PrinterBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/printer-bridge
+          dotnet publish printer-bridge/EShokFix.PrinterBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableWindowsTargeting=true -o publish/printer-bridge
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar Printer Bridge para Windows.' }
           Copy-Item printer-bridge/install.ps1 publish/printer-bridge/install.ps1
           Copy-Item printer-bridge/uninstall.ps1 publish/printer-bridge/uninstall.ps1
           New-Item -ItemType Directory -Force assets/bridge | Out-Null
