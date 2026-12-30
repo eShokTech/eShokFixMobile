@@ -2,11 +2,22 @@ part of '../ui/app.dart';
 
 class DirectPrinterService {
   static Future<List<BluetoothInfo>> pairedBluetoothPrinters() async {
-    var permission = await Permission.bluetoothConnect.status;
-    if (!permission.isGranted) permission = await Permission.bluetoothConnect.request();
-    if (!permission.isGranted) throw StateError('Concede el permiso Dispositivos cercanos para usar Bluetooth.');
+    // Android 12+ requires both CONNECT and SCAN for the plugin's
+    // paired-device query. Request them together to avoid a false "disabled" state.
+    if (Platform.isAndroid) {
+      final statuses = await [Permission.bluetoothConnect, Permission.bluetoothScan].request();
+      if (statuses.values.any((status) => !status.isGranted)) {
+        throw StateError('Concede los permisos de Dispositivos cercanos para eShokFix.');
+      }
+      final pluginPermission = await PrintBluetoothThermal.isPermissionBluetoothGranted;
+      if (!pluginPermission) {
+        throw StateError('Android no concedió el permiso Bluetooth. Revisa Ajustes > Aplicaciones > eShokFix > Permisos.');
+      }
+    }
     final enabled = await PrintBluetoothThermal.bluetoothEnabled;
-    if (!enabled) throw StateError('Activa Bluetooth para buscar impresoras emparejadas.');
+    if (!enabled) {
+      throw StateError('Android informa que el adaptador Bluetooth está apagado. Desactívalo y actívalo desde el panel rápido e inténtalo de nuevo.');
+    }
     return PrintBluetoothThermal.pairedBluetooths;
   }
 
