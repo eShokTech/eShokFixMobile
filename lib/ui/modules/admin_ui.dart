@@ -2922,34 +2922,65 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
     final remainingDays = expiryDate == null ? null :
         math.max(0, (expiryDate.difference(DateTime.now()).inSeconds / Duration.secondsPerDay).ceil());
     final role = license?.branchRole == 'primary' ? 'Principal' : 'Secundaria';
+    final startRaw = payload['license_not_before']?.toString() ??
+        payload['issued_at']?.toString();
+    final startDate = startRaw == null ? null : DateTime.tryParse(startRaw)?.toUtc();
+    final durationDays = startDate != null && expiryDate != null
+        ? DateTime.parse(licenseExpiry!).toUtc().difference(startDate).inDays
+        : null;
+    final profileName = (payload['license_profile_name'] ?? '').toString().toLowerCase();
     final term = [
       payload['license_type'], payload['plan'], payload['term'],
       payload['duration'], payload['term_months'], payload['duration_months'],
+      profileName,
     ].whereType<Object>().join(' ').toLowerCase();
-    final tier = term.contains('permanent') || term.contains('lifetime') ||
-        term.contains('vitalicia') || expiryDate == null ? 'permanent' :
-        term.contains('12') || term.contains('year') || term.contains('anual') || term.contains('año') ? 'year' :
+    final tier = expiryDate == null || term.contains('permanent') ||
+        term.contains('lifetime') || term.contains('vitalicia') ? 'permanent' :
+        (durationDays != null && durationDays >= 300 && durationDays <= 430) ||
+        term.contains('12') || term.contains('year') || term.contains('anual') ||
+        term.contains('año') ? 'year' :
+        (durationDays != null && durationDays >= 140 && durationDays <= 230) ||
         term.contains('6') || term.contains('semester') || term.contains('semestr') ? 'six' :
+        (durationDays != null && durationDays >= 65 && durationDays <= 125) ||
         term.contains('3') || term.contains('quarter') || term.contains('trimestr') ? 'three' : 'short';
     final colors = switch (tier) {
-      'three' => (const Color(0xFF8055C8), const Color(0xFFE8DDFB)),
-      'six' => (const Color(0xFF7E899B), const Color(0xFFE5E9F0)),
-      'year' => (const Color(0xFFB8872D), const Color(0xFFF8EBCB)),
-      'permanent' => (const Color(0xFF8AB9D5), const Color(0xFFE7F3FA)),
-      _ => (const Color(0xFF8B68C1), const Color(0xFFF0E9FA)),
+      'three' => (const Color(0xFF7650B7), const Color(0xFFE8DDFB), const Color(0xFFC7A8FF)),
+      'six' => (const Color(0xFF78869A), const Color(0xFFE9EDF3), const Color(0xFFD5DFEC)),
+      'year' => (const Color(0xFFB77B16), const Color(0xFFF7E8B9), const Color(0xFFFFD86B)),
+      'permanent' => (const Color(0xFF65A9D4), const Color(0xFFE6F6FF), const Color(0xFFB9F0FF)),
+      _ => (const Color(0xFF8B68C1), const Color(0xFFF0E9FA), const Color(0xFFD6BFFF)),
     };
 
     return PageFrame(
       child: ListView(
         children: [
-          GlassCard(
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  colors.$2.withValues(alpha: tier == 'year' ? .76 : .66),
+                  Colors.white.withValues(alpha: .82),
+                  colors.$2.withValues(alpha: tier == 'permanent' ? .68 : .42),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: colors.$1.withValues(alpha: .88), width: tier == 'year' || tier == 'permanent' ? 2.0 : 1.5),
+              boxShadow: [
+                BoxShadow(color: colors.$1.withValues(alpha: .20), blurRadius: 24, spreadRadius: 1),
+                if (tier == 'year' || tier == 'permanent')
+                  BoxShadow(color: colors.$3.withValues(alpha: .34), blurRadius: 10, spreadRadius: -2),
+              ],
+            ),
             child: Stack(children: [
-              Positioned.fill(child: AnimatedBuilder(
+              Positioned.fill(child: IgnorePointer(child: AnimatedBuilder(
                 animation: _fireflies,
                 builder: (context, _) => CustomPaint(
-                  painter: _LicenseFirefliesPainter(_fireflies.value, colors.$1),
+                  painter: _LicenseFirefliesPainter(_fireflies.value, colors.$1, colors.$3),
                 ),
-              )),
+              ))),
               Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -3148,25 +3179,33 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
 
 
 class _LicenseFirefliesPainter extends CustomPainter {
-  const _LicenseFirefliesPainter(this.progress, this.color);
+  const _LicenseFirefliesPainter(this.progress, this.color, this.highlight);
   final double progress;
   final Color color;
+  final Color highlight;
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    for (var i = 0; i < 20; i++) {
+    for (var i = 0; i < 30; i++) {
       final phase = (progress + i * .137) % 1.0;
       final wave = .5 + .5 * math.sin(phase * math.pi * 2);
-      final x = size.width * (((i * 37) % 97) / 97);
-      final y = size.height * (((i * 53) % 89) / 89);
-      canvas.drawCircle(Offset(x, y), 1.2 + wave * 1.4,
-        Paint()..color = color.withValues(alpha: .18 + wave * .62)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+      final x = size.width * (((i * 37 + 11) % 97) / 97);
+      final y = size.height * (((i * 53 + 7) % 89) / 89);
+      final center = Offset(x, y);
+      final radius = 1.5 + wave * 2.0;
+      canvas.drawCircle(center, radius * 3.8,
+        Paint()..color = color.withValues(alpha: .10 + wave * .18)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+      canvas.drawCircle(center, radius,
+        Paint()..color = highlight.withValues(alpha: .28 + wave * .66)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5));
+      canvas.drawCircle(center, .8 + wave * .7,
+        Paint()..color = Colors.white.withValues(alpha: .55 + wave * .4));
     }
   }
   @override
   bool shouldRepaint(covariant _LicenseFirefliesPainter old) =>
-      old.progress != progress || old.color != color;
+      old.progress != progress || old.color != color || old.highlight != highlight;
 }
 
 class CommunicationPolicyPage extends StatelessWidget {
