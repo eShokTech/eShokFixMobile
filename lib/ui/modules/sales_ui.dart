@@ -2512,6 +2512,8 @@ Future<void> _printPosTicket(
   final business = await _ticketBusinessInfo(store);
   final ticketHeading = await store.setting('print.pos_heading', fallback: 'Ticket de venta');
   final ticketFooter = await store.setting('print.footer', fallback: 'Gracias por tu compra');
+  final extraLinesRaw = await store.setting('print.pos_extra_lines', fallback: '[]');
+  final List<String> extraLines = (jsonDecode(extraLinesRaw) as List).whereType<String>().map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
   final doc = pw.Document();
   doc.addPage(pw.Page(
     pageFormat: PdfPageFormat.roll80,
@@ -2549,6 +2551,7 @@ Future<void> _printPosTicket(
         if (_str(sale['notes']).isNotEmpty)
           pw.Text('Detalle: ${_str(sale['notes'])}',
             style: const pw.TextStyle(fontSize: 8)),
+        ...extraLines.map((line) => pw.Text(line, style: const pw.TextStyle(fontSize: 8))),
         pw.SizedBox(height: 10),
         pw.Center(child: pw.Text(ticketFooter, style: const pw.TextStyle(fontSize: 8))),
       ],
@@ -2682,6 +2685,8 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
     final business = await _ticketBusinessInfo(widget.store);
     final ticketHeading = await widget.store.setting('print.pos_heading', fallback: 'Ticket de venta');
     final ticketFooter = await widget.store.setting('print.footer', fallback: 'Gracias por tu compra');
+    final extraLinesRaw = await widget.store.setting('print.pos_extra_lines', fallback: '[]');
+    final List<String> extraLines = (jsonDecode(extraLinesRaw) as List).whereType<String>().map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
     final doc = pw.Document();
     doc.addPage(pw.Page(
       pageFormat: PdfPageFormat.roll80,
@@ -2710,6 +2715,7 @@ class _SaleDetailDialogState extends State<SaleDetailDialog> {
           pw.Text('Descuento: ${_money(sale['discount'])}'),
           pw.Text('TOTAL: ${_money(sale['total'])}', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 13)),
           pw.Text('Pago: ${_str(sale['payment_method'])}'),
+          ...extraLines.map((line) => pw.Text(line, style: const pw.TextStyle(fontSize: 8))),
           pw.SizedBox(height: 10),
           pw.Center(child: pw.Text(ticketFooter, style: const pw.TextStyle(fontSize: 8))),
         ],
