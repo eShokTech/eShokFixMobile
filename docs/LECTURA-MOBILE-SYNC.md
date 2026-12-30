@@ -40,6 +40,15 @@ El flujo de archivo es independiente del JSON de la operación:
 
 Tipos MIME admitidos: JPEG, PNG, WebP, PDF y binario genérico. El límite de transferencia es 20 MB por archivo. Los nombres originales se conservan como metadatos; no se utilizan como rutas de almacenamiento.
 
+## Sincronización automática
+
+- Cada escritura que agrega una operación a `sync_outbox` emite una señal local; el cliente agrupa cambios durante 300 ms y los envía a App Manager sin esperar al ciclo de respaldo.
+- Los avisos WebSocket `noise` despiertan la descarga de cambios remotos. El polling durable sigue siendo una red de seguridad para cambios locales o remotos cuando Android suspende la conexión.
+- Cada minuto se consulta `/api/v1/lectura/status`. Si el cursor del servidor supera el cursor local, hay operaciones locales pendientes o el servidor reporta cambios por recoger, se ejecuta una sincronización de recuperación.
+- Los cursores solo avanzan después de aplicar el lote localmente. Las operaciones conservan UUID idempotentes y los archivos de evidencia mantienen su validación de tamaño y SHA-256.
+- Los reportes son vistas calculadas a partir de órdenes, ventas, compras, pagos, caja e inventario sincronizados; no se replica un PDF o agregado aislado como sustituto de sus datos fuente.
+- La visibilidad sigue dependiendo de los permisos del usuario autenticado en cada dispositivo. La sincronización empresarial no concede permisos de interfaz ni sustituye el control de acceso.
+
 ## Offline-first, cursor y conflictos
 
 La app sigue operando localmente aunque App Manager o Internet no estén disponibles. Las escrituras permanecen en `sync_outbox`; cada operación conserva su UUID y secuencia base. Los cambios remotos se aplican a SQLite en transacciones antes de confirmar el cursor. Las notificaciones WebSocket son avisos; la fuente durable es el pull HTTP paginado.
