@@ -2029,33 +2029,9 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       OutlinedButton.icon(onPressed: _discoverBluetoothPrinters, icon: const Icon(Icons.bluetooth_searching), label: const Text('Buscar impresoras Bluetooth emparejadas')),
       _destinationRouteCard('pos', 'Ticket de venta POS', 'Impresora independiente para ventas.'),
       _destinationRouteCard('service', 'Orden de servicio', 'Puede usar una impresora distinta.'),
-      _destinationRouteCard('labels', 'Etiquetas de órdenes', 'Asignación independiente.')
-      OutlinedButton.icon(
-        onPressed: !loaded || printerScanBusy ? null : _discoverPrinters,
-        icon: printerScanBusy
-          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-          : const Icon(Icons.search),
-        label: const Text('Buscar impresoras'),
-      ),
-      const Divider(height: 22),
-      _printerSelector(title: 'Ticket de venta POS',
-        description: 'Comprobantes de artículos y ventas de mostrador.',
-        selectedUrl: posPrinterUrl,
-        onChanged: (p) => setState(() { posPrinterUrl = p?.url ?? ''; posPrinterName = p?.name ?? ''; })),
-      const Divider(height: 22),
-      _printerSelector(title: 'Orden de servicio',
-        description: 'Ticket térmico o media carta horizontal. Puede usar la misma impresora POS.',
-        selectedUrl: servicePrinterUrl,
-        onChanged: (p) => setState(() { servicePrinterUrl = p?.url ?? ''; servicePrinterName = p?.name ?? ''; })),
-      const Divider(height: 22),
-      _printerSelector(title: 'Etiquetas de órdenes',
-        description: 'Identificación de equipos con folio y QR. Asignación independiente.',
-        selectedUrl: labelPrinterUrl,
-        onChanged: (p) => setState(() { labelPrinterUrl = p?.url ?? ''; labelPrinterName = p?.name ?? ''; })),
-      if (availablePrinters.isEmpty)
-        const Padding(padding: EdgeInsets.only(top: 8),
-          child: Text('Busca impresoras para asignar los dispositivos disponibles.',
-            style: TextStyle(fontSize: 11, color: Color(0xFF81778D)))),
+      _destinationRouteCard('labels', 'Etiquetas de órdenes', 'Asignación independiente.'),
+      const SizedBox(height: 12),
+      const Text('Para impresoras grandes, láser o formatos de oficina, selecciona Impresión Android o Printer Bridge.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
     ])),
   ]);
 
