@@ -1963,6 +1963,31 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     ));
   }
 
+  Future<void> _openPrinterBridgeDownload() async {
+    final uri = Uri.parse('https://github.com/eShokTech/eShokFixMobile/releases/tag/printer-bridge-latest');
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+  Future<void> _discoverBluetoothPrinters() async {
+    try {
+      final devices = await DirectPrinterService.pairedBluetoothPrinters();
+      if (!mounted) return;
+      final chosen = await showModalBottomSheet<BluetoothInfo>(context: context, showDragHandle: true, builder: (ctx) => ListView(shrinkWrap: true, children: devices.map((d) => ListTile(title: Text(d.name), subtitle: Text(d.macAdress), onTap: () => Navigator.pop(ctx, d))).toList()));
+      if (chosen == null || !mounted) return;
+      final key = await showModalBottomSheet<String>(context: context, showDragHandle: true, builder: (ctx) => Column(mainAxisSize: MainAxisSize.min, children: ['pos','service','labels'].map((k) => ListTile(title: Text(k), onTap: () => Navigator.pop(ctx, k))).toList()));
+      if (key != null && mounted) setState(() { _bluetoothMacs[key] = chosen.macAdress; _bluetoothNames[key] = chosen.name; _printRoutes[key] = 'bluetooth'; });
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Bluetooth: $e'))); }
+  }
+  Widget _destinationRouteCard(String key, String title, String description) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+      Text(description, style: const TextStyle(fontSize: 11)),
+      DropdownButtonFormField<String>(initialValue: _printRoutes[key], decoration: const InputDecoration(labelText: 'Método'), items: const [DropdownMenuItem(value: 'system', child: Text('Android / oficina')), DropdownMenuItem(value: 'bridge', child: Text('Printer Bridge Windows')), DropdownMenuItem(value: 'bluetooth', child: Text('Bluetooth ESC/POS')), DropdownMenuItem(value: 'tcp', child: Text('Wi-Fi / Ethernet TCP/IP'))], onChanged: (v) => setState(() => _printRoutes[key] = v ?? 'system')),
+      if (_printRoutes[key] == 'bluetooth') Text('${_bluetoothNames[key]} · ${_bluetoothMacs[key]}'),
+      if (_printRoutes[key] == 'tcp') TextField(controller: _tcpHosts[key], decoration: const InputDecoration(labelText: 'IP de impresora')),
+      if (_printRoutes[key] == 'tcp') TextField(controller: _tcpPorts[key], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Puerto TCP', hintText: '9100')),
+      if (_printRoutes[key] == 'tcp' || _printRoutes[key] == 'bluetooth') DropdownButtonFormField<String>(initialValue: _directWidths[key], decoration: const InputDecoration(labelText: 'Papel'), items: const [DropdownMenuItem(value: '58', child: Text('58 mm')), DropdownMenuItem(value: '80', child: Text('80 mm'))], onChanged: (v) => setState(() => _directWidths[key] = v ?? '80')),
+    ]);
+  }
   Widget _printersPanel() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _sectionTitle('Impresoras conectadas a esta PC',
@@ -1998,8 +2023,13 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         _bridgePrinterField('labels', 'Impresora de etiquetas', 'Asignación independiente.'),
       ],
       const Divider(height: 24),
-      _sectionTitle('Impresoras disponibles directamente en el móvil',
-        'Bluetooth o red detectadas por Android.'),
+      _sectionTitle('Rutas de impresión por destino',
+        'Configura por separado POS, órdenes y etiquetas. Cada uno puede usar Bridge, Bluetooth, TCP/IP o el servicio de impresión Android.'),
+      OutlinedButton.icon(onPressed: _openPrinterBridgeDownload, icon: const Icon(Icons.download_rounded), label: const Text('Descargar Printer Bridge para Windows')),
+      OutlinedButton.icon(onPressed: _discoverBluetoothPrinters, icon: const Icon(Icons.bluetooth_searching), label: const Text('Buscar impresoras Bluetooth emparejadas')),
+      _destinationRouteCard('pos', 'Ticket de venta POS', 'Impresora independiente para ventas.'),
+      _destinationRouteCard('service', 'Orden de servicio', 'Puede usar una impresora distinta.'),
+      _destinationRouteCard('labels', 'Etiquetas de órdenes', 'Asignación independiente.')
       OutlinedButton.icon(
         onPressed: !loaded || printerScanBusy ? null : _discoverPrinters,
         icon: printerScanBusy
