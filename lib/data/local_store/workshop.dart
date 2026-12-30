@@ -8,7 +8,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
 
     final active = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM service_orders WHERE COALESCE(is_demo,0)=0 AND status NOT IN ('ENTREGADO','CANCELADO')")) ?? 0;
     final ready = Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM service_orders WHERE COALESCE(is_demo,0)=0 AND status='LISTO'")) ?? 0;
-    final clients = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients WHERE COALESCE(is_demo,0)=0')) ?? 0;
+    final clients = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM clients WHERE COALESCE(is_demo,0)=0 AND COALESCE(active,1)=1')) ?? 0;
     final lowStock = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM inventory_items WHERE COALESCE(is_demo,0)=0 AND stock <= min_stock')) ?? 0;
     final today = DateTime.now().toIso8601String().substring(0, 10);
     final sales = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM sales WHERE substr(created_at,1,10)=?', [today])) ?? 0;
@@ -29,7 +29,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final q = '%${query.trim()}%';
     return db.rawQuery('''SELECT c.*, (SELECT COUNT(*) FROM devices d WHERE d.client_id=c.id) device_count,
       (SELECT COUNT(*) FROM service_orders o WHERE o.client_id=c.id) order_count
-      FROM clients c WHERE COALESCE(c.is_demo,0)=0 AND (c.name LIKE ? OR COALESCE(c.phone,'') LIKE ? OR COALESCE(c.whatsapp,'') LIKE ?)
+      FROM clients c WHERE COALESCE(c.is_demo,0)=0 AND COALESCE(c.active,1)=1 AND (c.name LIKE ? OR COALESCE(c.phone,'') LIKE ? OR COALESCE(c.whatsapp,'') LIKE ?)
       ORDER BY c.name COLLATE NOCASE''', [q, q, q]);
   }
   Future<int> saveClient({int? id, required String name, String phone = '', String whatsapp = '', String secondaryPhone = '', String email = '', String address = '', String notes = ''}) async {
@@ -499,7 +499,9 @@ extension LocalStoreWorkshopOperations on LocalStore {
   }
 
   Future<int> createOrder({ 
-    required int clientId,
+    int? clientId,
+    String quickCustomerName = '',
+    String quickCustomerWhatsapp = '',
     String serviceName = 'Diagnóstico',
     String initialStatus = 'REGISTRADO',
     String equipmentType = 'Teléfono',
@@ -559,10 +561,25 @@ extension LocalStoreWorkshopOperations on LocalStore {
     final storedDepositMethod = depositTender.length > 1
         ? 'MIXTO'
         : (depositTender.isEmpty ? depositMethod : depositTender.first['method'] as String);
-    final clientExists = await db.query(
-      'clients', columns: ['id', 'phone', 'whatsapp'], where: 'id=?', whereArgs: [clientId], limit: 1,
-    );
-    if (clientExists.isEmpty) throw StateError('El cliente seleccionado ya no existe.');
+    final quickName = quickCustomerName.trim();
+    final quickWhatsapp = quickCustomerWhatsapp.trim();
+    Map<String, Object?>? clientRecord;
+    if (quickName.isNotEmpty) {
+      if (clientId != null) {
+        throw ArgumentError('Selecciona un cliente registrado o captura los datos del cliente rápido, no ambos.');
+      }
+    } else {
+      if (clientId == null) throw ArgumentError('Selecciona un cliente registrado o captura el nombre del cliente rápido.');
+      final rows = await db.query(
+        'clients',
+        columns: ['id', 'phone', 'whatsapp'],
+        where: 'id=? AND COALESCE(active,1)=1',
+        whereArgs: [clientId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('El cliente seleccionado ya no existe o está inactivo.');
+      clientRecord = rows.first;
+    }
     final normalizedContactType = const {'DIRECT', 'PICKUP', 'FAMILY'}.contains(contactType) ? contactType : 'DIRECT';
     final normalizedContactPhone = contactPhone.trim();
     if (normalizedContactType == 'PICKUP' && pickupTime.trim().isEmpty) throw ArgumentError('Indica la hora exacta en que el cliente pasará por el equipo.');
@@ -579,15 +596,56 @@ extension LocalStoreWorkshopOperations on LocalStore {
     }
     final now = _now();
     return db.transaction((tx) async {
+      late final int resolvedClientId;
+      if (quickName.isNotEmpty) {
+        resolvedClientId = await tx.insert('clients', {
+          'name': quickName,
+          'phone': quickWhatsapp,
+          'whatsapp': quickWhatsapp,
+          'secondary_phone': '',
+          'email': '',
+          'address': '',
+          'notes': 'CLIENTE_RAPIDO_ORDEN',
+          'created_at': now,
+          'updated_at': now,
+          'is_demo': 0,
+          'active': 0,
+        });
+        await tx.insert('audit_log', {
+          'entity': 'client',
+          'entity_id': resolvedClientId,
+          'action': 'QUICK_ORDER_CREATE',
+          'detail': 'Contacto temporal de orden; no se agregó al directorio de clientes.',
+          'created_at': now,
+        });
+        await tx.insert('sync_outbox', {
+          'entity': 'client',
+          'entity_id': resolvedClientId,
+          'operation': 'CREATE',
+          'payload': jsonEncode({
+            'name': quickName,
+            'phone': quickWhatsapp,
+            'whatsapp': quickWhatsapp,
+            'secondary_phone': '',
+            'email': '',
+            'address': '',
+            'notes': 'CLIENTE_RAPIDO_ORDEN',
+            'active': 0,
+          }),
+          'created_at': now,
+        });
+      } else {
+        resolvedClientId = clientId!;
+      }
       final deviceId = await tx.insert('devices', {
-        'client_id': clientId, 'brand': brand.trim(), 'model': model.trim(), 'model_code': modelCode.trim(), 'device_type': equipmentType.trim(),
+        'client_id': resolvedClientId, 'brand': brand.trim(), 'model': model.trim(), 'model_code': modelCode.trim(), 'device_type': equipmentType.trim(),
         'color': '', 'imei': imei.trim(), 'serial': serial.trim(),
         'accessories': accessories.trim(), 'condition_note': condition.trim(),
         'notes': '', 'created_at': now,
       });
       final orderId = await tx.insert('service_orders', {
         'folio': 'PENDING-${DateTime.now().microsecondsSinceEpoch}',
-        'client_id': clientId, 'device_id': deviceId, 'status': canonicalInitialStatus,
+        'client_id': resolvedClientId, 'device_id': deviceId, 'status': canonicalInitialStatus,
         'failure_description': failure.trim(), 'service_name': serviceName, 'diagnosis': '',
         'technician': technician.trim(), 'received_at': now,
         'estimated_delivery_at': null, 'delivered_at': null,
@@ -611,12 +669,12 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'pickup_time': pickupTime.trim(),
       });
       if (normalizedContactType == 'DIRECT' && normalizedContactPhone.isNotEmpty) {
-        final savedPhone = '${clientExists.first['phone'] ?? ''}'.trim();
-        final savedWhatsapp = '${clientExists.first['whatsapp'] ?? ''}'.trim();
+        final savedPhone = '${clientRecord?['phone'] ?? ''}'.trim();
+        final savedWhatsapp = '${clientRecord?['whatsapp'] ?? ''}'.trim();
         if (savedPhone.isEmpty && savedWhatsapp.isEmpty) {
-          await tx.update('clients', {'phone': normalizedContactPhone, 'whatsapp': normalizedContactPhone, 'updated_at': now}, where: 'id=?', whereArgs: [clientId]);
-          await tx.insert('audit_log', {'entity': 'client', 'entity_id': clientId, 'action': 'UPDATE', 'detail': 'Número agregado desde la recepción de una orden.', 'created_at': now});
-          await tx.insert('sync_outbox', {'entity': 'client', 'entity_id': clientId, 'operation': 'UPDATE', 'payload': jsonEncode({'phone': normalizedContactPhone, 'whatsapp': normalizedContactPhone}), 'created_at': now});
+          await tx.update('clients', {'phone': normalizedContactPhone, 'whatsapp': normalizedContactPhone, 'updated_at': now}, where: 'id=?', whereArgs: [resolvedClientId]);
+          await tx.insert('audit_log', {'entity': 'client', 'entity_id': resolvedClientId, 'action': 'UPDATE', 'detail': 'Número agregado desde la recepción de una orden.', 'created_at': now});
+          await tx.insert('sync_outbox', {'entity': 'client', 'entity_id': resolvedClientId, 'operation': 'UPDATE', 'payload': jsonEncode({'phone': normalizedContactPhone, 'whatsapp': normalizedContactPhone}), 'created_at': now});
         }
       }
       final folio = _moneyFolio('EF', orderId);
@@ -635,7 +693,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       await tx.insert('sync_outbox', {
         'entity': 'service_order', 'entity_id': orderId, 'operation': 'CREATE',
-        'payload': jsonEncode({'folio': folio, 'client_id': clientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED', 'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado', 'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO', 'authorized_at': isDiagnosticService ? null : now, 'total': computedTotal, 'model_code': modelCode.trim(), 'contact_type': normalizedContactType, 'contact_phone': normalizedContactPhone, 'pickup_time': pickupTime.trim()}),
+        'payload': jsonEncode({'folio': folio, 'client_id': resolvedClientId, 'service_name': serviceName, 'status': OrderWorkflow.legacyStatus(canonicalInitialStatus), 'workflow_status': canonicalInitialStatus, 'authorization_status': isDiagnosticService ? 'PENDING' : 'APPROVED', 'authorized_by': isDiagnosticService ? '' : 'Preautorización por servicio seleccionado', 'authorization_method': isDiagnosticService ? '' : 'SERVICIO_PREAUTORIZADO', 'authorized_at': isDiagnosticService ? null : now, 'total': computedTotal, 'model_code': modelCode.trim(), 'contact_type': normalizedContactType, 'contact_phone': normalizedContactPhone, 'pickup_time': pickupTime.trim()}),
         'created_at': now,
       });
       for (final evidence in receptionEvidence) {
