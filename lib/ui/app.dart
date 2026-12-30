@@ -687,7 +687,7 @@ class _EShokFixShellState extends State<EShokFixShell> with SingleTickerProvider
       'anuncios' => 'settings.manage',
       'usuarios' => 'users.manage',
       'configuracion' => 'settings.view',
-      'whatsapp' || 'licencias' || 'politica' => 'settings.read',
+      'whatsapp' || 'licencias' => 'settings.read',
       'multisucursal' => 'settings.manage',
       'busqueda' || 'notificaciones' => 'dashboard.view',
       _ => 'dashboard.view',
@@ -753,7 +753,6 @@ class _EShokFixShellState extends State<EShokFixShell> with SingleTickerProvider
       'configuracion' => SettingsPage(store: widget.store, open: _open, onReplayTutorial: _startInterfaceTour),
       'whatsapp' => WhatsAppEventsPage(store: widget.store),
       'licencias' => const LicensePage(),
-      'politica' => const CommunicationPolicyPage(),
       'multisucursal' => MultibranchPage(store: widget.store, currentUser: widget.authUser, onLogout: widget.onLogout),
       'proveedores' => SuppliersPage(store: widget.store),
       'busqueda' => GlobalSearchPage(key: ValueKey(_globalSearchQuery), store: widget.store, open: _open, query: _globalSearchQuery),
@@ -2916,18 +2915,6 @@ class MorePage extends StatelessWidget {
           _moduleTile(context, 'Configuración', 'Taller, usuarios y sistema', Icons.tune_outlined, 'configuracion', open),
       ],
     ),
-    const SizedBox(height: 15),
-    GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Estado de esta beta', style: TextStyle(fontWeight: FontWeight.w800)),
-      const SizedBox(height: 9),
-      _statusLine(Icons.check_circle, 'Datos locales SQLite', 'Activo'),
-      _statusLine(Icons.check_circle, 'Clientes, órdenes e inventario', 'Operativos'),
-      _statusLine(Icons.check_circle, 'POS, caja, garantías y reportes', 'Operación local'),
-      _statusLine(Icons.verified_user_outlined, 'Licencias empresariales', 'Administradas por App Manager'),
-      _statusLine(Icons.sync_rounded, 'Lectura eShok', 'Clientes, proveedores e inventario'),
-      _statusLine(Icons.check_circle, 'Órdenes, ventas y caja', 'Operación local'),
-      _statusLine(Icons.pending_outlined, 'WhatsApp Cloud API', 'Pendiente de configuración'),
-    ])),
   ]));
 }
 Widget _moduleTile(BuildContext context, String title, String sub, IconData icon, String view, ValueChanged<String> open) => InkWell(
