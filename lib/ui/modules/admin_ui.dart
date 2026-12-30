@@ -1394,11 +1394,11 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   final Map<String, TextEditingController> _tcpPorts = {
     'pos': TextEditingController(text: '9100'), 'service': TextEditingController(text: '9100'), 'labels': TextEditingController(text: '9100'), 'documents': TextEditingController(text: '9100'),
   };
-  final Map<String, String> _bluetoothMacs = {'pos':'','service':'','labels':'','documents':'','documents':''};
-  final Map<String, String> _bluetoothNames = {'pos':'','service':'','labels':''};
+  final Map<String, String> _bluetoothMacs = {'pos':'','service':'','labels':'','documents':''};
+  final Map<String, String> _bluetoothNames = {'pos':'','service':'','labels':'','documents':''};
   final Map<String, String> _directWidths = {'pos':'80','service':'80','labels':'58','documents':'80'};
   List<String> bridgePrinters = <String>[];
-  Map<String, String> bridgeAssignments = <String, String>{'pos': '', 'service': '', 'labels': ''};
+  Map<String, String> bridgeAssignments = <String, String>{'pos': '', 'service': '', 'labels': '', 'documents': ''};
   String activePanel = 'printers';
   String activeTicket = 'service';
   String serviceFormat = 'thermal';
