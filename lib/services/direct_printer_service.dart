@@ -2,10 +2,9 @@ part of '../ui/app.dart';
 
 class DirectPrinterService {
   static Future<List<BluetoothInfo>> pairedBluetoothPrinters() async {
-    final granted = await PrintBluetoothThermal.isPermissionBluetoothGranted;
-    if (!granted) {
-      throw StateError('Concede el permiso de dispositivos cercanos/Bluetooth en Android.');
-    }
+    var permission = await Permission.bluetoothConnect.status;
+    if (!permission.isGranted) permission = await Permission.bluetoothConnect.request();
+    if (!permission.isGranted) throw StateError('Concede el permiso Dispositivos cercanos para usar Bluetooth.');
     final enabled = await PrintBluetoothThermal.bluetoothEnabled;
     if (!enabled) throw StateError('Activa Bluetooth para buscar impresoras emparejadas.');
     return PrintBluetoothThermal.pairedBluetooths;
