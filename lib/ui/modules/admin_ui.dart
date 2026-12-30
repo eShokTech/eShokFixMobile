@@ -1397,6 +1397,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   final Map<String, String> _bluetoothMacs = {'pos':'','service':'','labels':'','quote':'','documents':''};
   final Map<String, String> _bluetoothNames = {'pos':'','service':'','labels':'','quote':'','documents':''};
   final Map<String, String> _directWidths = {'pos':'80','service':'80','labels':'58','quote':'80','documents':'80'};
+  final Map<String, String> _bridgeWidths = {'pos':'80','service':'80','labels':'58','quote':'a4','documents':'a4'};
   List<String> bridgePrinters = <String>[];
   Map<String, String> bridgeAssignments = <String, String>{'pos': '', 'service': '', 'labels': '', 'quote': '', 'documents': ''};
   String activePanel = 'printers';
@@ -1503,6 +1504,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       for (final key in _printDestinations) widget.store.setting('print.bluetooth.$key.name'),
       for (final key in _printDestinations) widget.store.setting('print.bluetooth.$key.width', fallback: key == 'labels' ? '58' : '80'),
       for (final key in _printDestinations) widget.store.setting('print.tcp.$key.width', fallback: key == 'labels' ? '58' : '80'),
+      for (final key in _printDestinations) widget.store.setting('print.bridge.$key.width', fallback: key == 'quote' || key == 'documents' ? 'a4' : key == 'labels' ? '58' : '80'),
     ]);
     Map<String, Object?>? activeWarranty;
     try {
@@ -1571,6 +1573,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         _bluetoothNames[key] = routeValues[20+i];
         _directWidths[key] = routeValues[25+i];
         if (routeValues.length > 30+i) _directWidths[key] = routeValues[30+i];
+        if (routeValues.length > 35+i) _bridgeWidths[key] = routeValues[35+i];
       }
       loaded = true;
     });
@@ -1594,6 +1597,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       for (final key in _printDestinations) 'print.tcp.$key.host': _tcpHosts[key]!.text.trim(),
       for (final key in _printDestinations) 'print.tcp.$key.port': _tcpPorts[key]!.text.trim(),
       for (final key in _printDestinations) 'print.tcp.$key.width': _directWidths[key] ?? '80',
+      for (final key in _printDestinations) 'print.bridge.$key.width': _bridgeWidths[key] ?? '80',
       for (final key in _printDestinations) 'print.bluetooth.$key.mac': _bluetoothMacs[key] ?? '',
       for (final key in _printDestinations) 'print.bluetooth.$key.name': _bluetoothNames[key] ?? '',
       for (final key in _printDestinations) 'print.bluetooth.$key.width': _directWidths[key] ?? '80',
@@ -2086,6 +2090,16 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       if (bridgePrinters.isNotEmpty) ...[
         const SizedBox(height: 12),
         _destinationPicker(),
+        DropdownButtonFormField<String>(
+          initialValue: _bridgeWidths[selectedDestination],
+          decoration: const InputDecoration(labelText: 'Formato de impresión'),
+          items: const [
+            DropdownMenuItem(value: '58', child: Text('Térmica 58 mm')),
+            DropdownMenuItem(value: '80', child: Text('Térmica 80 mm')),
+            DropdownMenuItem(value: 'a4', child: Text('A4 / documento grande')),
+          ],
+          onChanged: (value) => setState(() => _bridgeWidths[selectedDestination] = value ?? '80'),
+        ),
         _bridgePrinterField(selectedDestination,
           selectedDestination == 'pos' ? 'Impresora POS' :
           selectedDestination == 'service' ? 'Impresora de órdenes' :
