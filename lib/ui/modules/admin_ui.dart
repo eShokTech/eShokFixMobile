@@ -1911,78 +1911,271 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   }
 
   Future<void> _openPrinterBridgeDownload() async {
-    final uri = Uri.parse('https://github.com/eShokTech/eShokFixMobile/releases/download/printer-bridge-latest/eShokFix-printer-bridge-win-x64.zip');
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    try {
+      final data = await rootBundle.load('assets/bridge/eShokFix-printer-bridge-win-x64.zip');
+      final directory = await getTemporaryDirectory();
+      final file = File(p.join(directory.path, 'eShokFix-Printer-Bridge-Windows.zip'));
+      await file.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
+      await SharePlus.instance.share(ShareParams(
+        title: 'eShokFix Printer Bridge para Windows',
+        text: 'Instalador de Printer Bridge. Extrae el ZIP y ejecuta install.ps1 como administrador.',
+        files: [XFile(file.path, mimeType: 'application/zip')],
+      ));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo preparar el instalador integrado: $error')),
+      );
+    }
   }
+
   Future<void> _discoverBluetoothPrinters() async {
+    setState(() => printerScanBusy = true);
     try {
       final devices = await DirectPrinterService.pairedBluetoothPrinters();
       if (!mounted) return;
-      final chosen = await showModalBottomSheet<BluetoothInfo>(context: context, showDragHandle: true, builder: (ctx) => ListView(shrinkWrap: true, children: devices.map((d) => ListTile(title: Text(d.name), subtitle: Text(d.macAdress), onTap: () => Navigator.pop(ctx, d))).toList()));
+      if (devices.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('No hay impresoras emparejadas. Vincula primero la impresora desde Ajustes de Bluetooth.'),
+        ));
+        return;
+      }
+      final chosen = await showModalBottomSheet<BluetoothInfo>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('Dispositivos Bluetooth emparejados')),
+            ...devices.map((device) => ListTile(
+              leading: const Icon(Icons.bluetooth, color: eShokPurple),
+              title: Text(device.name.isEmpty ? 'Impresora Bluetooth' : device.name),
+              subtitle: Text(device.macAdress),
+              onTap: () => Navigator.pop(ctx, device),
+            )),
+          ],
+        )),
+      );
       if (chosen == null || !mounted) return;
-      final key = await showModalBottomSheet<String>(context: context, showDragHandle: true, builder: (ctx) => Column(mainAxisSize: MainAxisSize.min, children: _printDestinations.map((k) => ListTile(title: Text(k), onTap: () => Navigator.pop(ctx, k))).toList()));
-      if (key != null && mounted) setState(() { _bluetoothMacs[key] = chosen.macAdress; _bluetoothNames[key] = chosen.name; _printRoutes[key] = 'bluetooth'; });
-    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Bluetooth: $e'))); }
+      setState(() {
+        _bluetoothMacs[selectedDestination] = chosen.macAdress;
+        _bluetoothNames[selectedDestination] = chosen.name;
+        _printRoutes[selectedDestination] = 'bluetooth';
+      });
+      await _save();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error')),
+      );
+    } finally {
+      if (mounted) setState(() => printerScanBusy = false);
+    }
   }
-  Widget _destinationRouteCard(String key, String title, String description) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-      Text(description, style: const TextStyle(fontSize: 11)),
-      DropdownButtonFormField<String>(initialValue: _printRoutes[key], decoration: const InputDecoration(labelText: 'Método'), items: const [DropdownMenuItem(value: 'system', child: Text('Android / oficina')), DropdownMenuItem(value: 'bridge', child: Text('Printer Bridge Windows')), DropdownMenuItem(value: 'bluetooth', child: Text('Bluetooth ESC/POS')), DropdownMenuItem(value: 'tcp', child: Text('Wi-Fi / Ethernet TCP/IP'))], onChanged: (v) => setState(() => _printRoutes[key] = v ?? 'system')),
-      if (_printRoutes[key] == 'bluetooth') Text('${_bluetoothNames[key]} · ${_bluetoothMacs[key]}'),
-      if (_printRoutes[key] == 'tcp') TextField(controller: _tcpHosts[key], decoration: const InputDecoration(labelText: 'IP de impresora')),
-      if (_printRoutes[key] == 'tcp') TextField(controller: _tcpPorts[key], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Puerto TCP', hintText: '9100')),
-      if (_printRoutes[key] == 'tcp' || _printRoutes[key] == 'bluetooth') DropdownButtonFormField<String>(initialValue: _directWidths[key], decoration: const InputDecoration(labelText: 'Papel'), items: const [DropdownMenuItem(value: '58', child: Text('58 mm')), DropdownMenuItem(value: '80', child: Text('80 mm'))], onChanged: (v) => setState(() => _directWidths[key] = v ?? '80')),
-    ]);
-  }
-  Widget _printersPanel() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _sectionTitle('Impresoras conectadas a esta PC',
-        'Servicio gratuito de Windows. Comparte impresoras USB, Bluetooth o de red en la LAN, sin App Manager.'),
+
+  Widget _destinationPicker() => DropdownButtonFormField<String>(
+    initialValue: selectedDestination,
+    decoration: const InputDecoration(labelText: 'Asignar para'),
+    items: const [
+      DropdownMenuItem(value: 'pos', child: Text('Ticket de venta POS')),
+      DropdownMenuItem(value: 'service', child: Text('Orden de servicio')),
+      DropdownMenuItem(value: 'labels', child: Text('Etiqueta de equipo')),
+      DropdownMenuItem(value: 'quote', child: Text('Cotización')),
+      DropdownMenuItem(value: 'documents', child: Text('Documentos')),
+    ],
+    onChanged: (value) => setState(() => selectedDestination = value ?? 'pos'),
+  );
+
+  Widget _connectionTabs() => SegmentedButton<String>(
+    showSelectedIcon: false,
+    selected: {activeConnectionPanel},
+    segments: const [
+      ButtonSegment(value: 'bluetooth', icon: Icon(Icons.bluetooth), label: Text('Bluetooth')),
+      ButtonSegment(value: 'bridge', icon: Icon(Icons.desktop_windows_outlined), label: Text('Bridge')),
+      ButtonSegment(value: 'network', icon: Icon(Icons.wifi), label: Text('Wi-Fi / TCP')),
+    ],
+    onSelectionChanged: (value) => setState(() => activeConnectionPanel = value.first),
+  );
+
+  Widget _bluetoothPanel() => GlassCard(child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Text('Impresoras Bluetooth', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+      _destinationPicker(),
+      const SizedBox(height: 8),
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(14)),
+        child: Row(children: [
+          const Icon(Icons.bluetooth_connected, color: eShokPurple, size: 24),
+          const SizedBox(width: 10),
+          Expanded(child: Text(
+            (_bluetoothNames[selectedDestination] ?? '').isEmpty
+              ? 'Sin impresora asignada'
+              : '${_bluetoothNames[selectedDestination]}  ·  ${_bluetoothMacs[selectedDestination]}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          )),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      DropdownButtonFormField<String>(
+        initialValue: _directWidths[selectedDestination],
+        decoration: const InputDecoration(labelText: 'Papel térmico'),
+        items: const [
+          DropdownMenuItem(value: '58', child: Text('58 mm')),
+          DropdownMenuItem(value: '80', child: Text('80 mm')),
+        ],
+        onChanged: (value) => setState(() => _directWidths[selectedDestination] = value ?? '80'),
+      ),
+      const SizedBox(height: 10),
+      FilledButton.icon(
+        onPressed: printerScanBusy ? null : _discoverBluetoothPrinters,
+        icon: printerScanBusy
+          ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.search),
+        label: const Text('Buscar dispositivos emparejados'),
+      ),
+      TextButton.icon(
+        onPressed: () async {
+          setState(() { _bluetoothMacs[selectedDestination] = ''; _bluetoothNames[selectedDestination] = ''; if (_printRoutes[selectedDestination] == 'bluetooth') _printRoutes[selectedDestination] = 'system'; });
+          await _save();
+        },
+        icon: const Icon(Icons.link_off),
+        label: const Text('Quitar asignación'),
+      ),
+    ],
+  ));
+
+  Widget _bridgePanel() => GlassCard(child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Text('Printer Bridge para Windows', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+      FilledButton.icon(
+        onPressed: _openPrinterBridgeDownload,
+        icon: const Icon(Icons.download_rounded),
+        label: const Text('Descargar instalador integrado'),
+      ),
+      const SizedBox(height: 12),
       TextField(controller: bridgeUrl, keyboardType: TextInputType.url,
-        decoration: const InputDecoration(labelText: 'Dirección del puente', hintText: 'http://192.168.1.20:8790')),
+        decoration: const InputDecoration(labelText: 'Dirección del Bridge', hintText: 'http://192.168.1.20:8790')),
       const SizedBox(height: 8),
       TextField(controller: bridgeToken, obscureText: true,
-        decoration: const InputDecoration(labelText: 'Token de acceso de la PC')),
+        decoration: const InputDecoration(labelText: 'Token de acceso')),
       const SizedBox(height: 8),
       TextField(controller: bridgeAdminToken, obscureText: true,
-        decoration: const InputDecoration(labelText: 'Clave de administrador del Bridge')),
-      const SizedBox(height: 8),
+        decoration: const InputDecoration(labelText: 'Clave de administrador')),
+      const SizedBox(height: 10),
       Row(children: [
-        Expanded(child: OutlinedButton.icon(
+        Expanded(child: FilledButton.icon(
           onPressed: bridgeBusy ? null : _connectPrinterBridge,
           icon: bridgeBusy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link),
-          label: const Text('Conectar y buscar'),
+          label: const Text('Conectar'),
         )),
-        if (bridgePrinters.isNotEmpty) ...[
-          const SizedBox(width: 8),
-          Expanded(child: FilledButton.tonalIcon(
-            onPressed: bridgeBusy ? null : _saveBridgeAssignments,
-            icon: const Icon(Icons.save_outlined),
-            label: const Text('Guardar asignación'),
-          )),
-        ],
+        const SizedBox(width: 8),
+        Expanded(child: OutlinedButton.icon(
+          onPressed: bridgeBusy ? null : _saveBridgeAssignments,
+          icon: const Icon(Icons.save_outlined),
+          label: const Text('Guardar Bridge'),
+        )),
       ]),
       if (bridgePrinters.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        _bridgePrinterField('pos', 'Impresora de venta POS', 'Puede compartir equipo con órdenes.'),
-        _bridgePrinterField('service', 'Impresora de órdenes', 'Ticket térmico o media carta.'),
-        _bridgePrinterField('labels', 'Impresora de etiquetas', 'Asignación independiente.'),
-        _bridgePrinterField('documents', 'Impresora de documentos', 'Formatos grandes y documentos de oficina.'),
+        const SizedBox(height: 12),
+        _destinationPicker(),
+        _bridgePrinterField(selectedDestination,
+          selectedDestination == 'pos' ? 'Impresora POS' :
+          selectedDestination == 'service' ? 'Impresora de órdenes' :
+          selectedDestination == 'labels' ? 'Impresora de etiquetas' :
+          selectedDestination == 'quote' ? 'Impresora de cotizaciones' : 'Impresora de documentos',
+          ''),
+        FilledButton.icon(
+          onPressed: () async {
+            setState(() => _printRoutes[selectedDestination] = 'bridge');
+            await _save();
+            await _saveBridgeAssignments();
+          },
+          icon: const Icon(Icons.check_circle_outline),
+          label: const Text('Asignar Bridge a este destino'),
+        ),
       ],
-      const Divider(height: 24),
-      _sectionTitle('Rutas de impresión por destino',
-        'Configura por separado POS, órdenes y etiquetas. Cada uno puede usar Bridge, Bluetooth, TCP/IP o el servicio de impresión Android.'),
-      OutlinedButton.icon(onPressed: _openPrinterBridgeDownload, icon: const Icon(Icons.download_rounded), label: const Text('Descargar Printer Bridge para Windows')),
-      OutlinedButton.icon(onPressed: _discoverBluetoothPrinters, icon: const Icon(Icons.bluetooth_searching), label: const Text('Buscar impresoras Bluetooth emparejadas')),
-      _destinationRouteCard('pos', 'Ticket de venta POS', 'Impresora independiente para ventas.'),
-      _destinationRouteCard('service', 'Orden de servicio', 'Puede usar una impresora distinta.'),
-      _destinationRouteCard('labels', 'Etiquetas de órdenes', 'Asignación independiente.'),
-      _destinationRouteCard('documents', 'Documentos y formatos grandes', 'Impresora de oficina, PDF o cola de Windows.'),
-      const SizedBox(height: 12),
-      const Text('Para impresoras grandes, láser o formatos de oficina, selecciona Impresión Android o Printer Bridge.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
-    ])),
-  ]);
+    ],
+  ));
+
+  Widget _networkPanel() => GlassCard(child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Text('Impresoras Wi-Fi / Ethernet', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+      _destinationPicker(),
+      TextField(controller: _tcpHosts[selectedDestination],
+        keyboardType: TextInputType.url,
+        decoration: const InputDecoration(labelText: 'IP o nombre de host', hintText: '192.168.1.100')),
+      const SizedBox(height: 8),
+      TextField(controller: _tcpPorts[selectedDestination],
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(labelText: 'Puerto TCP', hintText: '9100')),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        initialValue: _directWidths[selectedDestination],
+        decoration: const InputDecoration(labelText: 'Papel térmico ESC/POS'),
+        items: const [
+          DropdownMenuItem(value: '58', child: Text('58 mm')),
+          DropdownMenuItem(value: '80', child: Text('80 mm')),
+        ],
+        onChanged: (value) => setState(() => _directWidths[selectedDestination] = value ?? '80'),
+      ),
+      const SizedBox(height: 10),
+      FilledButton.icon(
+        onPressed: () async {
+          final host = _tcpHosts[selectedDestination]!.text.trim();
+          final port = int.tryParse(_tcpPorts[selectedDestination]!.text.trim());
+          if (host.isEmpty || port == null || port < 1 || port > 65535) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Captura una IP y un puerto TCP válido.')));
+            return;
+          }
+          setState(() => _printRoutes[selectedDestination] = 'tcp');
+          await _save();
+        },
+        icon: const Icon(Icons.save_outlined),
+        label: const Text('Guardar impresora de red'),
+      ),
+      TextButton.icon(
+        onPressed: () async {
+          setState(() { _tcpHosts[selectedDestination]!.clear(); _printRoutes[selectedDestination] = 'system'; });
+          await _save();
+        },
+        icon: const Icon(Icons.link_off),
+        label: const Text('Quitar asignación'),
+      ),
+    ],
+  ));
+
+  Widget _printersPanel() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _connectionTabs(),
+      const SizedBox(height: 10),
+      if (activeConnectionPanel == 'bluetooth') _bluetoothPanel(),
+      if (activeConnectionPanel == 'bridge') _bridgePanel(),
+      if (activeConnectionPanel == 'network') _networkPanel(),
+      const SizedBox(height: 10),
+      GlassCard(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Métodos asignados', style: TextStyle(fontWeight: FontWeight.w900)),
+          for (final key in _printDestinations)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                Expanded(child: Text(key == 'pos' ? 'Ticket POS' : key == 'service' ? 'Orden' : key == 'labels' ? 'Etiqueta' : key == 'quote' ? 'Cotización' : 'Documentos')),
+                Text(switch (_printRoutes[key]) {
+                  'bridge' => 'Bridge',
+                  'bluetooth' => 'Bluetooth',
+                  'tcp' => 'Wi-Fi / TCP',
+                  _ => 'Android',
+                }, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: eShokPurple)),
+              ]),
+            ),
+        ],
+      )),
+    ],
+  );
 
   Widget _ticketsPanel() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
