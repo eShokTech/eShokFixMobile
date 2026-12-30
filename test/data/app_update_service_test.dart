@@ -106,13 +106,13 @@ void main() {
       final payload = releasePayload();
       final baseSha = List.filled(64, 'b').join();
       final patchSha = List.filled(64, 'c').join();
-      payload['body'] = 'Version: 0.0.1.0122\nDelta-From-Version-Code: 1845\nDelta-From-APK-SHA256: \${baseSha}\nDelta-Asset-Name: eShokFix-Mobile-update.bsdiff';
+      payload['body'] = 'Version: 0.0.1.0122\nDelta-From-Version-Code: 1845\nDelta-From-APK-SHA256: ${baseSha}\nDelta-Asset-Name: eShokFix-Mobile-update.bsdiff';
       (payload['assets'] as List).add({
         'name': 'eShokFix-Mobile-update.bsdiff',
         'browser_download_url':
             'https://github.com/eShokTech/eShokFixMobile/releases/download/mobile-1846/eShokFix-Mobile-update.bsdiff',
         'size': 4096,
-        'digest': 'sha256:\${patchSha}',
+        'digest': 'sha256:${patchSha}',
       });
 
       final release = AppUpdateService.parseLatestReleasePayload(payload);
@@ -128,13 +128,13 @@ void main() {
       final payload = releasePayload();
       final baseSha = List.filled(64, 'b').join();
       final patchSha = List.filled(64, 'c').join();
-      payload['body'] = 'Version: 0.0.1.0122\nDelta-From-Version-Code: 1847\nDelta-From-APK-SHA256: \${baseSha}\nDelta-Asset-Name: eShokFix-Mobile-update.bsdiff';
+      payload['body'] = 'Version: 0.0.1.0122\nDelta-From-Version-Code: 1847\nDelta-From-APK-SHA256: ${baseSha}\nDelta-Asset-Name: eShokFix-Mobile-update.bsdiff';
       (payload['assets'] as List).add({
         'name': 'eShokFix-Mobile-update.bsdiff',
         'browser_download_url':
             'https://github.com/eShokTech/eShokFixMobile/releases/download/mobile-1846/eShokFix-Mobile-update.bsdiff',
         'size': 4096,
-        'digest': 'sha256:' + patchSha,
+        'digest': 'sha256:$patchSha',
       });
 
       final release = AppUpdateService.parseLatestReleasePayload(payload);

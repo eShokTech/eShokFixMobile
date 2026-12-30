@@ -70,7 +70,7 @@ class AppUpdateService {
 
   static String? _releaseField(String body, String field) {
     final match = RegExp(
-      '^'\${RegExp.escape(field)}:[ \\t]*(.*?)[ \\t]*,
+      '${RegExp.escape(field)}:[ \\t]*(.*?)[ \\t]*$'
       multiLine: true,
     ).firstMatch(body);
     final value = match?.group(1)?.trim();
@@ -176,7 +176,7 @@ class AppUpdateService {
         rawDeltaName == _deltaAssetName &&
         deltaUri != null &&
         _isTrustedAssetUri(deltaUri) &&
-        deltaUri.path.endsWith('/\${tag}/\$_deltaAssetName') &&
+        deltaUri.path.endsWith('/${tag}/\$_deltaAssetName') &&
         deltaRawSize is num &&
         deltaRawSize > 0 &&
         deltaRawSize < size &&
@@ -221,7 +221,7 @@ class AppUpdateService {
       final body = await response.transform(utf8.decoder).join();
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException(
-          'El servicio de actualizaciones respondió con un error (HTTP \${response.statusCode}).',
+          'El servicio de actualizaciones respondió con un error (HTTP ${response.statusCode}).',
         );
       }
       final decoded = jsonDecode(body);
@@ -267,7 +267,7 @@ class AppUpdateService {
                 onProgress: onProgress,
               );
               final directory = await getTemporaryDirectory();
-              rebuilt = File('\${directory.path}/eShokFix-update-delta.apk');
+              rebuilt = File('${directory.path}/eShokFix-update-delta.apk');
               if (await rebuilt.exists()) await rebuilt.delete();
               await Bsdiff40Applier.apply(
                 oldFile: baseFile,
@@ -340,12 +340,12 @@ class AppUpdateService {
       if (response.statusCode != HttpStatus.ok) {
         await response.drain<void>();
         throw HttpException(
-          'No se pudo descargar el archivo de actualización (HTTP \${response.statusCode}).',
+          'No se pudo descargar el archivo de actualización (HTTP ${response.statusCode}).',
         );
       }
 
       final directory = await getTemporaryDirectory();
-      file = File('\${directory.path}/\$fileName');
+      file = File('${directory.path}/\$fileName');
       if (await file.exists()) await file.delete();
       final sink = file.openWrite();
       final totalBytes = response.contentLength > 0
@@ -531,7 +531,7 @@ class AppUpdateService {
         rawDeltaName == _deltaAssetName &&
         deltaUri != null &&
         _isTrustedAssetUri(deltaUri) &&
-        deltaUri.path.endsWith('/' + tag + '/' + _deltaAssetName) &&
+        deltaUri.path.endsWith('/$tag/$_deltaAssetName') &&
         deltaRawSize is num &&
         deltaRawSize > 0 &&
         deltaRawSize < size &&
@@ -576,8 +576,7 @@ class AppUpdateService {
       final body = await response.transform(utf8.decoder).join();
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException(
-          'El servicio de actualizaciones respondió con un error (HTTP ' +
-              response.statusCode.toString() + ').',
+          'El servicio de actualizaciones respondió con un error (HTTP ${response.statusCode}).',
         );
       }
       final decoded = jsonDecode(body);
@@ -623,7 +622,7 @@ class AppUpdateService {
                 onProgress: onProgress,
               );
               final directory = await getTemporaryDirectory();
-              rebuilt = File(directory.path + '/eShokFix-update-delta.apk');
+              rebuilt = File('${directory.path}/eShokFix-update-delta.apk');
               if (await rebuilt.exists()) await rebuilt.delete();
               await Bsdiff40Applier.apply(
                 oldFile: baseFile,
@@ -696,13 +695,12 @@ class AppUpdateService {
       if (response.statusCode != HttpStatus.ok) {
         await response.drain<void>();
         throw HttpException(
-          'No se pudo descargar el archivo de actualización (HTTP ' +
-              response.statusCode.toString() + ').',
+          'No se pudo descargar el archivo de actualización (HTTP ${response.statusCode}).',
         );
       }
 
       final directory = await getTemporaryDirectory();
-      file = File(directory.path + '/' + fileName);
+      file = File('${directory.path}/$fileName');
       if (await file.exists()) await file.delete();
       final sink = file.openWrite();
       final totalBytes = response.contentLength > 0
