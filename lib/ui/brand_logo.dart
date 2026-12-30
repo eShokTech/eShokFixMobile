@@ -56,7 +56,14 @@ class _CircuitStartupSplashState extends State<CircuitStartupSplash>
             animation: _controller,
             builder: (context, _) => CustomPaint(
               size: Size.infinite,
-              painter: _StartupCircuitPainter(progress: _controller.value),
+              painter: LoginCircuitPainter(
+                progress: _controller.value,
+                chipRect: Rect.fromCenter(
+                  center: Offset(size.width / 2, size.height / 2),
+                  width: 156,
+                  height: 156,
+                ),
+              ),
             ),
           ),
           AnimatedBuilder(
@@ -82,31 +89,31 @@ class _CircuitStartupSplashState extends State<CircuitStartupSplash>
   );
 }
 
-class _StartupCircuitPainter extends CustomPainter {
-  const _StartupCircuitPainter({required this.progress});
+/// Shared circuit-light painter used by both login and cold-start animation.
+class LoginCircuitPainter extends CustomPainter {
+  const LoginCircuitPainter({required this.progress, required this.chipRect});
 
   final double progress;
-  static const Color _trace = Color(0x246C4AB6);
+  final Rect? chipRect;
+
+  static const Color _trace = Color(0x1D6C4AB6);
   static const Color _glow = Color(0xFF9B79F2);
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final center = size.center(Offset.zero);
-    final iconBounds = Rect.fromCenter(
-      center: center,
-      width: 156,
-      height: 156,
-    );
+    final chip = chipRect;
+    if (chip == null || size.isEmpty) return;
+
+    final insetChip = chip.inflate(5);
     final targets = <Offset>[
-      Offset(iconBounds.left + 35, iconBounds.top),
-      Offset(center.dx, iconBounds.top),
-      Offset(iconBounds.right - 35, iconBounds.top),
-      Offset(iconBounds.right, center.dy - 35),
-      Offset(iconBounds.right, center.dy + 35),
-      Offset(iconBounds.left + 35, iconBounds.bottom),
-      Offset(center.dx, iconBounds.bottom),
-      Offset(iconBounds.left, center.dy),
+      Offset(insetChip.left + insetChip.width * .22, insetChip.top),
+      Offset(insetChip.center.dx, insetChip.top),
+      Offset(insetChip.right - insetChip.width * .22, insetChip.top),
+      Offset(insetChip.right, insetChip.top + insetChip.height * .28),
+      Offset(insetChip.right, insetChip.bottom - insetChip.height * .28),
+      Offset(insetChip.left + insetChip.width * .22, insetChip.bottom),
+      Offset(insetChip.center.dx, insetChip.bottom),
+      Offset(insetChip.left, insetChip.top + insetChip.height * .5),
     ];
     final starts = <Offset>[
       Offset(size.width * .08, 0),
@@ -118,7 +125,8 @@ class _StartupCircuitPainter extends CustomPainter {
       Offset(size.width * .76, size.height),
       Offset(0, size.height * .56),
     ];
-    final base = Paint()
+
+    final basePaint = Paint()
       ..color = _trace
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.15
@@ -127,47 +135,77 @@ class _StartupCircuitPainter extends CustomPainter {
     final pulsePaint = Paint()
       ..color = _glow
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
+      ..strokeWidth = 2.1
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
 
     for (var i = 0; i < starts.length; i++) {
-      final path = Path()..moveTo(starts[i].dx, starts[i].dy);
-      if (i.isEven) {
-        final bendX = starts[i].dx + (targets[i].dx - starts[i].dx) * .52;
-        path.lineTo(bendX, starts[i].dy);
-        path.lineTo(bendX, targets[i].dy);
-      } else {
-        final bendY = starts[i].dy + (targets[i].dy - starts[i].dy) * .48;
-        path.lineTo(starts[i].dx, bendY);
-        path.lineTo(targets[i].dx, bendY);
-      }
-      path.lineTo(targets[i].dx, targets[i].dy);
-      canvas.drawPath(path, base);
-
+      final path = _route(starts[i], targets[i], i);
+      canvas.drawPath(path, basePaint);
       final metric = path.computeMetrics().first;
-      final phase = (progress + i * .125) % 1.0;
-      final distance = metric.length * phase;
-      final tail = (distance - 42).clamp(0.0, metric.length);
-      canvas.drawPath(metric.extractPath(tail, distance), pulsePaint);
-      final point = metric.getTangentForOffset(distance)?.position;
-      if (point != null) {
-        canvas.drawCircle(
-          point,
-          2.5,
-          Paint()..color = _glow.withValues(alpha: .8),
-        );
+      final distance = metric.length * progress.clamp(0.0, 1.0);
+      if (distance > 0) {
+        final pulse = Path()
+          ..addPath(
+            metric.extractPath(
+              (distance - 34).clamp(0.0, distance),
+              distance,
+            ),
+            Offset.zero,
+          );
+        canvas.drawPath(pulse, pulsePaint);
+        final point = metric.getTangentForOffset(distance)?.position;
+        if (point != null) {
+          canvas.drawCircle(
+            point,
+            2.4,
+            Paint()..color = _glow.withValues(alpha: .75),
+          );
+        }
       }
     }
 
-    final halo = Paint()
-      ..color = _glow.withValues(alpha: .10 + (.07 * (1 - (progress - .5).abs() * 2)))
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22);
-    canvas.drawCircle(center, 92, halo);
+    final glowStrength = ((progress - .72) / .28).clamp(0.0, 1.0);
+    if (glowStrength > 0) {
+      final border = RRect.fromRectAndRadius(
+        chip.inflate(3),
+        const Radius.circular(25),
+      );
+      canvas.drawRRect(
+        border,
+        Paint()
+          ..color = _glow.withValues(alpha: .22 * glowStrength)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+      );
+      canvas.drawRRect(
+        border,
+        Paint()
+          ..color = _glow.withValues(alpha: .72 * glowStrength)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+  }
+
+  Path _route(Offset start, Offset end, int index) {
+    final path = Path()..moveTo(start.dx, start.dy);
+    if (index.isEven) {
+      final bendX = start.dx + (end.dx - start.dx) * .52;
+      path.lineTo(bendX, start.dy);
+      path.lineTo(bendX, end.dy);
+    } else {
+      final bendY = start.dy + (end.dy - start.dy) * .48;
+      path.lineTo(start.dx, bendY);
+      path.lineTo(end.dx, bendY);
+    }
+    path.lineTo(end.dx, end.dy);
+    return path;
   }
 
   @override
-  bool shouldRepaint(covariant _StartupCircuitPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+  bool shouldRepaint(covariant LoginCircuitPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.chipRect != chipRect;
 }
