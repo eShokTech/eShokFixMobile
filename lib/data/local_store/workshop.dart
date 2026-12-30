@@ -1470,6 +1470,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
   Future<Map<String, Object?>?> latestDiagnosticReport(int orderId) async {
     requirePermission('orders.view');
