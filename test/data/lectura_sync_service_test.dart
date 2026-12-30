@@ -233,6 +233,33 @@ void main() {
     expect(syncedClients, isNotEmpty);
   });
 
+  test('periodic server-status reconciliation pulls changes missed by live notifications', () async {
+    final liveService = service(
+      livePollInterval: const Duration(minutes: 1),
+      reconciliationInterval: const Duration(milliseconds: 25),
+    );
+
+    liveService.startLiveSync(store);
+    var remoteClients = <Map<String, Object?>>[];
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    try {
+      while (DateTime.now().isBefore(deadline)) {
+        remoteClients = await store.db.query(
+          'clients',
+          where: 'phone=?',
+          whereArgs: ['8991234567'],
+        );
+        if (remoteClients.isNotEmpty) break;
+        await Future.delayed(const Duration(milliseconds: 25));
+      }
+    } finally {
+      await liveService.stopLiveSync();
+    }
+
+    expect(remoteClients, hasLength(1));
+    expect(remoteClients.single['name'], 'Cliente recibido');
+  });
+
   test('pushes local clients with stable IDs and applies remote clients', () async {
     await store.saveClient(
       name: 'Cliente local',
