@@ -1808,7 +1808,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       value: value, onChanged: loaded ? onChanged : null,
     );
 
-  Widget _sectionTitle(String title, String subtitle) => Padding(
+  Widget _sectionTitle(String title, String _) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
