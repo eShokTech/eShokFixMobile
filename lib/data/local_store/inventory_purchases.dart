@@ -67,6 +67,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
         imported++;
       }
     });
+    if (imported > 0) notifyDataChanged();
     return {'imported': imported, 'duplicates': duplicates, 'invalid': invalid};
   }
 
@@ -143,7 +144,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
       'location': location.trim(),
       'updated_at': now,
     };
-    return db.transaction((tx) async {
+    final result = await db.transaction((tx) async {
       late final int itemId;
       final creating = id == null;
       if (creating) {
@@ -204,6 +205,8 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
       });
       return itemId;
     });
+    notifyDataChanged();
+    return result;
   }
   Future<List<Map<String, Object?>>> inventoryPriceHistory(int itemId) {
     requirePermission('inventory.cost.view');
@@ -267,7 +270,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
       'email': email.trim(), 'tax_id': taxId.trim(), 'address': address.trim(),
       'notes': notes.trim(), 'updated_at': now,
     };
-    return db.transaction((tx) async {
+    final result = await db.transaction((tx) async {
       late final int supplierId;
       if (id == null) {
         supplierId = await tx.insert('suppliers', {...data, 'created_at': now});
@@ -290,6 +293,8 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
       });
       return supplierId;
     });
+    notifyDataChanged();
+    return result;
   }
   Future<List<Map<String, Object?>>> purchases({String query = ''}) async {
     requirePermission('purchases.view');
@@ -362,7 +367,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
         : (tender.isEmpty ? paymentMethod : tender.first['method'] as String);
     final now = _now();
 
-    return db.transaction((tx) async {
+    final result = await db.transaction((tx) async {
       final supplier = await tx.query('suppliers', columns: ['id'],
         where: 'id=?', whereArgs: [supplierId], limit: 1);
       if (supplier.isEmpty) throw StateError('El proveedor seleccionado ya no existe.');
@@ -449,6 +454,8 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
       });
       return purchaseId;
     });
+    notifyDataChanged();
+    return result;
   }
   Future<void> recordPurchasePayment(
     int purchaseId,
@@ -537,6 +544,7 @@ extension LocalStoreInventoryPurchaseOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
 
 
