@@ -273,6 +273,10 @@ jobs:
             echo "Current build signer: $CURRENT_CERT"
             test -n "$PREVIOUS_CERT" && test "$PREVIOUS_CERT" = "$CURRENT_CERT"
             echo "PASS: new APK uses the exact signer of the last published APK."
+          else
+            echo "::error::No previous stable APK found; refusing to claim in-place update compatibility."
+            exit 1
+          fi
 
       - name: Build differential update package
         id: delta
