@@ -1388,16 +1388,16 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   bool printerScanBusy = false;
   bool bridgeBusy = false;
   bool _bluetoothBusy = false;
-  final Map<String, String> _printRoutes = {'pos':'system','service':'system','labels':'system'};
+  final Map<String, String> _printRoutes = {'pos':'system','service':'system','labels':'system','documents':'system'};
   final Map<String, TextEditingController> _tcpHosts = {
-    'pos': TextEditingController(), 'service': TextEditingController(), 'labels': TextEditingController(),
+    'pos': TextEditingController(), 'service': TextEditingController(), 'labels': TextEditingController(), 'documents': TextEditingController(),
   };
   final Map<String, TextEditingController> _tcpPorts = {
-    'pos': TextEditingController(text: '9100'), 'service': TextEditingController(text: '9100'), 'labels': TextEditingController(text: '9100'),
+    'pos': TextEditingController(text: '9100'), 'service': TextEditingController(text: '9100'), 'labels': TextEditingController(text: '9100'), 'documents': TextEditingController(text: '9100'),
   };
-  final Map<String, String> _bluetoothMacs = {'pos':'','service':'','labels':''};
+  final Map<String, String> _bluetoothMacs = {'pos':'','service':'','labels':'','documents':''};
   final Map<String, String> _bluetoothNames = {'pos':'','service':'','labels':''};
-  final Map<String, String> _directWidths = {'pos':'80','service':'80','labels':'58'};
+  final Map<String, String> _directWidths = {'pos':'80','service':'80','labels':'58','documents':'80'};
   List<String> bridgePrinters = <String>[];
   Map<String, String> bridgeAssignments = <String, String>{'pos': '', 'service': '', 'labels': ''};
   String activePanel = 'printers';
@@ -1562,11 +1562,17 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       bridgeToken.text = savedBridgeToken;
       bridgeAdminToken.text = savedBridgeAdminToken;
       for (var i = 0; i < 3; i++) { _printRoutes[['pos','service','labels'][i]] = routeValues[i]; }
+      _printRoutes['documents'] = routeValues[18];
       for (var i = 0; i < 3; i++) { _tcpHosts[['pos','service','labels'][i]]!.text = routeValues[3+i]; }
+      _tcpHosts['documents']!.text = routeValues[19];
       for (var i = 0; i < 3; i++) { _tcpPorts[['pos','service','labels'][i]]!.text = routeValues[6+i]; }
+      _tcpPorts['documents']!.text = routeValues[20];
       for (var i = 0; i < 3; i++) { _bluetoothMacs[['pos','service','labels'][i]] = routeValues[9+i]; }
+      _bluetoothMacs['documents'] = routeValues[21];
       for (var i = 0; i < 3; i++) { _bluetoothNames[['pos','service','labels'][i]] = routeValues[12+i]; }
+      _bluetoothNames['documents'] = routeValues[22];
       for (var i = 0; i < 3; i++) { _directWidths[['pos','service','labels'][i]] = routeValues[15+i]; }
+      _directWidths['documents'] = routeValues[23];
       loaded = true;
     });
   }
@@ -1585,12 +1591,12 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       'print.service_printer_name': servicePrinterName,
       'print.service_format': serviceFormat,
       'print.bridge_url': bridgeUrl.text.trim(),
-      for (final key in ['pos','service','labels']) 'print.route.$key': _printRoutes[key] ?? 'system',
-      for (final key in ['pos','service','labels']) 'print.tcp.$key.host': _tcpHosts[key]!.text.trim(),
-      for (final key in ['pos','service','labels']) 'print.tcp.$key.port': _tcpPorts[key]!.text.trim(),
-      for (final key in ['pos','service','labels']) 'print.bluetooth.$key.mac': _bluetoothMacs[key] ?? '',
-      for (final key in ['pos','service','labels']) 'print.bluetooth.$key.name': _bluetoothNames[key] ?? '',
-      for (final key in ['pos','service','labels']) 'print.bluetooth.$key.width': _directWidths[key] ?? '80',
+      for (final key in ['pos','service','labels','documents']) 'print.route.$key': _printRoutes[key] ?? 'system',
+      for (final key in ['pos','service','labels','documents']) 'print.tcp.$key.host': _tcpHosts[key]!.text.trim(),
+      for (final key in ['pos','service','labels','documents']) 'print.tcp.$key.port': _tcpPorts[key]!.text.trim(),
+      for (final key in ['pos','service','labels','documents']) 'print.bluetooth.$key.mac': _bluetoothMacs[key] ?? '',
+      for (final key in ['pos','service','labels','documents']) 'print.bluetooth.$key.name': _bluetoothNames[key] ?? '',
+      for (final key in ['pos','service','labels','documents']) 'print.bluetooth.$key.width': _directWidths[key] ?? '80',
       'print.paper_width': paper,
       'print.alignment': alignment,
       'print.show_logo': showLogo ? '1' : '0',
@@ -2030,6 +2036,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       _destinationRouteCard('pos', 'Ticket de venta POS', 'Impresora independiente para ventas.'),
       _destinationRouteCard('service', 'Orden de servicio', 'Puede usar una impresora distinta.'),
       _destinationRouteCard('labels', 'Etiquetas de órdenes', 'Asignación independiente.'),
+      _destinationRouteCard('documents', 'Documentos y formatos grandes', 'Impresora de oficina, PDF o cola de Windows.'),
       const SizedBox(height: 12),
       const Text('Para impresoras grandes, láser o formatos de oficina, selecciona Impresión Android o Printer Bridge.', style: TextStyle(fontSize: 11, color: Color(0xFF81778D))),
     ])),
