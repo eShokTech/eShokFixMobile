@@ -1970,7 +1970,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   }
 
   Future<void> _openPrinterBridgeDownload() async {
-    final uri = Uri.parse('https://github.com/eShokTech/eShokFixMobile/releases/tag/printer-bridge-latest');
+    final uri = Uri.parse('https://github.com/eShokTech/eShokFixMobile/releases/download/printer-bridge-latest/eShokFix-printer-bridge-win-x64.zip');
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
   Future<void> _discoverBluetoothPrinters() async {
