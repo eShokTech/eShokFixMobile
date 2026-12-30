@@ -2324,7 +2324,7 @@ Aclaraciones complementarias:
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    const SectionHeading('Tipos de garantía', subtitle: 'Define las reglas del taller. Cada servicio selecciona uno de estos tipos y eShokFix lo copia al expediente, registro y ticket.'),
+    const SectionHeading('Tipos de garantía', subtitle: 'Define las reglas y la duración base. El contador de días restantes aparece cuando una garantía ya fue activada en una orden o en el Centro de garantías.'),
     const SizedBox(height: 10),
     if (_loading)
       const Center(child: CircularProgressIndicator())
@@ -2338,7 +2338,7 @@ Aclaraciones complementarias:
             const Icon(Icons.verified_user_outlined, color: eShokPurple),
             const SizedBox(width: 8),
             Expanded(child: Text(_str(type['name']), style: const TextStyle(fontWeight: FontWeight.w900))),
-            Text('${_num(type['days']).round()} días', style: const TextStyle(color: eShokPurple, fontWeight: FontWeight.w900)),
+            Text('Vigencia: ${_num(type['days']).round()} días', style: const TextStyle(color: eShokPurple, fontWeight: FontWeight.w900)),
           ]),
           const SizedBox(height: 7),
           Text('Cubre: ${_str(type['coverage'])}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
