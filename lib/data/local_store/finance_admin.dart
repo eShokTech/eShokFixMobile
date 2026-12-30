@@ -148,6 +148,7 @@ extension LocalStoreFinanceAdminOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
   Future<List<Map<String, Object?>>> cashMovements() {
     requirePermission('cash.view'); return db.query('cash_movements', orderBy: 'id DESC', limit: 100); }
