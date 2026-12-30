@@ -845,6 +845,8 @@ class _EShokFixShellState extends State<EShokFixShell> with SingleTickerProvider
             : Text(
                 switch (_view) {
                   'nueva_orden' => 'Recibir equipo',
+                  'cotizacion' => 'Nueva cotización',
+                  'licencias' => 'Mi licencia',
                   'ordenes' => 'Órdenes',
                   'clientes' => 'Clientes',
                   'caja' || 'pos' => 'Punto de venta',
@@ -2383,7 +2385,6 @@ class _CotizacionPageState extends State<CotizacionPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-    appBar: AppBar(title: const Text('Nueva cotización')),
     body: SafeArea(child: Form(
       key: _formKey,
       child: ListView(
