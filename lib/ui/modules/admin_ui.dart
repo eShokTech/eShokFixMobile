@@ -1387,6 +1387,17 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   bool busy = false;
   bool printerScanBusy = false;
   bool bridgeBusy = false;
+  bool _bluetoothBusy = false;
+  final Map<String, String> _printRoutes = {'pos':'system','service':'system','labels':'system'};
+  final Map<String, TextEditingController> _tcpHosts = {
+    'pos': TextEditingController(), 'service': TextEditingController(), 'labels': TextEditingController(),
+  };
+  final Map<String, TextEditingController> _tcpPorts = {
+    'pos': TextEditingController(text: '9100'), 'service': TextEditingController(text: '9100'), 'labels': TextEditingController(text: '9100'),
+  };
+  final Map<String, String> _bluetoothMacs = {'pos':'','service':'','labels':''};
+  final Map<String, String> _bluetoothNames = {'pos':'','service':'','labels':''};
+  final Map<String, String> _directWidths = {'pos':'80','service':'80','labels':'58'};
   List<String> bridgePrinters = <String>[];
   Map<String, String> bridgeAssignments = <String, String>{'pos': '', 'service': '', 'labels': ''};
   String activePanel = 'printers';
@@ -1438,6 +1449,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     bridgeUrl.dispose();
     bridgeToken.dispose();
     bridgeAdminToken.dispose();
+    for (final controller in _tcpHosts.values) { controller.dispose(); }
+    for (final controller in _tcpPorts.values) { controller.dispose(); }
     super.dispose();
   }
 
@@ -1480,6 +1493,16 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       widget.store.setting('print.bridge_url'),
     ]);
     final savedBridgeToken = await appSecureStorage.read(key: 'eshokfix.printer_bridge.token') ?? '';
+    final routeValues = await Future.wait<String>([
+      widget.store.setting('print.route.pos', fallback: 'system'),
+      widget.store.setting('print.route.service', fallback: 'system'),
+      widget.store.setting('print.route.labels', fallback: 'system'),
+      widget.store.setting('print.tcp.pos.host'), widget.store.setting('print.tcp.service.host'), widget.store.setting('print.tcp.labels.host'),
+      widget.store.setting('print.tcp.pos.port', fallback: '9100'), widget.store.setting('print.tcp.service.port', fallback: '9100'), widget.store.setting('print.tcp.labels.port', fallback: '9100'),
+      widget.store.setting('print.bluetooth.pos.mac'), widget.store.setting('print.bluetooth.service.mac'), widget.store.setting('print.bluetooth.labels.mac'),
+      widget.store.setting('print.bluetooth.pos.name'), widget.store.setting('print.bluetooth.service.name'), widget.store.setting('print.bluetooth.labels.name'),
+      widget.store.setting('print.bluetooth.pos.width', fallback: '80'), widget.store.setting('print.bluetooth.service.width', fallback: '80'), widget.store.setting('print.bluetooth.labels.width', fallback: '58'),
+    ]);
     Map<String, Object?>? activeWarranty;
     try {
       final decoded = jsonDecode(warrantyRaw);
@@ -1538,6 +1561,12 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       bridgeUrl.text = values[33];
       bridgeToken.text = savedBridgeToken;
       bridgeAdminToken.text = savedBridgeAdminToken;
+      for (var i = 0; i < 3; i++) { _printRoutes[['pos','service','labels'][i]] = routeValues[i]; }
+      for (var i = 0; i < 3; i++) { _tcpHosts[['pos','service','labels'][i]]!.text = routeValues[3+i]; }
+      for (var i = 0; i < 3; i++) { _tcpPorts[['pos','service','labels'][i]]!.text = routeValues[6+i]; }
+      for (var i = 0; i < 3; i++) { _bluetoothMacs[['pos','service','labels'][i]] = routeValues[9+i]; }
+      for (var i = 0; i < 3; i++) { _bluetoothNames[['pos','service','labels'][i]] = routeValues[12+i]; }
+      for (var i = 0; i < 3; i++) { _directWidths[['pos','service','labels'][i]] = routeValues[15+i]; }
       loaded = true;
     });
   }
@@ -1556,6 +1585,12 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       'print.service_printer_name': servicePrinterName,
       'print.service_format': serviceFormat,
       'print.bridge_url': bridgeUrl.text.trim(),
+      for (final key in ['pos','service','labels']) 'print.route.$key': _printRoutes[key] ?? 'system',
+      for (final key in ['pos','service','labels']) 'print.tcp.$key.host': _tcpHosts[key]!.text.trim(),
+      for (final key in ['pos','service','labels']) 'print.tcp.$key.port': _tcpPorts[key]!.text.trim(),
+      for (final key in ['pos','service','labels']) 'print.bluetooth.$key.mac': _bluetoothMacs[key] ?? '',
+      for (final key in ['pos','service','labels']) 'print.bluetooth.$key.name': _bluetoothNames[key] ?? '',
+      for (final key in ['pos','service','labels']) 'print.bluetooth.$key.width': _directWidths[key] ?? '80',
       'print.paper_width': paper,
       'print.alignment': alignment,
       'print.show_logo': showLogo ? '1' : '0',
