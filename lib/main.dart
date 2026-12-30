@@ -15,6 +15,7 @@ import 'services/external_activity_session_guard.dart';
 import 'ui/auth_ui.dart';
 import 'ui/theme.dart';
 import 'ui/license_gate.dart';
+import 'ui/brand_logo.dart';
 
 const MethodChannel _sessionLifecycleChannel =
     MethodChannel('com.eshokfix.mobile/session_lifecycle');
@@ -129,7 +130,7 @@ class _StoreGateState extends State<StoreGate> {
           );
         }
         if (!snapshot.hasData) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const CircuitStartupSplash(message: 'Preparando el taller…');
         }
         return LicenseGate(
           licensedBuilder: (_) => AuthGate(store: snapshot.data!),
@@ -457,7 +458,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const CircuitStartupSplash(message: 'Preparando el taller…');
     }
     if (_error != null) {
       return Scaffold(body: Center(child: Padding(
