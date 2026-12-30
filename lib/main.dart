@@ -65,6 +65,7 @@ class _StoreGateState extends State<StoreGate> {
   late final Future<LocalStore> _storeFuture = _openStore();
 
   Future<LocalStore> _openStore() async {
+    final startupStartedAt = DateTime.now();
     // flutter_secure_storage 10.x performs the supported v9 -> v10
     // cipher migration on first access. Keep migrateWithBackup enabled and
     // resetOnError disabled in appSecureStorage; do not run the v11-only
@@ -102,6 +103,13 @@ class _StoreGateState extends State<StoreGate> {
     eShokColorThemePreference.value = eShokThemePalettes.containsKey(savedColorTheme)
         ? savedColorTheme
         : 'purple';
+    // Keep the launcher-icon transition visible long enough to read as
+    // genuine startup work, even on a warm device with a fast local database.
+    final elapsed = DateTime.now().difference(startupStartedAt);
+    const minimumStartupVisual = Duration(milliseconds: 2800);
+    if (elapsed < minimumStartupVisual) {
+      await Future<void>.delayed(minimumStartupVisual - elapsed);
+    }
     return store;
   }
 
@@ -130,7 +138,7 @@ class _StoreGateState extends State<StoreGate> {
           );
         }
         if (!snapshot.hasData) {
-          return const CircuitStartupSplash(message: 'Preparando el taller…');
+          return const CircuitStartupSplash();
         }
         return LicenseGate(
           licensedBuilder: (_) => AuthGate(store: snapshot.data!),
@@ -458,7 +466,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const CircuitStartupSplash(message: 'Preparando el taller…');
+      return const CircuitStartupSplash();
     }
     if (_error != null) {
       return Scaffold(body: Center(child: Padding(
