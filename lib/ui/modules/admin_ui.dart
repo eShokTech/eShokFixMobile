@@ -2970,7 +2970,7 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
               border: Border.all(color: colors.$1.withValues(alpha: .88), width: tier == 'year' || tier == 'permanent' ? 2.0 : 1.5),
               boxShadow: [
                 BoxShadow(color: colors.$1.withValues(alpha: .20), blurRadius: 24, spreadRadius: 1),
-                if (tier == 'year' || tier == 'permanent')
+                if (tier == 'three' || tier == 'year' || tier == 'permanent')
                   BoxShadow(color: colors.$3.withValues(alpha: .34), blurRadius: 10, spreadRadius: -2),
               ],
             ),
