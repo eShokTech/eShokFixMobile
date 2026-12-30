@@ -319,6 +319,7 @@ jobs:
             Update channel: stable in-app update, signed with the established eShokFix certificate.
             - .0123: simplifica la cotización, mueve su título al encabezado principal y agrega acceso directo al escáner de códigos de barras para buscar exclusivamente refacciones.
             - .0123: elimina texto redundante del flujo de cliente rápido y mantiene la captura de datos de cliente ligada únicamente a su orden.
+            - .0123: rediseña Mi licencia con información comercial simplificada, vigencia con días restantes y efectos de luciérnagas por duración de licencia; oculta IDs y datos internos de verificación.
             - .0063: importador masivo de inventario con plantilla Excel oficial descargable y carga de archivos XLSX/CSV.
             - .0063: reconocimiento de encabezados y perfiles de origen para Eleventa, SICAR, Aspel SAE, CONTPAQi, Loyverse y Bind ERP, con mapeo automático de campos comunes.
             - .0063: motor de vocabulario técnico que detecta pantallas, centros de carga, tapas, baterías, cámaras, flex, audio, chasis y variantes/abreviaturas en cualquier celda de la fila; clasifica refacciones en la categoría Refacciones.
