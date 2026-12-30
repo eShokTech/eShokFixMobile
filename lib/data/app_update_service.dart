@@ -70,7 +70,7 @@ class AppUpdateService {
 
   static String? _releaseField(String body, String field) {
     final match = RegExp(
-      '${RegExp.escape(field)}:[ \\t]*(.*?)[ \\t]*\
+      '${RegExp.escape(field)}:[ \\t]*(.*?)[ \\t]*\$',
       multiLine: true,
     ).firstMatch(body);
     final value = match?.group(1)?.trim();
