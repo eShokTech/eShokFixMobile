@@ -104,6 +104,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'payload': jsonEncode({'id': id}), 'created_at': _now(),
       });
     });
+    notifyDataChanged();
   }
   Future<List<Map<String, Object?>>> clientDevices(int clientId) {
     requirePermission('clients.view'); return db.query('devices', where: 'client_id=?', whereArgs: [clientId], orderBy: 'id DESC'); }
@@ -597,7 +598,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }
     }
     final now = _now();
-    return db.transaction((tx) async {
+    final result = await db.transaction((tx) async {
       late final int resolvedClientId;
       if (quickName.isNotEmpty) {
         resolvedClientId = await tx.insert('clients', {
@@ -766,6 +767,8 @@ extension LocalStoreWorkshopOperations on LocalStore {
       }
       return orderId;
     });
+    notifyDataChanged();
+    return result;
   }
   Future<void> convertDiagnosticOrder(
     int orderId, {
@@ -1139,6 +1142,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
   Future<List<Map<String, Object?>>> orderExternalParts(int orderId) async {
     requirePermission('orders.view');
@@ -1715,6 +1719,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
   Future<void> reconcileEvidenceCompliance(int orderId) async {
     final orders = await db.query('service_orders',
@@ -2098,6 +2103,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
   Future<List<Map<String, Object?>>> orderEvents(int id) {
     requirePermission('orders.view'); return db.query('order_events', where: 'order_id=?', whereArgs: [id], orderBy: 'id DESC'); }
@@ -2328,6 +2334,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
         'created_at': now,
       });
     });
+    notifyDataChanged();
   }
 
   Future<int> orderWarrantyRecordCount(int orderId) async {
