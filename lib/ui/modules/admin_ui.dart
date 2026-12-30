@@ -1419,6 +1419,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   final posHeading = TextEditingController(text: 'Ticket de venta');
   final bridgeUrl = TextEditingController();
   final bridgeToken = TextEditingController();
+  final bridgeAdminToken = TextEditingController();
 
   @override
   void initState() {
@@ -1436,6 +1437,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     posHeading.dispose();
     bridgeUrl.dispose();
     bridgeToken.dispose();
+    bridgeAdminToken.dispose();
     super.dispose();
   }
 
@@ -1534,6 +1536,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       serviceFormat = values[32] == 'half_letter_landscape' ? 'half_letter_landscape' : 'thermal';
       bridgeUrl.text = values[33];
       bridgeToken.text = savedBridgeToken;
+      bridgeAdminToken.text = await appSecureStorage.read(key: 'eshokfix.printer_bridge.admin_token') ?? '';
       loaded = true;
     });
   }
@@ -1577,6 +1580,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       'print.label_show_service': labelShowService ? '1' : '0',
     });
     await appSecureStorage.write(key: 'eshokfix.printer_bridge.token', value: bridgeToken.text.trim());
+    await appSecureStorage.write(key: 'eshokfix.printer_bridge.admin_token', value: bridgeAdminToken.text.trim());
     if (!mounted) return;
     messenger.showSnackBar(const SnackBar(content: Text('Configuración de impresión guardada.')));
   }
@@ -1592,7 +1596,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     }
     setState(() => bridgeBusy = true);
     try {
-      final bridge = PrinterBridgeClient(baseUrl: url, token: token);
+      final bridge = PrinterBridgeClient(baseUrl: url, token: token, adminToken: bridgeAdminToken.text.trim());
       final results = await Future.wait<Object>([bridge.printers(), bridge.assignments()]);
       await widget.store.saveSettings({'print.bridge_url': url});
       await appSecureStorage.write(key: 'eshokfix.printer_bridge.token', value: token);
@@ -1619,8 +1623,8 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     if (bridgePrinters.isEmpty) return;
     setState(() => bridgeBusy = true);
     try {
-      await PrinterBridgeClient(baseUrl: bridgeUrl.text.trim(), token: bridgeToken.text.trim())
-          .saveAssignments(bridgeAssignments);
+      await PrinterBridgeClient(baseUrl: bridgeUrl.text.trim(), token: bridgeToken.text.trim(),
+        adminToken: bridgeAdminToken.text.trim()).saveAssignments(bridgeAssignments);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Asignaciones guardadas en la PC.')),
@@ -1926,12 +1930,15 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   Widget _printersPanel() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _sectionTitle('Impresoras conectadas a esta PC',
-        'Instala eShokFix Printer Bridge en Windows para compartir impresoras USB, Bluetooth o de red con el móvil.'),
+        'Servicio gratuito de Windows. Comparte impresoras USB, Bluetooth o de red en la LAN, sin App Manager.'),
       TextField(controller: bridgeUrl, keyboardType: TextInputType.url,
-        decoration: const InputDecoration(labelText: 'Dirección del puente', hintText: 'http://192.168.1.20:8787')),
+        decoration: const InputDecoration(labelText: 'Dirección del puente', hintText: 'http://192.168.1.20:8790')),
       const SizedBox(height: 8),
       TextField(controller: bridgeToken, obscureText: true,
         decoration: const InputDecoration(labelText: 'Token de acceso de la PC')),
+      const SizedBox(height: 8),
+      TextField(controller: bridgeAdminToken, obscureText: true,
+        decoration: const InputDecoration(labelText: 'Clave de administrador del Bridge')),
       const SizedBox(height: 8),
       Row(children: [
         Expanded(child: OutlinedButton.icon(
