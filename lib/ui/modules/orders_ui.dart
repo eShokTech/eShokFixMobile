@@ -1027,7 +1027,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         child: const Text('Cancelar'))),
       const SizedBox(width: 10),
       Expanded(flex: 2, child: FilledButton.icon(
-        onPressed: _saving || _loading || _clientId == null ? null : _save,
+        onPressed: _saving || _loading || (!_quickCustomer && _clientId == null) ? null : _save,
         icon: _saving ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.check),
         label: Text(_saving ? 'Guardando orden…' : 'Crear orden'),
       )),
