@@ -40,7 +40,7 @@ extension LocalStoreWorkshopOperations on LocalStore {
     if (name.trim().isEmpty) throw ArgumentError('El nombre del cliente es obligatorio.');
     final now = _now();
     final data = {'name': name.trim(), 'phone': phone.trim(), 'whatsapp': whatsapp.trim(), 'secondary_phone': secondaryPhone.trim(), 'email': email.trim(), 'address': address.trim(), 'notes': notes.trim(), 'updated_at': now};
-    return db.transaction((tx) async {
+    final clientId = await db.transaction((tx) async {
       late final int clientId;
       final creating = id == null;
       if (creating) {
@@ -73,6 +73,8 @@ extension LocalStoreWorkshopOperations on LocalStore {
       });
       return clientId;
     });
+    notifyDataChanged();
+    return clientId;
   }
   Future<void> deleteClient(int id) async {
     requirePermission('clients.delete');
