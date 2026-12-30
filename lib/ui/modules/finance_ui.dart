@@ -165,10 +165,17 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
     super.dispose();
   }
 
+  int _remainingDays(DateTime? end) {
+    if (end == null) return 0;
+    final seconds = end.difference(DateTime.now()).inSeconds;
+    return seconds <= 0 ? 0 : (seconds / Duration.secondsPerDay).ceil();
+  }
+
   Future<void> _openWarranty(Map<String, Object?> warranty) async {
-    final end = DateTime.tryParse(_str(warranty['ends_at']));
-    final start = DateTime.tryParse(_str(warranty['starts_at']));
+    final end = DateTime.tryParse(_str(warranty['ends_at']))?.toLocal();
+    final start = DateTime.tryParse(_str(warranty['starts_at']))?.toLocal();
     final days = int.tryParse(_str(warranty['days'])) ?? 0;
+    final remainingDays = _remainingDays(end);
     final valid = days > 0 && end != null && end.isAfter(DateTime.now());
     final dark = Theme.of(context).brightness == Brightness.dark;
     final scheme = Theme.of(context).colorScheme;
@@ -237,7 +244,7 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
                       _warrantyRow('Tipo', _str(warranty['type_name'])),
                       _warrantyRow('Duración', days > 0 ? '$days días' : '0 días'),
                       _warrantyRow('Inicio', start == null ? '' : _day(warranty['starts_at'])),
-                      _warrantyRow('Vencimiento', end == null ? '' : _day(warranty['ends_at'])),
+                      _warrantyRow('Tiempo restante', end == null ? '' : valid ? '$remainingDays días' : 'Vencida'),
                       _warrantyRow('Cobertura', _str(warranty['coverage'])),
                       _warrantyRow('Cómo hacerla válida', _str(warranty['claim_process'])),
                       _warrantyRow('Resolución', _str(warranty['resolution'])),
@@ -313,8 +320,9 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
             itemCount: rows.length,
             itemBuilder: (context, i) {
               final warranty = rows[i];
-              final end = DateTime.tryParse(_str(warranty['ends_at']));
+              final end = DateTime.tryParse(_str(warranty['ends_at']))?.toLocal();
               final days = int.tryParse(_str(warranty['days'])) ?? 0;
+              final remainingDays = _remainingDays(end);
               final valid = days > 0 && end != null && end.isAfter(DateTime.now());
               final scheme = Theme.of(context).colorScheme;
               final accent = valid ? const Color(0xFF278C70) : scheme.primary;
@@ -336,7 +344,7 @@ class _WarrantiesPageState extends State<WarrantiesPage> {
                         Text(_str(warranty['folio']), style: const TextStyle(fontWeight: FontWeight.w800)),
                         Text('${_str(warranty['client_name'])} · ${_str(warranty['brand'])} ${_str(warranty['model'])}',
                           style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                        Text('Vence: ${end == null ? 'Sin fecha' : _day(warranty['ends_at'])}', style: const TextStyle(fontSize: 10)),
+                        Text(valid ? 'Le quedan $remainingDays ${remainingDays == 1 ? 'día' : 'días'}' : end == null ? 'Sin fecha' : 'Garantía vencida', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                       ])),
                       Text(valid ? 'VIGENTE' : 'VENCIDA', style: TextStyle(fontSize: 9,
                         color: accent, fontWeight: FontWeight.w900)),
