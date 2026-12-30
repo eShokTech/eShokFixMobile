@@ -455,8 +455,17 @@ class MultibranchLicenseService {
       remoteLicenseExpired: expired,
       signatureValid: current.signatureValid,
     );
-    await _storage.write(key: _stateKey, value: jsonEncode(revoked.toJson()));
+    // Notify active screens before clearing the retired authorization.
+    // Keep only the App Manager endpoint and stable installation identity so
+    // this installation can receive a completely new license without carrying
+    // forward the revoked token, old key, branch role, or pending invitations.
     _revocationEvents.add(revoked);
+    await _storage.delete(key: _stateKey);
+    await _storage.delete(key: _customerKeyKey);
+    await _storage.delete(key: _primaryBranchNameKey);
+    await _storage.delete(key: _deviceLabelKey);
+    await _storage.delete(key: _branchRoleKey);
+    await _clearPendingAccessRequest();
     return revoked;
   }
 
