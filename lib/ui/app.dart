@@ -14,6 +14,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:printing/printing.dart';
+import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
+import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:archive/archive.dart';
@@ -48,6 +50,7 @@ part 'modules/purchases_ui.dart';
 part 'modules/orders_part_ui.dart';
 part 'modules/search_notifications_ui.dart';
 part 'modules/multibranch_ui.dart';
+part '../services/direct_printer_service.dart';
 
 final Map<String, GlobalKey> _interfaceTourKeys = <String, GlobalKey>{};
 GlobalKey _interfaceTourKey(String name) => _interfaceTourKeys.putIfAbsent(name, () => GlobalKey(debugLabel: 'tutorial_$name'));
@@ -172,43 +175,46 @@ Future<void> _printForDestination(
   required Future<Uint8List> Function(PdfPageFormat) onLayout,
   String? name,
 }) async {
-  final bridgeUrl = await store.setting('print.bridge_url');
-  final bridgeToken = await appSecureStorage.read(key: 'eshokfix.printer_bridge.token') ?? '';
-  if (bridgeUrl.trim().isNotEmpty && bridgeToken.trim().isNotEmpty) {
-    final pdfBytes = await onLayout(PdfPageFormat.a4);
-    final bridgeDestination = switch (destination) {
-      'label' => 'labels',
-      'ticket' => 'pos',
-      _ => destination,
-    };
+  final routeKey = switch (destination) {
+    'label' => 'labels',
+    'ticket' => 'pos',
+    _ => destination,
+  };
+  final route = await store.setting('print.route.$routeKey', fallback: 'system');
+  final paperWidth = await store.setting('print.paper_width', fallback: '80');
+  final pdfBytes = await onLayout(PdfPageFormat.a4);
+
+  if (route == 'bridge') {
+    final bridgeUrl = await store.setting('print.bridge_url');
+    final bridgeToken = await appSecureStorage.read(key: 'eshokfix.printer_bridge.token') ?? '';
+    if (bridgeUrl.trim().isEmpty || bridgeToken.trim().isEmpty) {
+      throw StateError('Configura y conecta Printer Bridge para este destino.');
+    }
     await PrinterBridgeClient(baseUrl: bridgeUrl, token: bridgeToken)
-        .printPdf(bridgeDestination, pdfBytes, jobName: name);
+        .printPdf(routeKey, pdfBytes, jobName: name);
     return;
   }
-  final legacyTicketUrl = await store.setting('print.ticket_printer_url');
-  final configuredUrl = await store.setting('print.${destination}_printer_url');
-  final printerUrl = configuredUrl.isNotEmpty
-      ? configuredUrl
-      : (destination == 'service' || destination == 'pos' ? legacyTicketUrl : '');
-  if (printerUrl.isNotEmpty) {
-    final printers = await Printing.listPrinters();
-    Printer? assigned;
-    for (final printer in printers) {
-      if (printer.url == printerUrl) {
-        assigned = printer;
-        break;
-      }
-    }
-    if (assigned != null) {
-      await Printing.directPrintPdf(
-        printer: assigned,
-        onLayout: onLayout,
-        name: name ?? 'eShokFix-ticket.pdf',
-      );
-      return;
-    }
+
+  if (route == 'bluetooth') {
+    final mac = await store.setting('print.bluetooth.$routeKey.mac');
+    final width = await store.setting('print.bluetooth.$routeKey.width', fallback: paperWidth);
+    if (mac.trim().isEmpty) throw StateError('Selecciona una impresora Bluetooth para $routeKey.');
+    await DirectPrinterService.printPdfBluetooth(pdfBytes, macAddress: mac, paperWidth: width);
+    return;
   }
-  await Printing.layoutPdf(onLayout: onLayout, name: name ?? 'eShokFix-ticket.pdf');
+
+  if (route == 'tcp') {
+    final host = await store.setting('print.tcp.$routeKey.host');
+    final port = int.tryParse(await store.setting('print.tcp.$routeKey.port', fallback: '9100')) ?? 9100;
+    final width = await store.setting('print.tcp.$routeKey.width', fallback: paperWidth);
+    if (host.trim().isEmpty) throw StateError('Configura la dirección IP de la impresora de red.');
+    await DirectPrinterService.printPdfNetwork(pdfBytes, host: host.trim(), port: port, paperWidth: width);
+    return;
+  }
+
+  // Android's native print UI is the generic route for A4, media carta,
+  // office/laser printers and network printers exposed by an installed print service.
+  await Printing.layoutPdf(onLayout: (_) async => pdfBytes, name: name ?? 'eShokFix-documento.pdf');
 }
 
 List<pw.Widget> _ticketBusinessHeader(Map<String, String> business) => [
