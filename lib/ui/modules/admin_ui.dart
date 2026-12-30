@@ -1179,7 +1179,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }),
     _settingsRow(context, Icons.notifications_active_outlined, 'Eventos de WhatsApp', 'Solo recepción, listo y entrega', () => widget.open('whatsapp')),
     _settingsRow(context, Icons.vpn_key_outlined, 'Mi licencia', 'Clave, vigencia, dispositivo y recuperación', () => widget.open('licencias')),
-    _settingsRow(context, Icons.hub_outlined, 'Interconexión multisucursal', 'Conectar otro teléfono y transferir una copia del taller', () => widget.open('multisucursal')),
+    _settingsRow(context, Icons.hub_outlined, 'Interconexión multisucursal', 'Administrar sucursales, dispositivos y sincronización empresarial', () => widget.open('multisucursal')),
   ]));
 
 }
