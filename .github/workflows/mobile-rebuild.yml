@@ -47,6 +47,20 @@ jobs:
             android/*.gradle.kts
             android/gradle/wrapper/gradle-wrapper.properties
 
+      - name: Build bundled Windows Printer Bridge installer
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Package Printer Bridge as an in-app asset
+        shell: pwsh
+        run: |
+          dotnet publish printer-bridge/EShokFix.PrinterBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/printer-bridge
+          Copy-Item printer-bridge/install.ps1 publish/printer-bridge/install.ps1
+          Copy-Item printer-bridge/uninstall.ps1 publish/printer-bridge/uninstall.ps1
+          New-Item -ItemType Directory -Force assets/bridge | Out-Null
+          Compress-Archive -Path publish/printer-bridge/* -DestinationPath assets/bridge/eShokFix-printer-bridge-win-x64.zip -CompressionLevel Optimal
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2.24.0
         with:
