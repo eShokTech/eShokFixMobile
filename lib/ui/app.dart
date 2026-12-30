@@ -85,9 +85,10 @@ Future<Map<String, String>> _ticketBusinessInfo(LocalStore store) async {
 }
 
 class PrinterBridgeClient {
-  PrinterBridgeClient({required this.baseUrl, required this.token});
+  PrinterBridgeClient({required this.baseUrl, required this.token, this.adminToken = ''});
   final String baseUrl;
   final String token;
+  final String adminToken;
 
   Uri _uri(String path) {
     var base = baseUrl.trim();
@@ -106,6 +107,9 @@ class PrinterBridgeClient {
     try {
       final request = await client.openUrl(method, _uri(path)).timeout(const Duration(seconds: 10));
       request.headers.set('X-eShok-Token', token);
+      if (method == 'PUT' && path == '/api/v1/assignments' && adminToken.trim().isNotEmpty) {
+        request.headers.set('X-eShok-Admin-Token', adminToken.trim());
+      }
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
       if (body != null) {
         request.headers.contentType = ContentType.json;
@@ -136,6 +140,8 @@ class PrinterBridgeClient {
     if (raw is! Map) return <String, String>{};
     return raw.map((key, value) => MapEntry('$key', _str(value)));
   }
+
+  Future<Map<String, Object?>> diagnostics() => _request('GET', '/api/v1/diagnostics');
 
   Future<void> saveAssignments(Map<String, String> assignments) async {
     await _request('PUT', '/api/v1/assignments', {'assignments': assignments});
