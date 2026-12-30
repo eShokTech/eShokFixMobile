@@ -192,20 +192,20 @@ void main() {
     ),
   );
 
-  test('automatically pushes client changes through live polling without WebSocket noise', () async {
+  test('pushes a newly queued local change immediately without waiting for fallback polling', () async {
+    final liveService = service(
+      livePollInterval: const Duration(minutes: 1),
+      reconciliationInterval: const Duration(minutes: 2),
+    );
+
+    liveService.startLiveSync(store);
     await store.saveClient(
       name: 'Cliente creado después del inicio',
       phone: '8995550199',
     );
-    final liveService = service(
-      livePollInterval: const Duration(milliseconds: 25),
-    );
 
-    liveService.startLiveSync(store);
-
-    // Live sync is intentionally asynchronous: the initial WebSocket setup,
-    // HTTP push and outbox acknowledgement may take longer than a fixed
-    // 180 ms on a busy CI runner. Wait for the observable durable result,
+    // Event-driven sync is asynchronous and debounced. Wait for the durable
+    // server receipt and local acknowledgement with a bounded timeout,
     // while keeping a finite timeout so a real regression still fails.
     var clientOperations = <Map>[];
     var syncedClients = <Map<String, Object?>>[];
