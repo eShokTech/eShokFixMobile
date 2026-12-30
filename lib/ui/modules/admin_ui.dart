@@ -1179,7 +1179,6 @@ class _SettingsPageState extends State<SettingsPage> {
     }),
     _settingsRow(context, Icons.notifications_active_outlined, 'Eventos de WhatsApp', 'Solo recepción, listo y entrega', () => widget.open('whatsapp')),
     _settingsRow(context, Icons.vpn_key_outlined, 'Mi licencia', 'Clave, vigencia, dispositivo y recuperación', () => widget.open('licencias')),
-    _settingsRow(context, Icons.policy_outlined, 'Política de comunicación', 'Reglas de mensajes automáticos', () => widget.open('politica')),
     _settingsRow(context, Icons.hub_outlined, 'Interconexión multisucursal', 'Conectar otro teléfono y transferir una copia del taller', () => widget.open('multisucursal')),
   ]));
 
@@ -3403,66 +3402,6 @@ class _LicenseFirefliesPainter extends CustomPainter {
   bool shouldRepaint(covariant _LicenseFirefliesPainter old) =>
       old.progress != progress || old.color != color || old.highlight != highlight;
 }
-
-class CommunicationPolicyPage extends StatelessWidget {
-  const CommunicationPolicyPage({super.key});
-
-  @override
-  Widget build(BuildContext context) => PageFrame(
-    child: ListView(
-      children: const [
-        SectionHeading(
-          'Política de comunicación',
-          subtitle: 'Reglas de los mensajes y avisos relacionados con los expedientes.',
-        ),
-        SizedBox(height: 12),
-        GlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Eventos autorizados',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: Icon(Icons.move_to_inbox_outlined, color: eShokPurple),
-                title: Text('Recepción del equipo'),
-                subtitle: Text('Aviso cuando se registra una nueva orden.'),
-              ),
-              Divider(height: 1),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: Icon(Icons.task_alt, color: eShokPurple),
-                title: Text('Equipo listo para recoger'),
-                subtitle: Text('Aviso cuando el expediente cambia a listo para entrega.'),
-              ),
-              Divider(height: 1),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: Icon(Icons.verified_outlined, color: eShokPurple),
-                title: Text('Comprobante y garantía'),
-                subtitle: Text('Se genera al registrar la entrega del equipo.'),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: 12),
-        GlassCard(
-          child: Text(
-            'Los estados internos no disparan mensajes. Estos eventos se registran localmente y todavía no envían mensajes de WhatsApp.',
-            style: TextStyle(fontSize: 11, color: Color(0xFF7E7489), height: 1.45),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 
 class ServiceCatalogSettings extends StatefulWidget {
   const ServiceCatalogSettings({super.key, required this.store});
