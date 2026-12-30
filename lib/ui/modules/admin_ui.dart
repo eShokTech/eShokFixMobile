@@ -2990,16 +2990,56 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
                   const Expanded(
                     child: Text('Estado de la autorización', style: TextStyle(fontWeight: FontWeight.w900)),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: .11),
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                    child: Text(
-                      status,
-                      style: TextStyle(color: statusColor, fontSize: 9, fontWeight: FontWeight.w900),
-                    ),
+                  AnimatedBuilder(
+                    animation: _fireflies,
+                    builder: (context, _) {
+                      final pulse = .5 + .5 * math.sin(_fireflies.value * math.pi * 2);
+                      final active = valid && license?.remoteRevoked != true;
+                      final gold = const Color(0xFFB77B16);
+                      final glow = const Color(0xFFFFD86B);
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          gradient: active
+                              ? LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color.lerp(gold, Colors.white, .12 + pulse * .58)!,
+                                    Color.lerp(glow, Colors.white, .30 + pulse * .62)!,
+                                    Color.lerp(gold, Colors.white, .08 + pulse * .48)!,
+                                  ],
+                                )
+                              : null,
+                          color: active ? null : statusColor.withValues(alpha: .11),
+                          borderRadius: BorderRadius.circular(30),
+                          border: Border.all(
+                            color: active
+                                ? Color.lerp(gold, Colors.white, .28 + pulse * .68)!
+                                : statusColor.withValues(alpha: .22),
+                          ),
+                          boxShadow: active
+                              ? [
+                                  BoxShadow(
+                                    color: glow.withValues(alpha: .16 + pulse * .34),
+                                    blurRadius: 5 + pulse * 9,
+                                    spreadRadius: pulse * 1.2,
+                                  ),
+                                ]
+                              : const [],
+                        ),
+                        child: Text(
+                          status,
+                          style: TextStyle(
+                            color: active
+                                ? Color.lerp(const Color(0xFF76500D), Colors.white, .12 + pulse * .72)!
+                                : statusColor,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ]),
                 const SizedBox(height: 13),
