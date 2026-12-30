@@ -1387,7 +1387,6 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   bool busy = false;
   bool printerScanBusy = false;
   bool bridgeBusy = false;
-  bool _bluetoothBusy = false;
   final Map<String, String> _printRoutes = {'pos':'system','service':'system','labels':'system','documents':'system'};
   final Map<String, TextEditingController> _tcpHosts = {
     'pos': TextEditingController(), 'service': TextEditingController(), 'labels': TextEditingController(), 'documents': TextEditingController(),
@@ -1395,7 +1394,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
   final Map<String, TextEditingController> _tcpPorts = {
     'pos': TextEditingController(text: '9100'), 'service': TextEditingController(text: '9100'), 'labels': TextEditingController(text: '9100'), 'documents': TextEditingController(text: '9100'),
   };
-  final Map<String, String> _bluetoothMacs = {'pos':'','service':'','labels':'','documents':''};
+  final Map<String, String> _bluetoothMacs = {'pos':'','service':'','labels':'','documents':'','documents':''};
   final Map<String, String> _bluetoothNames = {'pos':'','service':'','labels':''};
   final Map<String, String> _directWidths = {'pos':'80','service':'80','labels':'58','documents':'80'};
   List<String> bridgePrinters = <String>[];
@@ -1701,28 +1700,6 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     );
   }
 
-  Future<void> _discoverPrinters() async {
-    setState(() => printerScanBusy = true);
-    try {
-      final printers = await Printing.listPrinters();
-      if (!mounted) return;
-      setState(() => availablePrinters = printers);
-      if (printers.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Android no encontró impresoras disponibles. Verifica Bluetooth, Wi-Fi o el servicio de impresión.'),
-        ));
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudieron buscar impresoras: $error')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => printerScanBusy = false);
-    }
-  }
-
   Future<void> _testLabelPrint() async {
     setState(() => busy = true);
     try {
@@ -1765,40 +1742,6 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
-  }
-
-  Widget _printerSelector({
-    required String title,
-    required String description,
-    required String selectedUrl,
-    required ValueChanged<Printer?> onChanged,
-  }) {
-    Printer? selected;
-    for (final printer in availablePrinters) {
-      if (printer.url == selectedUrl) { selected = printer; break; }
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-      const SizedBox(height: 3),
-      Text(description, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-      const SizedBox(height: 8),
-      DropdownButtonFormField<Printer>(
-        initialValue: selected,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Dispositivo asignado'),
-        hint: const Text('Sin impresora asignada'),
-        items: availablePrinters.map((printer) => DropdownMenuItem(
-          value: printer,
-          child: Text(printer.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        )).toList(),
-        onChanged: loaded ? onChanged : null,
-      ),
-      if (selectedUrl.isNotEmpty)
-        Align(alignment: Alignment.centerRight, child: TextButton.icon(
-          onPressed: loaded ? () => onChanged(null) : null,
-          icon: const Icon(Icons.link_off, size: 15), label: const Text('Quitar asignación'),
-        )),
-    ]);
   }
 
   Future<void> _testPrint() async {
