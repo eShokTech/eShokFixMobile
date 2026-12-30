@@ -1395,10 +1395,10 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
     'pos': TextEditingController(text: '9100'), 'service': TextEditingController(text: '9100'), 'labels': TextEditingController(text: '9100'), 'quote': TextEditingController(text: '9100'), 'documents': TextEditingController(text: '9100'),
   };
   final Map<String, String> _bluetoothMacs = {'pos':'','service':'','labels':'','quote':'','documents':''};
-  final Map<String, String> _bluetoothNames = {'pos':'','service':'','labels':'','documents':''};
+  final Map<String, String> _bluetoothNames = {'pos':'','service':'','labels':'','quote':'','documents':''};
   final Map<String, String> _directWidths = {'pos':'80','service':'80','labels':'58','quote':'80','documents':'80'};
   List<String> bridgePrinters = <String>[];
-  Map<String, String> bridgeAssignments = <String, String>{'pos': '', 'service': '', 'labels': '', 'documents': ''};
+  Map<String, String> bridgeAssignments = <String, String>{'pos': '', 'service': '', 'labels': '', 'quote': '', 'documents': ''};
   String activePanel = 'printers';
   String activeConnectionPanel = 'bluetooth';
   String selectedDestination = 'pos';
@@ -1642,7 +1642,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       if (!mounted) return;
       setState(() {
         bridgePrinters = results[0] as List<String>;
-        bridgeAssignments = <String, String>{'pos':'','service':'','labels':'','documents':'', ...Map<String, String>.from(results[1] as Map<String, String>)};
+        bridgeAssignments = <String, String>{'pos':'','service':'','labels':'','quote':'','documents':'', ...Map<String, String>.from(results[1] as Map<String, String>)};
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Puente conectado. ${bridgePrinters.length} impresoras encontradas en la PC.')),
