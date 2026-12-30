@@ -329,6 +329,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
   List<Map<String, Object?>> _services = [];
   List<Map<String, Object?>> _warrantyTypes = [];
   int? _clientId;
+  bool _quickCustomer = true;
+  final _quickCustomerName = TextEditingController();
+  final _quickCustomerWhatsapp = TextEditingController();
   final _orderContactPhone = TextEditingController();
   String _contactType = 'DIRECT';
   TimeOfDay? _pickupTime;
@@ -448,7 +451,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         _serviceName = services.any((s) => s['name'] == _serviceName)
             ? _serviceName : 'Diagnóstico';
         _applyServiceDefaults();
-        _clientId ??= rows.isNotEmpty ? rows.first['id'] as int : null;
+        if (!_quickCustomer && _clientId == null && rows.isNotEmpty) _clientId = rows.first['id'] as int;
         _loading = false;
       });
     } catch (error) {
@@ -464,7 +467,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
   @override
   void dispose() {
     for (final c in [_brand,_model,_modelCode,_failure,_condition,_accessories,_technician,_imei,
-      _serial,_labor,_parts,_discount,_deposit,_notes,_accessValue,_orderContactPhone]) {
+      _serial,_labor,_parts,_discount,_deposit,_notes,_accessValue,_orderContactPhone,
+      _quickCustomerName,_quickCustomerWhatsapp]) {
       c.dispose();
     }
     for (var i = _receptionEvidenceSaved; i < _receptionEvidenceFiles.length; i++) {
@@ -543,7 +547,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     );
     if (id == null || !mounted) return;
     await _loadClients();
-    if (mounted) setState(() { _clientId = id; _contactType = 'DIRECT'; _orderContactPhone.clear(); _pickupTime = null; });
+    if (mounted) setState(() { _quickCustomer = false; _clientId = id; _contactType = 'DIRECT'; _orderContactPhone.clear(); _pickupTime = null; });
   }
 
   Future<void> _choosePickupTime() async {
@@ -563,11 +567,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Selecciona la hora exacta en que pasará el cliente.')));
       return;
     }
-    if ((_contactType == 'FAMILY' || (_contactType == 'DIRECT' && _registeredClientPhone.isEmpty)) && _orderContactPhone.text.trim().isEmpty) {
+    if (_contactType == 'FAMILY' || (!_quickCustomer && _contactType == 'DIRECT' && _registeredClientPhone.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Captura el número de contacto para esta orden.')));
       return;
     }
-    if (_clientId == null) {
+    if (!_quickCustomer && _clientId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Selecciona o registra un cliente para continuar.')),
       );
@@ -585,7 +589,10 @@ class _NewOrderPageState extends State<NewOrderPage> {
     try {
       final existingOrderId = _createdOrderId;
       final orderId = existingOrderId ?? await widget.store.createOrder(
-        clientId: _clientId!, serviceName: _serviceName,
+        clientId: _quickCustomer ? null : _clientId,
+        quickCustomerName: _quickCustomer ? _quickCustomerName.text.trim() : '',
+        quickCustomerWhatsapp: _quickCustomer ? _quickCustomerWhatsapp.text.trim() : '',
+        serviceName: _serviceName,
         initialStatus: _isDiagnosis ? 'DIAGNOSTICO' : 'EN_REPARACION',
         equipmentType: _equipmentType, brand: _brand.text, model: _model.text,
         modelCode: _modelCode.text,
@@ -597,7 +604,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
         depositMethod: _depositMethod, notes: _notes.text, imei: _imei.text,
         serial: _serial.text, warrantyDays: 0, warrantyType: _selectedWarrantyType,
         contactType: _contactType,
-        contactPhone: _contactType == 'DIRECT' ? (_registeredClientPhone.isNotEmpty ? _registeredClientPhone : _orderContactPhone.text.trim()) : (_contactType == 'FAMILY' ? _orderContactPhone.text.trim() : ''),
+        contactPhone: _contactType == 'DIRECT'
+            ? (_quickCustomer ? _quickCustomerWhatsapp.text.trim() : (_registeredClientPhone.isNotEmpty ? _registeredClientPhone : _orderContactPhone.text.trim()))
+            : (_contactType == 'FAMILY' ? _orderContactPhone.text.trim() : ''),
         pickupTime: _pickupTime == null ? '' : _pickupTime!.format(context),
         receptionEvidence: List.generate(_receptionEvidenceFiles.length, (index) => {
           'path': _receptionEvidenceFiles[index].path,
@@ -650,40 +659,172 @@ class _NewOrderPageState extends State<NewOrderPage> {
       ? const Center(child: CircularProgressIndicator())
       : Form(key: _form, child: ListView(children: [
         _section('Datos del cliente', '', Icons.person_outline, [
-          Row(children: [
-            Expanded(flex: 2, child: _clients.isEmpty
-              ? OutlinedButton(onPressed: _createClient, child: const Text('Seleccionar cliente'))
-              : AnimatedSelectField<int>(
-                  value: _clientId,
-                  label: 'Cliente',
-                  options: _clients.map((client) => AnimatedSelectOption(
-                    client['id'] as int, _str(client['name']),
-                  )).toList(),
-                  onChanged: (value) => setState(() { _clientId = value; _contactType = 'DIRECT'; _orderContactPhone.clear(); _pickupTime = null; }),
-                )),
-            const SizedBox(width: 8),
-            IconButton.filledTonal(tooltip: 'Nuevo cliente', onPressed: _createClient,
-              icon: const Icon(Icons.person_add_alt_1)),
-          ]),
-          if (_selectedClient != null) ...[
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment<bool>(
+                  value: true,
+                  icon: Icon(Icons.bolt, size: 17),
+                  label: Text('Cliente rápido'),
+                ),
+                ButtonSegment<bool>(
+                  value: false,
+                  icon: Icon(Icons.person_outline, size: 17),
+                  label: Text('Cliente registrado'),
+                ),
+              ],
+              selected: {_quickCustomer},
+              onSelectionChanged: (selection) => setState(() {
+                _quickCustomer = selection.first;
+                _clientId = _quickCustomer ? null : (_clients.isNotEmpty ? _clients.first['id'] as int : null);
+                _contactType = 'DIRECT';
+                _orderContactPhone.clear();
+                _pickupTime = null;
+              }),
+            ),
+          ),
+          _gap(10),
+          if (_quickCustomer) ...[
+            _field(_quickCustomerName, 'Nombre del cliente', required: true),
             _gap(8),
-            if (_registeredClientPhone.isEmpty)
-              Container(width: double.infinity, padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFFFFF5DF), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE8CD91))), child: const Text('Falta número de contacto para este cliente. Puedes registrarlo aquí o elegir otra forma de comunicación.', style: TextStyle(fontSize: 11, color: Color(0xFF805A20), fontWeight: FontWeight.w700)))
-            else
-              Text('Contacto registrado: $_registeredClientPhone', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700)),
-            _gap(8),
-            AnimatedSelectField<String>(value: _contactType, label: 'Comunicación con el cliente', options: const [AnimatedSelectOption('DIRECT', 'Número del cliente'), AnimatedSelectOption('FAMILY', 'Número de familiar / conocido'), AnimatedSelectOption('PICKUP', 'No tiene teléfono · pasa por él')], onChanged: (value) => setState(() { _contactType = value; _orderContactPhone.clear(); if (value != 'PICKUP') _pickupTime = null; })),
-            if (_contactType == 'DIRECT' && _registeredClientPhone.isEmpty) ...[
-              _gap(8), _field(_orderContactPhone, 'Número / WhatsApp del cliente', required: true),
-              const Text('Al guardar la orden, este número también se guardará en la ficha del cliente.', style: TextStyle(fontSize: 10, color: Color(0xFF70677E))),
-            ],
+            _field(
+              _quickCustomerWhatsapp,
+              'WhatsApp del cliente (opcional)',
+              hint: 'Puedes agregarlo ahora o después',
+            ),
+            _gap(6),
+            const Text(
+              'Cliente rápido: sus datos quedan ligados únicamente a esta orden y no se agrega al directorio de clientes frecuentes.',
+              style: TextStyle(fontSize: 10, color: Color(0xFF70677E)),
+            ),
+            _gap(10),
+            AnimatedSelectField<String>(
+              value: _contactType,
+              label: '¿A qué número damos seguimiento?',
+              options: const [
+                AnimatedSelectOption('DIRECT', 'WhatsApp del cliente'),
+                AnimatedSelectOption('FAMILY', 'Número de familiar / conocido'),
+                AnimatedSelectOption('PICKUP', 'Pasa más tarde por el equipo'),
+              ],
+              onChanged: (value) => setState(() {
+                _contactType = value;
+                _orderContactPhone.clear();
+                if (value != 'PICKUP') _pickupTime = null;
+              }),
+            ),
             if (_contactType == 'FAMILY') ...[
-              _gap(8), _field(_orderContactPhone, 'Número de familiar / conocido', required: true),
-              const Text('Este número se utilizará únicamente para esta orden.', style: TextStyle(fontSize: 10, color: Color(0xFF70677E))),
+              _gap(8),
+              _field(_orderContactPhone, 'Número / WhatsApp de familiar', required: true),
+              const Text(
+                'Este número se utiliza solo para esta orden.',
+                style: TextStyle(fontSize: 10, color: Color(0xFF70677E)),
+              ),
             ],
             if (_contactType == 'PICKUP') ...[
-              _gap(8), OutlinedButton.icon(onPressed: _choosePickupTime, icon: const Icon(Icons.schedule), label: Text(_pickupTime == null ? 'Elegir hora exacta de recogida' : 'Pasará a las ${_pickupTime!.format(context)}')),
-              const Text('Este aviso pertenece solo a esta orden y no modifica la ficha del cliente.', style: TextStyle(fontSize: 10, color: Color(0xFF70677E))),
+              _gap(8),
+              OutlinedButton.icon(
+                onPressed: _choosePickupTime,
+                icon: const Icon(Icons.schedule),
+                label: Text(_pickupTime == null
+                    ? 'Elegir hora exacta de recogida'
+                    : 'Pasará a las ${_pickupTime!.format(context)}'),
+              ),
+            ],
+          ] else ...[
+            Row(children: [
+              Expanded(
+                child: _clients.isEmpty
+                    ? const Text('Todavía no hay clientes registrados.')
+                    : AnimatedSelectField<int>(
+                        value: _clientId,
+                        label: 'Cliente registrado',
+                        options: _clients.map((client) => AnimatedSelectOption(
+                          client['id'] as int,
+                          _str(client['name']),
+                        )).toList(),
+                        onChanged: (value) => setState(() {
+                          _clientId = value;
+                          _contactType = 'DIRECT';
+                          _orderContactPhone.clear();
+                          _pickupTime = null;
+                        }),
+                      ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'Registrar cliente frecuente',
+                onPressed: _createClient,
+                icon: const Icon(Icons.person_add_alt_1),
+              ),
+            ]),
+            if (_selectedClient != null) ...[
+              _gap(8),
+              if (_registeredClientPhone.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF5DF),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE8CD91)),
+                  ),
+                  child: const Text(
+                    'Falta número de contacto para este cliente. Puedes registrarlo aquí o elegir otra forma de comunicación.',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF805A20), fontWeight: FontWeight.w700),
+                  ),
+                )
+              else
+                Text(
+                  'Contacto registrado: $_registeredClientPhone',
+                  style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700),
+                ),
+              _gap(8),
+              AnimatedSelectField<String>(
+                value: _contactType,
+                label: 'Comunicación con el cliente',
+                options: const [
+                  AnimatedSelectOption('DIRECT', 'Número del cliente'),
+                  AnimatedSelectOption('FAMILY', 'Número de familiar / conocido'),
+                  AnimatedSelectOption('PICKUP', 'No tiene teléfono · pasa por él'),
+                ],
+                onChanged: (value) => setState(() {
+                  _contactType = value;
+                  _orderContactPhone.clear();
+                  if (value != 'PICKUP') _pickupTime = null;
+                }),
+              ),
+              if (_contactType == 'DIRECT' && _registeredClientPhone.isEmpty) ...[
+                _gap(8),
+                _field(_orderContactPhone, 'Número / WhatsApp del cliente', required: true),
+                const Text(
+                  'Al guardar la orden, este número también se guardará en la ficha del cliente.',
+                  style: TextStyle(fontSize: 10, color: Color(0xFF70677E)),
+                ),
+              ],
+              if (_contactType == 'FAMILY') ...[
+                _gap(8),
+                _field(_orderContactPhone, 'Número de familiar / conocido', required: true),
+                const Text(
+                  'Este número se utilizará únicamente para esta orden.',
+                  style: TextStyle(fontSize: 10, color: Color(0xFF70677E)),
+                ),
+              ],
+              if (_contactType == 'PICKUP') ...[
+                _gap(8),
+                OutlinedButton.icon(
+                  onPressed: _choosePickupTime,
+                  icon: const Icon(Icons.schedule),
+                  label: Text(_pickupTime == null
+                      ? 'Elegir hora exacta de recogida'
+                      : 'Pasará a las ${_pickupTime!.format(context)}'),
+                ),
+                const Text(
+                  'Este aviso pertenece solo a esta orden y no modifica la ficha del cliente.',
+                  style: TextStyle(fontSize: 10, color: Color(0xFF70677E)),
+                ),
+              ],
             ],
           ],
         ]),
