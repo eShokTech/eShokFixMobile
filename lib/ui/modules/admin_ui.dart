@@ -2961,17 +2961,21 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  colors.$2.withValues(alpha: tier == 'year' ? .76 : .66),
-                  Colors.white.withValues(alpha: .82),
-                  colors.$2.withValues(alpha: tier == 'permanent' ? .68 : .42),
+                  colors.$2.withValues(alpha: tier == 'year' ? .22 : .19),
+                  Colors.white.withValues(alpha: .84),
+                  colors.$2.withValues(alpha: tier == 'permanent' ? .16 : .10),
                 ],
               ),
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: colors.$1.withValues(alpha: .88), width: tier == 'year' || tier == 'permanent' ? 2.0 : 1.5),
+              border: Border.all(
+                color: colors.$1.withValues(alpha: tier == 'year' ? .62 : .48),
+                width: 1.25,
+              ),
               boxShadow: [
-                BoxShadow(color: colors.$1.withValues(alpha: .20), blurRadius: 24, spreadRadius: 1),
-                if (tier == 'three' || tier == 'year' || tier == 'permanent')
-                  BoxShadow(color: colors.$3.withValues(alpha: .34), blurRadius: 10, spreadRadius: -2),
+                BoxShadow(color: colors.$1.withValues(alpha: .10), blurRadius: 24, spreadRadius: 0),
+                BoxShadow(color: Colors.white.withValues(alpha: .68), blurRadius: 7, spreadRadius: -3),
+                if (tier == 'year' || tier == 'permanent')
+                  BoxShadow(color: colors.$3.withValues(alpha: .16), blurRadius: 16, spreadRadius: -5),
               ],
             ),
             child: Stack(children: [
@@ -2985,7 +2989,23 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  const Icon(Icons.verified_user_outlined, color: eShokPurple, size: 27),
+                  AnimatedBuilder(
+                    animation: _fireflies,
+                    builder: (context, _) {
+                      final pulse = .5 + .5 * math.sin(_fireflies.value * math.pi * 2);
+                      return Icon(
+                        Icons.verified_user_outlined,
+                        color: Color.lerp(const Color(0xFFB77B16), Colors.white, .12 + pulse * .48),
+                        size: 27,
+                        shadows: [
+                          Shadow(
+                            color: const Color(0xFFFFD86B).withValues(alpha: .18 + pulse * .42),
+                            blurRadius: 5 + pulse * 8,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                   const SizedBox(width: 9),
                   const Expanded(
                     child: Text('Estado de la autorización', style: TextStyle(fontWeight: FontWeight.w900)),
@@ -3005,9 +3025,8 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
                                   colors: [
-                                    Color.lerp(gold, Colors.white, .12 + pulse * .58)!,
-                                    Color.lerp(glow, Colors.white, .30 + pulse * .62)!,
-                                    Color.lerp(gold, Colors.white, .08 + pulse * .48)!,
+                                    Color.lerp(const Color(0xFFFFF8E8), Colors.white, .25 + pulse * .55)!,
+                                    Color.lerp(const Color(0xFFFFE7A8), Colors.white, .18 + pulse * .42)!,
                                   ],
                                 )
                               : null,
@@ -3015,15 +3034,16 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
                           borderRadius: BorderRadius.circular(30),
                           border: Border.all(
                             color: active
-                                ? Color.lerp(gold, Colors.white, .28 + pulse * .68)!
+                                ? Color.lerp(gold, Colors.white, .18 + pulse * .78)!
                                 : statusColor.withValues(alpha: .22),
+                            width: 1.1,
                           ),
                           boxShadow: active
                               ? [
                                   BoxShadow(
-                                    color: glow.withValues(alpha: .16 + pulse * .34),
-                                    blurRadius: 5 + pulse * 9,
-                                    spreadRadius: pulse * 1.2,
+                                    color: glow.withValues(alpha: .10 + pulse * .30),
+                                    blurRadius: 6 + pulse * 10,
+                                    spreadRadius: pulse * .8,
                                   ),
                                 ]
                               : const [],
@@ -3032,7 +3052,7 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
                           status,
                           style: TextStyle(
                             color: active
-                                ? Color.lerp(const Color(0xFF76500D), Colors.white, .12 + pulse * .72)!
+                                ? const Color(0xFF80550F)
                                 : statusColor,
                             fontSize: 9,
                             fontWeight: FontWeight.w900,
@@ -3226,21 +3246,21 @@ class _LicenseFirefliesPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    for (var i = 0; i < 30; i++) {
-      final phase = (progress + i * .137) % 1.0;
+    for (var i = 0; i < 22; i++) {
+      final phase = (progress + i * .173) % 1.0;
       final wave = .5 + .5 * math.sin(phase * math.pi * 2);
-      final x = size.width * (((i * 37 + 11) % 97) / 97);
-      final y = size.height * (((i * 53 + 7) % 89) / 89);
+      final x = size.width * (((i * 41 + 13) % 97) / 97);
+      final y = size.height * (((i * 59 + 5) % 89) / 89);
       final center = Offset(x, y);
-      final radius = 1.5 + wave * 2.0;
-      canvas.drawCircle(center, radius * 3.8,
-        Paint()..color = color.withValues(alpha: .10 + wave * .18)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
-      canvas.drawCircle(center, radius,
-        Paint()..color = highlight.withValues(alpha: .28 + wave * .66)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5));
-      canvas.drawCircle(center, .8 + wave * .7,
-        Paint()..color = Colors.white.withValues(alpha: .55 + wave * .4));
+      final radius = .9 + wave * 1.25;
+      canvas.drawCircle(center, radius * 4.2,
+        Paint()..color = color.withValues(alpha: .035 + wave * .07)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
+      canvas.drawCircle(center, radius * 1.7,
+        Paint()..color = highlight.withValues(alpha: .12 + wave * .32)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5));
+      canvas.drawCircle(center, .55 + wave * .65,
+        Paint()..color = Colors.white.withValues(alpha: .35 + wave * .55));
     }
   }
   @override
