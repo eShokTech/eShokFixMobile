@@ -52,7 +52,7 @@ app.MapPut("/api/v1/assignments", async (HttpContext context, AssignmentRequest 
     var installed = PrinterSettings.InstalledPrinters.Cast<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
     foreach (var pair in request.Assignments)
     {
-        if (!new[] { "pos", "service", "labels", "documents" }.Contains(pair.Key, StringComparer.OrdinalIgnoreCase))
+        if (!new[] { "pos", "service", "labels", "quote", "documents" }.Contains(pair.Key, StringComparer.OrdinalIgnoreCase))
             return Results.BadRequest(new { error = $"Unsupported destination: {pair.Key}" });
         if (!string.IsNullOrWhiteSpace(pair.Value) && !installed.Contains(pair.Value))
             return Results.BadRequest(new { error = $"Printer not installed: {pair.Value}" });
@@ -76,7 +76,7 @@ app.MapPost("/api/v1/print", (PrintRequest request, BridgeSettingsStore store,
     WindowsPrinterService printer, PrintJobRegistry jobs) =>
 {
     if (!new[] { "pos", "service", "labels", "documents" }.Contains(request.Destination, StringComparer.OrdinalIgnoreCase))
-        return Results.BadRequest(new { error = "Destination must be pos, service, labels or documents." });
+        return Results.BadRequest(new { error = "Destination must be pos, service, labels, quote or documents." });
     if (request.ContentType is not ("image/png" or "image/jpeg"))
         return Results.BadRequest(new { error = "Only image/png and image/jpeg are supported." });
     if (string.IsNullOrWhiteSpace(request.DataBase64) || request.DataBase64.Length > 24 * 1024 * 1024)
