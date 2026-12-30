@@ -50,13 +50,14 @@ class DirectPrinterService {
     }
     if (raster == null) throw StateError('No se pudo rasterizar el documento.');
     final png = await raster.toPng();
-    final decoded = Imag.decodeImage(png);
+    final decoded = img.decodeImage(png);
     if (decoded == null) throw StateError('No se pudo preparar la imagen para ESC/POS.');
+    final printerImage = img.copyResize(decoded, width: paperWidth == '58' ? 384 : 576);
     final profile = await CapabilityProfile.load();
     final generator = Generator(paperWidth == '58' ? PaperSize.mm58 : PaperSize.mm80, profile);
     return <int>[
       ...generator.reset(),
-      ...generator.image(decoded),
+      ...generator.image(printerImage),
       ...generator.feed(3),
       ...generator.cut(),
     ];
