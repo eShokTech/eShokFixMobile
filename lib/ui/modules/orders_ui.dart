@@ -695,10 +695,6 @@ class _NewOrderPageState extends State<NewOrderPage> {
               hint: 'Puedes agregarlo ahora o después',
             ),
             _gap(6),
-            const Text(
-              'Cliente rápido: sus datos quedan ligados únicamente a esta orden y no se agrega al directorio de clientes frecuentes.',
-              style: TextStyle(fontSize: 10, color: Color(0xFF70677E)),
-            ),
             _gap(10),
             AnimatedSelectField<String>(
               value: _contactType,
