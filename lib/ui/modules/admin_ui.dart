@@ -1502,6 +1502,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       for (final key in _printDestinations) widget.store.setting('print.bluetooth.$key.mac'),
       for (final key in _printDestinations) widget.store.setting('print.bluetooth.$key.name'),
       for (final key in _printDestinations) widget.store.setting('print.bluetooth.$key.width', fallback: key == 'labels' ? '58' : '80'),
+      for (final key in _printDestinations) widget.store.setting('print.tcp.$key.width', fallback: key == 'labels' ? '58' : '80'),
     ]);
     Map<String, Object?>? activeWarranty;
     try {
@@ -1569,6 +1570,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
         _bluetoothMacs[key] = routeValues[15+i];
         _bluetoothNames[key] = routeValues[20+i];
         _directWidths[key] = routeValues[25+i];
+        if (routeValues.length > 30+i) _directWidths[key] = routeValues[30+i];
       }
       loaded = true;
     });
@@ -1591,6 +1593,7 @@ class _PrinterTicketSettingsPageState extends State<PrinterTicketSettingsPage> {
       for (final key in _printDestinations) 'print.route.$key': _printRoutes[key] ?? 'system',
       for (final key in _printDestinations) 'print.tcp.$key.host': _tcpHosts[key]!.text.trim(),
       for (final key in _printDestinations) 'print.tcp.$key.port': _tcpPorts[key]!.text.trim(),
+      for (final key in _printDestinations) 'print.tcp.$key.width': _directWidths[key] ?? '80',
       for (final key in _printDestinations) 'print.bluetooth.$key.mac': _bluetoothMacs[key] ?? '',
       for (final key in _printDestinations) 'print.bluetooth.$key.name': _bluetoothNames[key] ?? '',
       for (final key in _printDestinations) 'print.bluetooth.$key.width': _directWidths[key] ?? '80',
