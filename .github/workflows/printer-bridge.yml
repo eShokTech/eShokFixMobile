@@ -29,6 +29,16 @@ jobs:
           Copy-Item printer-bridge/install.ps1 publish/printer-bridge/install.ps1
           Copy-Item printer-bridge/uninstall.ps1 publish/printer-bridge/uninstall.ps1
           Compress-Archive -Path publish/printer-bridge/* -DestinationPath eShokFix-printer-bridge-win-x64.zip
+      - name: Publish stable Printer Bridge download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: printer-bridge-latest
+          name: eShokFix Printer Bridge for Windows
+          prerelease: true
+          make_latest: false
+          files: eShokFix-printer-bridge-win-x64.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Upload downloadable bridge
         uses: actions/upload-artifact@v4
         with:
