@@ -16,9 +16,9 @@ class BrandLogo extends StatelessWidget {
   );
 }
 
-/// Continues Android's launcher-icon zoom without introducing a separate
-/// welcome screen. The exact launcher artwork stays centered while lilac
-/// circuit pulses travel around it until local startup is ready.
+/// One continuous visual for every startup gate. The shared clock prevents
+/// the animation from restarting when storage, license and local auth gates
+/// hand off to one another.
 class CircuitStartupSplash extends StatefulWidget {
   const CircuitStartupSplash({super.key});
 
@@ -28,15 +28,28 @@ class CircuitStartupSplash extends StatefulWidget {
 
 class _CircuitStartupSplashState extends State<CircuitStartupSplash>
     with SingleTickerProviderStateMixin {
+  static const Duration _cycle = Duration(milliseconds: 3800);
+  static final Stopwatch _startupClock = Stopwatch()..start();
+
   late final AnimationController _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3400),
-    )..repeat();
+    final elapsed = _startupClock.elapsedMilliseconds % _cycle.inMilliseconds;
+    final remaining = _cycle.inMilliseconds - elapsed;
+    _controller = AnimationController(vsync: this, duration: _cycle)
+      ..value = elapsed / _cycle.inMilliseconds;
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        _controller.repeat();
+      }
+    });
+    _controller.animateTo(
+      1,
+      duration: Duration(milliseconds: remaining),
+      curve: Curves.linear,
+    );
   }
 
   @override
@@ -53,34 +66,38 @@ class _CircuitStartupSplashState extends State<CircuitStartupSplash>
         alignment: Alignment.center,
         children: [
           LayoutBuilder(
-            builder: (context, constraints) => AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) => CustomPaint(
-                size: constraints.biggest,
-                painter: LoginCircuitPainter(
-                  progress: _controller.value,
-                  chipRect: Rect.fromCenter(
-                    center: constraints.biggest.center(Offset.zero),
-                    width: 156,
-                    height: 156,
+            builder: (context, constraints) {
+              final iconRect = Rect.fromCenter(
+                center: constraints.biggest.center(Offset.zero),
+                width: 320,
+                height: 184,
+              );
+              return AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) => CustomPaint(
+                  size: constraints.biggest,
+                  painter: LoginCircuitPainter(
+                    progress: _controller.value,
+                    chipRect: iconRect,
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
           AnimatedBuilder(
             animation: _controller,
             builder: (context, _) {
-              final pulse = 1 + (0.018 * (0.5 - (0.5 - _controller.value).abs()) * 2);
+              final progress = Curves.easeInOutCubic.transform(
+                (_controller.value * 1.35).clamp(0.0, 1.0),
+              );
+              final scale = .72 + (.28 * progress);
+              final breathing = 1 + (.012 * (1 - (2 * _controller.value - 1).abs()));
               return Transform.scale(
-                scale: pulse,
-                child: Image.asset(
-                  'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
-                  width: 132,
-                  height: 132,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.high,
-                  gaplessPlayback: true,
+                scale: scale * breathing,
+                child: const SizedBox(
+                  width: 320,
+                  height: 184,
+                  child: BrandLogo(fit: BoxFit.contain),
                 ),
               );
             },
