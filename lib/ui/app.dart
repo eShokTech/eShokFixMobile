@@ -1713,10 +1713,13 @@ class _CotizacionPageState extends State<CotizacionPage> {
   String get _formattedValidity => DateFormat('dd/MM/yyyy').format(_validUntil);
 
 
-  Future<void> _openCatalogSearch() async {
+  Future<void> _openCatalogSearch({bool scanImmediately = false}) async {
     final selected = await showDialog<Map<String, Object?>>(
       context: context,
-      builder: (_) => QuoteCatalogSearchDialog(store: widget.store),
+      builder: (_) => QuoteCatalogSearchDialog(
+        store: widget.store,
+        scanImmediately: scanImmediately,
+      ),
     );
     if (selected == null || !mounted) return;
     setState(() {
@@ -2386,22 +2389,26 @@ class _CotizacionPageState extends State<CotizacionPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Buscar pieza o refacción', style: TextStyle(fontWeight: FontWeight.w900)),
-            const SizedBox(height: 5),
-            const Text('Consulta tu inventario y los catálogos de proveedores por código de barras, proveedor o nombre.'),
-            const SizedBox(height: 9),
-            SizedBox(width: double.infinity, child: FilledButton.icon(
+          Row(children: [
+            Expanded(child: FilledButton.icon(
               onPressed: _working ? null : _openCatalogSearch,
               icon: const Icon(Icons.search),
-              label: const Text('Buscar en inventario y proveedores'),
+              label: const Text('Buscar refacción'),
             )),
-          ])),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              tooltip: 'Escanear código de barras de refacción',
+              onPressed: _working ? null : () => _openCatalogSearch(scanImmediately: true),
+              icon: const Icon(Icons.qr_code_scanner),
+              style: IconButton.styleFrom(
+                foregroundColor: eShokPurple,
+                backgroundColor: eShokPurpleLight.withValues(alpha: .45),
+                minimumSize: const Size(52, 52),
+              ),
+            ),
+          ]),
           const SizedBox(height: 14),
-          const SectionHeading(
-            'Datos del equipo',
-            subtitle: 'Prepara un precio claro para tu cliente',
-          ),
+          const SectionHeading('Datos del equipo'),
           const SizedBox(height: 12),
           _field(
             _model,
@@ -2528,8 +2535,9 @@ class _CotizacionPageState extends State<CotizacionPage> {
 }
 
 class QuoteCatalogSearchDialog extends StatefulWidget {
-  const QuoteCatalogSearchDialog({super.key, required this.store});
+  const QuoteCatalogSearchDialog({super.key, required this.store, this.scanImmediately = false});
   final LocalStore store;
+  final bool scanImmediately;
   @override
   State<QuoteCatalogSearchDialog> createState() => _QuoteCatalogSearchDialogState();
 }
@@ -2539,6 +2547,12 @@ class _QuoteCatalogSearchDialogState extends State<QuoteCatalogSearchDialog> {
   bool _scanning = false;
   bool _busy = false;
   List<Map<String, Object?>> _results = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _scanning = widget.scanImmediately;
+  }
 
   @override
   void dispose() { _query.dispose(); super.dispose(); }
@@ -2555,7 +2569,8 @@ class _QuoteCatalogSearchDialogState extends State<QuoteCatalogSearchDialog> {
           price AS suggested_price, 'INVENTARIO PROPIO' AS source,
           '' AS supplier_name, '' AS device_model
           FROM inventory_items
-          WHERE is_demo=0 AND (name LIKE ? OR barcode LIKE ? OR sku LIKE ?)
+          WHERE is_demo=0 AND UPPER(COALESCE(category,'')) LIKE '%REFACC%'
+            AND (name LIKE ? OR barcode LIKE ? OR sku LIKE ?)
           ORDER BY name LIMIT 35""", [like, like, like]);
       final providers = await widget.store.db.rawQuery(
         """SELECT c.id, c.name, c.barcode, c.sku, c.category, c.stock, c.cost,
@@ -2564,7 +2579,8 @@ class _QuoteCatalogSearchDialogState extends State<QuoteCatalogSearchDialog> {
           'PROVEEDOR' AS source, s.name AS supplier_name, '' AS device_model
           FROM supplier_catalog_items c
           JOIN suppliers s ON s.id=c.supplier_id
-          WHERE c.active=1 AND (c.name LIKE ? OR c.barcode LIKE ? OR c.sku LIKE ? OR s.name LIKE ?)
+          WHERE c.active=1 AND UPPER(COALESCE(c.category,'')) LIKE '%REFACC%'
+            AND (c.name LIKE ? OR c.barcode LIKE ? OR c.sku LIKE ? OR s.name LIKE ?)
           ORDER BY s.name, c.name LIMIT 60""", [like, like, like, like]);
       if (!mounted) return;
       setState(() {
