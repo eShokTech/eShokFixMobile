@@ -279,7 +279,7 @@ jobs:
         if: steps.signing.outputs.ready == 'true'
         shell: bash
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           CURRENT="build/app/outputs/flutter-apk/eShokFix-Mobile-release.apk"
