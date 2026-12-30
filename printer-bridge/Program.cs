@@ -75,7 +75,7 @@ app.MapGet("/api/v1/diagnostics", (BridgeSettingsStore store, PrintJobRegistry j
 app.MapPost("/api/v1/print", (PrintRequest request, BridgeSettingsStore store,
     WindowsPrinterService printer, PrintJobRegistry jobs) =>
 {
-    if (!new[] { "pos", "service", "labels", "documents" }.Contains(request.Destination, StringComparer.OrdinalIgnoreCase))
+    if (!new[] { "pos", "service", "labels", "quote", "documents" }.Contains(request.Destination, StringComparer.OrdinalIgnoreCase))
         return Results.BadRequest(new { error = "Destination must be pos, service, labels, quote or documents." });
     if (request.ContentType is not ("image/png" or "image/jpeg"))
         return Results.BadRequest(new { error = "Only image/png and image/jpeg are supported." });
