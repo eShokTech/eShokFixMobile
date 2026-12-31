@@ -83,7 +83,16 @@ class MultibranchLicenseState {
   String get deviceId => payload['device_id']?.toString() ?? '';
   String get deviceCode => payload['device_code']?.toString() ?? '';
   bool get deviceBound => deviceCode.isNotEmpty;
-  String get organizationId => payload['organization_id']?.toString() ?? payload['license_id']?.toString() ?? '';
+  /// Permanent tenant identity. New leases always carry organization_id;
+  /// license_id remains a read-only fallback for legacy signed leases.
+  String get organizationId {
+    final permanentId = payload['organization_id']?.toString().trim() ?? '';
+    if (permanentId.isNotEmpty) return permanentId;
+    return payload['license_id']?.toString().trim() ?? '';
+  }
+
+  bool get hasPermanentOrganizationId =>
+      (payload['organization_id']?.toString().trim() ?? '').isNotEmpty;
   int get branchLimit => (payload['branch_limit'] as num?)?.toInt() ?? 1;
   int get devicesPerBranch =>
       (payload['devices_per_branch'] as num?)?.toInt() ?? 1;
