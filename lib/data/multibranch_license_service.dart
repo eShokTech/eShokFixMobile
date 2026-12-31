@@ -167,7 +167,7 @@ class MultibranchLicenseService {
   static const String _pendingRequestServerKey = 'eshokfix.multibranch.pending_request_server.v1';
   static const String appManagerUrl = String.fromEnvironment(
     'ESHOK_APP_MANAGER_URL',
-    defaultValue: '',
+    defaultValue: 'https://desktop-d9pcs95.tail34ef4c.ts.net',
   );
 
   final Ed25519 _ed25519 = Ed25519();
