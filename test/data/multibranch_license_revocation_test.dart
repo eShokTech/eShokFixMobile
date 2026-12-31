@@ -2,6 +2,44 @@ import 'package:eshokfix_mobile/data/multibranch_license_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('Permanent organization identity', () {
+    MultibranchLicenseState stateWith(Map<String, dynamic> payload) =>
+        MultibranchLicenseState(
+          serverUrl: 'https://manager.example',
+          activationToken: 'test-token',
+          deviceFingerprint: 'fingerprint',
+          installationId: 'installation-stable',
+          publicKeyDerB64: 'public-key',
+          keyId: 'key-id',
+          lease: {'payload': payload},
+          checkIntervalDays: 8,
+          lastVerifiedAt: DateTime.utc(2026, 12, 31),
+          signatureValid: true,
+        );
+
+    test('uses organization_id instead of the replaceable license_id', () {
+      final firstLicense = stateWith({
+        'organization_id': 'org-stable-uuid',
+        'license_id': 'license-monthly',
+      });
+      final replacementLicense = stateWith({
+        'organization_id': 'org-stable-uuid',
+        'license_id': 'license-quarterly',
+      });
+
+      expect(firstLicense.organizationId, 'org-stable-uuid');
+      expect(replacementLicense.organizationId, 'org-stable-uuid');
+      expect(firstLicense.hasPermanentOrganizationId, isTrue);
+      expect(replacementLicense.hasPermanentOrganizationId, isTrue);
+    });
+
+    test('keeps the legacy license identity fallback for old signed leases', () {
+      final legacy = stateWith({'license_id': 'legacy-license-uuid'});
+      expect(legacy.organizationId, 'legacy-license-uuid');
+      expect(legacy.hasPermanentOrganizationId, isFalse);
+    });
+  });
+
   group('App Manager revocation classification', () {
     test('treats unauthorized and forbidden verification as terminal', () {
       expect(isAppManagerRevocationSignal(statusCode: 401), isTrue);
