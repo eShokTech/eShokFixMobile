@@ -3292,26 +3292,32 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
             ),
           const SizedBox(height: 10),
           GlassCard(
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.verified_user_outlined, color: Color(0xFF6C4AB6)),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text(
-                    'La autorización se valida automáticamente.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF81778D)),
-                  ),
+                Row(
+                  children: [
+                    const Icon(Icons.verified_user_outlined, color: Color(0xFF6C4AB6)),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'La autorización se valida automáticamente.',
+                        style: TextStyle(fontSize: 12, color: Color(0xFF81778D)),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _busy || license == null ? null : _refresh,
+                      icon: _busy
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.sync),
+                      label: const Text('Comprobar'),
+                    ),
+                  ],
                 ),
-                OutlinedButton.icon(
-                  onPressed: _busy || license == null ? null : _refresh,
-                  icon: _busy
-                      ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.sync),
-                  label: const Text('Comprobar'),
-                ),
-              ],
-            ),
-          ),
                 if (license?.branchRole == 'secondary') ...[
                   const SizedBox(height: 8),
                   const Text(
