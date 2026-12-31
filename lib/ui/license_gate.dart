@@ -484,45 +484,6 @@ class _LicenseGateState extends State<LicenseGate>
     }
   }
 
-  Future<void> _openGatewaySettings() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Conexión de soporte')),
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                const Text(
-                  'Configuración de conexión',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: eShokInk),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Configura la conexión indicada por soporte.',
-                  style: TextStyle(color: Color(0xFF82788E), fontSize: 13),
-                ),
-                const SizedBox(height: 20),
-                _field(
-                  'Dirección de conexión',
-                  _serverController,
-                  hint: 'https://...',
-                  keyboardType: TextInputType.url,
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _saveConnection,
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text('Guardar conexión'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _openUpdatePage() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -584,23 +545,6 @@ class _LicenseGateState extends State<LicenseGate>
         ),
       ),
     );
-  }
-
-  Future<void> _saveConnection() async {
-    try {
-      final saved = await MultibranchLicenseService.shared
-          .saveServerUrl(_serverController.text);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Conexión de App Manager guardada: $saved')),
-      );
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo guardar la conexión: $error')),
-        );
-      }
-    }
   }
 
   Future<void> _checkForUpdate() async {
@@ -926,12 +870,6 @@ class _LicenseGateState extends State<LicenseGate>
                   onPressed: _busy ? null : _openUpdatePage,
                   icon: const Icon(Icons.system_update_alt_rounded),
                   label: const Text('Actualizar eShokFix'),
-                ),
-                const SizedBox(height: 7),
-                TextButton.icon(
-                  onPressed: _busy ? null : _openGatewaySettings,
-                  icon: const Icon(Icons.tune_rounded, size: 17),
-                  label: const Text('Configuración de conexión'),
                 ),
                 const SizedBox(height: 9),
                 const Text(
