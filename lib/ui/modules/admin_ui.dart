@@ -2881,7 +2881,6 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
   final MultibranchLicenseService _service = MultibranchLicenseService.shared;
   late final AnimationController _fireflies;
   final TextEditingController _keyController = TextEditingController();
-  final TextEditingController _gatewayUrlController = TextEditingController();
   MultibranchLicenseState? _license;
   bool _loading = true;
   bool _busy = false;
@@ -2900,7 +2899,6 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
   @override
   void dispose() {
     _fireflies.dispose();
-    _gatewayUrlController.dispose();
     _keyController.dispose();
     super.dispose();
   }
@@ -2917,7 +2915,6 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
       setState(() {
         _license = license;
         _savedKey = savedKey;
-        _gatewayUrlController.text = license?.serverUrl ?? '';
         if (_keyController.text.isEmpty && savedKey != null) {
           _keyController.text = EshkLicenseKeyInputFormatter.format(savedKey);
         }
@@ -2929,34 +2926,6 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
         _error = error.toString();
         _loading = false;
       });
-    }
-  }
-
-  Future<void> _saveGatewayUrl() async {
-    if (_busy || _license == null) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-      _message = 'Comprobando que la nueva URL pertenezca al mismo App Manager…';
-    });
-    try {
-      final updated = await _service.updateActiveServerUrl(
-        _gatewayUrlController.text,
-      );
-      if (!mounted) return;
-      setState(() {
-        _license = updated;
-        _gatewayUrlController.text = updated.serverUrl;
-        _message = 'Conexión HTTPS verificada y guardada: ${updated.serverUrl}';
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _error = error.toString();
-        _message = null;
-      });
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -3292,48 +3261,6 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
               ),
             ]),
           ),
-          if (license != null) ...[
-            const SizedBox(height: 10),
-            GlassCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Conexión de App Manager',
-                    style: TextStyle(fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _gatewayUrlController,
-                    keyboardType: TextInputType.url,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: const InputDecoration(
-                      labelText: 'URL HTTPS del gateway',
-                      hintText: 'https://tu-equipo.tailnet.ts.net',
-                      helperText: 'Pega la nueva URL del gateway. eShokFix verificará que publique la misma clave de App Manager antes de guardar el cambio, sin reactivar ni modificar tu licencia.',
-                      prefixIcon: Icon(Icons.link_outlined),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : _saveGatewayUrl,
-                      icon: _busy
-                          ? const SizedBox(
-                              width: 15,
-                              height: 15,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.link_rounded),
-                      label: const Text('Probar y guardar conexión'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
           const SizedBox(height: 10),
           if (key.isNotEmpty)
             GlassCard(
