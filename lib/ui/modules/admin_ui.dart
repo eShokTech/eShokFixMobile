@@ -3318,6 +3318,17 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
                     ),
                   ],
                 ),
+                if (key.isNotEmpty && license?.branchRole != 'secondary') ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _busy ? null : _recover,
+                      icon: const Icon(Icons.restore_outlined, size: 17),
+                      label: const Text('Recuperar licencia'),
+                    ),
+                  ),
+                ],
                 if (license?.branchRole == 'secondary') ...[
                   const SizedBox(height: 8),
                   const Text(
