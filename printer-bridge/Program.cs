@@ -23,7 +23,15 @@ app.Use(async (context, next) =>
 {
     if (context.Request.Path == "/health") { await next(); return; }
     var settings = context.RequestServices.GetRequiredService<BridgeSettingsStore>().Read();
+    // Accept the custom header used by Mobile and standard Bearer authentication.
     var supplied = context.Request.Headers["X-eShok-Token"].ToString();
+    if (string.IsNullOrWhiteSpace(supplied))
+    {
+        var authorization = context.Request.Headers.Authorization.ToString();
+        const string bearerPrefix = "Bearer ";
+        if (authorization.StartsWith(bearerPrefix, StringComparison.OrdinalIgnoreCase))
+            supplied = authorization[bearerPrefix.Length..].Trim();
+    }
     if (!TokenMatches(settings.ApiToken, supplied))
     {
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
