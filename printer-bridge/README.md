@@ -4,7 +4,7 @@ Servicio gratuito e independiente para compartir impresoras instaladas en Window
 
 ## Qué hace
 - Servicio de Windows con inicio automático.
-- Puerto TCP local predeterminado: 8790 (no interfiere con App Manager).
+- Puerto TCP fijo: 8790 (aislado del puerto 8787 de App Manager).
 - Descubre impresoras instaladas por Windows, incluidas USB, Bluetooth y red.
 - Destinos independientes: \`pos\`, \`service\`, \`labels\`, \`documents\`.
 - Recibe PNG/JPEG y entrega el trabajo al spooler/controlador de Windows.
