@@ -3287,59 +3287,31 @@ class _LicensePageState extends State<LicensePage> with SingleTickerProviderStat
                       icon: const Icon(Icons.copy_outlined),
                     ),
                   ]),
-                  const Text(
-                    'Se muestra siempre en formato ESHK-XXXX-XXXX-XXXX-XXXX. También se aceptan claves antiguas sin el prefijo.',
-                    style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.35),
-                  ),
                 ],
               ),
             ),
           const SizedBox(height: 10),
           GlassCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                const Text('Recuperación y mantenimiento', style: TextStyle(fontWeight: FontWeight.w900)),
-                const SizedBox(height: 5),
-                const Text(
-                  'Permite recuperar la autorización principal si se pierde el almacenamiento seguro del dispositivo. Si el cupo debe liberarse o cambiar de teléfono, App Manager requiere autorización administrativa.',
-                  style: TextStyle(fontSize: 10, color: Color(0xFF81778D), height: 1.4),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _keyController,
-                  textCapitalization: TextCapitalization.characters,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  inputFormatters: const [EshkLicenseKeyInputFormatter()],
-                  decoration: const InputDecoration(
-                    labelText: 'Clave comercial ESHK',
-                    hintText: 'ESHK-XXXX-XXXX-XXXX-XXXX',
-                    helperText: 'Pega una clave nueva o antigua; el formato se corrige automáticamente.',
-                    prefixIcon: Icon(Icons.key_outlined),
+                const Icon(Icons.verified_user_outlined, color: Color(0xFF6C4AB6)),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'La autorización se valida automáticamente.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF81778D)),
                   ),
                 ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: _busy ? null : _recover,
-                      icon: _busy
-                          ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.settings_backup_restore),
-                      label: const Text('Recuperar en este dispositivo'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _busy || license == null ? null : _refresh,
-                      icon: _busy
-                          ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.sync),
-                      label: const Text('Comprobar licencia'),
-                    ),
-                  ],
+                OutlinedButton.icon(
+                  onPressed: _busy || license == null ? null : _refresh,
+                  icon: _busy
+                      ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.sync),
+                  label: const Text('Comprobar'),
                 ),
+              ],
+            ),
+          ),
                 if (license?.branchRole == 'secondary') ...[
                   const SizedBox(height: 8),
                   const Text(
